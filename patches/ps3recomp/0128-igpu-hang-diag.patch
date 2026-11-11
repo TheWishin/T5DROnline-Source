@@ -6,7 +6,7 @@ index cb3e947..fdfefdb 100644
      u32 present_frame, waits_logged;
      u64 wait_logged;                      /* fence value the one-second note named */
      IDXGIAdapter3* adapter;
-+    /* patch 0127: a second fence signalled on the queue right after every Present (value = the
++    /* patch 0128: a second fence signalled on the queue right after every Present (value = the
 +     * Present's number), so a hang between two lists says whether DXGI's work for the Present (the
 +     * copy to the other GPU with a hybrid present) finished; and the list fence value each Present
 +     * followed. */
@@ -16,7 +16,7 @@ index cb3e947..fdfefdb 100644
 +    u64 pf_seen; LONGLONG pf_seen_qpc;    /* the present fence's last real value read, when */
  } g_ld_gs;
  
-+/* Patch 0127: queue the present fence's signal right after a Present (renderer thread; the next
++/* Patch 0128: queue the present fence's signal right after a Present (renderer thread; the next
 + * list is only submitted after this, rsx_live_draw_sync / ld_own_enter). */
 +static void ld_gs_present_signal(void)
 +{
@@ -44,7 +44,7 @@ index cb3e947..fdfefdb 100644
  static void ld_gs_completed(u64 done)
  {
      if (done != UINT64_MAX && done > g_ld_gs.done) { g_ld_gs.done = done; g_ld_gs.done_qpc = ld_pf_qpc(); }
-+    if (g_ld_gs.pfence) {   /* patch 0127: keep the present fence's last real value (removed = UINT64_MAX) */
++    if (g_ld_gs.pfence) {   /* patch 0128: keep the present fence's last real value (removed = UINT64_MAX) */
 +        const u64 pd = g_ld_gs.pfence->lpVtbl->GetCompletedValue(g_ld_gs.pfence);
 +        if (pd != UINT64_MAX && pd > g_ld_gs.pf_seen) { g_ld_gs.pf_seen = pd; g_ld_gs.pf_seen_qpc = ld_pf_qpc(); }
 +    }
@@ -55,7 +55,7 @@ index cb3e947..fdfefdb 100644
              ld_gs_ms(g_ld_gs.sub_qpc[last & 7u], now), (unsigned long long)g_ld_gs.done, fd,
              ld_gs_ms(g_ld_gs.done_qpc, now), g_ld_gs.present_frame, ld_gs_ms(g_ld_gs.present_qpc1, now),
              ld_gs_ms(g_ld_gs.present_qpc0, g_ld_gs.present_qpc1), mem);
-+    if (g_ld_gs.pfence && g_ld_gs.pf_sent) {   /* patch 0127 */
++    if (g_ld_gs.pfence && g_ld_gs.pf_sent) {   /* patch 0128 */
 +        const u64 pnow = g_ld_gs.pfence->lpVtbl->GetCompletedValue(g_ld_gs.pfence);
 +        const u64 pd = pnow != UINT64_MAX ? pnow : g_ld_gs.pf_seen;
 +        if (pnow == UINT64_MAX)   /* a removed device reads UINT64_MAX: the last value read before */
@@ -81,7 +81,7 @@ index cb3e947..fdfefdb 100644
          const HRESULT present_hr = g.swap->lpVtbl->Present(
              g.swap, g_ld_lock_mode ? 0u : g_ld_present_interval,
              (g_ldp.fs_exclusive || g_ld_lock_mode) ? (g_ld_present_flags & ~(UINT)DXGI_PRESENT_ALLOW_TEARING) : g_ld_present_flags);
-+        if (SUCCEEDED(present_hr)) ld_gs_present_signal();   /* patch 0127 */
++        if (SUCCEEDED(present_hr)) ld_gs_present_signal();   /* patch 0128 */
          ld_test_device_removed();
          if (SUCCEEDED(present_hr))
              ld_present_measure_record(g_ld_frames);
@@ -89,7 +89,7 @@ index cb3e947..fdfefdb 100644
              (g_ldp.fs_exclusive || g_ld_lock_mode) ? (g_ld_present_flags & ~(UINT)DXGI_PRESENT_ALLOW_TEARING) : g_ld_present_flags);
          ps->returned = ld_pf_qpc();
          g_ld_gs.present_qpc1 = ps->returned; g_ld_gs.present_frame = g_ld_frames + 1u;
-+        if (SUCCEEDED(present_hr)) ld_gs_present_signal();   /* patch 0127 */
++        if (SUCCEEDED(present_hr)) ld_gs_present_signal();   /* patch 0128 */
          ps->hr = present_hr;
          ps->status = present_hr == DXGI_STATUS_OCCLUDED ? "occluded" :
              FAILED(present_hr) ? "device_error" :

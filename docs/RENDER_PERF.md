@@ -1168,7 +1168,7 @@ any `[gpu] GPU not done after 1 s ...`, `[gpu] state at the loss ...` and `[dred
 picture froze with the sound going on (the GPU) or both (the PC), the PC's model (a laptop with two GPUs, a mini PC)
 and the graphics driver's version.
 
-**1.2.4: the fifth hang, and patch 0127 (logging only).** 2026-11-11 13:48, the 1.2.3 build (b43edf2c), the first
+**1.2.4: the fifth hang, and patch 0128 (logging only).** 2026-11-11 13:48, the 1.2.3 build (b43edf2c), the first
 of that afternoon's Radeon runs (after two on the RTX 3090), stage 20, 2 cores / 4 threads (`--cpus 0xf000`),
 `RSX_GPU_PASSES=1`, a fresh folder, AMD driver 32.0.21030.2001, screen on the RTX 3090 (hybrid present). Fight start
 at frame 1069; frames 1299 and 1300 took 1.6 s and 0.67 s (the stage's glow and blur pipelines compiled, the GPU idle
@@ -1182,12 +1182,12 @@ with the Radeon rendering for a screen on another GPU, four of them between two 
 Trying to make it happen again on the same build and set-up (fresh folder per run, 2C/4T, 30 s from boot to 9 s
 into the fight, 5 fighter pairs; `D:\t4-night\w018\igpuhang-work\loop.py`): 14 starts on stage 20, 30 on stages
 20/30/26 with AMD's own shader caches (`%LOCALAPPDATA%\AMD\DxCache`, `DxcCache`) emptied before every start (the
-driver then spent 0.43-0.50 s per start compiling, up to 48 ms a pipeline, instead of 0.02 s), and 9 with patch 0127
+driver then spent 0.43-0.50 s per start compiling, up to 48 ms a pipeline, instead of 0.02 s), and 9 with patch 0128
 and a second game rendering 4K on the RTX 3090 the whole time (the other end of the hybrid copy busy): 0 of 53 hung,
 no `GPU not done` note. Like 1.1.4's and 1.1.7's attempts, it does not come back on demand; every hang so far was
 in the first one or two Radeon runs of a session.
 
-Patch 0127 adds the one thing the logs could not tell: whether the GPU stopped in DXGI's work for a Present or at
+Patch 0128 adds the one thing the logs could not tell: whether the GPU stopped in DXGI's work for a Present or at
 the start of our list. A second fence is signalled on the queue right after every Present (value = the Present's
 number, plus the list fence that Present followed); the one-second note and the loss report now add `[gpu] ... :
 Presents done on the GPU N of M queued (the first not done followed list fence F; list fence done D) -- stopped in

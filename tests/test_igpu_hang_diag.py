@@ -1,4 +1,4 @@
-"""ps3recomp patch 0127 (docs/RENDER_PERF.md "1.2.4: the fifth hang, and patch 0127"): a second fence signalled
+"""ps3recomp patch 0128 (docs/RENDER_PERF.md "1.2.4: the fifth hang, and patch 0128"): a second fence signalled
 after every Present so a GPU hang between two command lists says whether it stopped in the Present's work (the
 hybrid copy) or at our list's start. Logging only. No game needed: checked in the patch's text."""
 import os
@@ -6,7 +6,7 @@ import unittest
 
 from helpers import ROOT
 
-PATCH = os.path.join(ROOT, "patches", "ps3recomp", "0127-igpu-hang-diag.patch")
+PATCH = os.path.join(ROOT, "patches", "ps3recomp", "0128-igpu-hang-diag.patch")
 
 
 def added():

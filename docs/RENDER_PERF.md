@@ -1180,10 +1180,10 @@ signal and frame 1304's Present -- with a hybrid present DXGI's copy to the othe
 with the Radeon rendering for a screen on another GPU, four of them between two of our lists, none inside a draw.
 
 Trying to make it happen again on the same build and set-up (fresh folder per run, 2C/4T, 30 s from boot to 9 s
-into the fight, 5 fighter pairs; `D:\t4-night\w018\igpuhang-work\loop.py`): 14 starts on stage 20, 16 on stages
+into the fight, 5 fighter pairs; `D:\t4-night\w018\igpuhang-work\loop.py`): 14 starts on stage 20, 30 on stages
 20/30/26 with AMD's own shader caches (`%LOCALAPPDATA%\AMD\DxCache`, `DxcCache`) emptied before every start (the
 driver then spent 0.43-0.50 s per start compiling, up to 48 ms a pipeline, instead of 0.02 s), and 9 with patch 0127
-and a second game rendering 4K on the RTX 3090 the whole time (the other end of the hybrid copy busy): 0 of 39 hung,
+and a second game rendering 4K on the RTX 3090 the whole time (the other end of the hybrid copy busy): 0 of 53 hung,
 no `GPU not done` note. Like 1.1.4's and 1.1.7's attempts, it does not come back on demand; every hang so far was
 in the first one or two Radeon runs of a session.
 
@@ -1195,7 +1195,7 @@ a Present's work (the list before it finished)` or `... every queued Present's w
 list`. A removed device reads every fence as UINT64_MAX, so the last real value read (each time the renderer reads
 its own fence) is kept for the loss report. The first version (without that last-value keeping) ran with
 `RSX_TEST_DEVICE_REMOVED=1300` on the Radeon (the line appeared; Present 1300 followed list fence 1300) and in the
-9 Radeon fights above; the final version has only been compiled (syntax check), not run. It draws nothing; the
+9 Radeon fights above; the final version has been compiled and linked, not run. It draws nothing; the
 present path gains one `Signal` per Present (frame times not compared).
 
 If the next hang says "stopped in a Present's work", it is the hybrid copy (Windows/AMD driver), not the game; the

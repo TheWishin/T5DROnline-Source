@@ -911,7 +911,8 @@ class App(tk.Tk):
         cur = self.settings.get("practice_wakeup", "game")
         self.practice_wakeup_var = tk.StringVar(
             value=self._practice_wakeup_labels.get(cur, self._practice_wakeup_labels["game"]))
-        wbox = ttk.Combobox(wrow, state="readonly", width=32, textvariable=self.practice_wakeup_var,
+        # (width as the Dummy box: German "Wie im Practice-Menü des Spiels eingestellt" was cut at 32)
+        wbox = ttk.Combobox(wrow, state="readonly", width=34, textvariable=self.practice_wakeup_var,
                             values=list(self._practice_wakeup_labels.values()))
         wbox.pack(side="left")
         wbox.bind("<<ComboboxSelected>>", lambda _e: self.save_settings())

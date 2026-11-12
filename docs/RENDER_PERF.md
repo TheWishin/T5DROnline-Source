@@ -1168,6 +1168,40 @@ any `[gpu] GPU not done after 1 s ...`, `[gpu] state at the loss ...` and `[dred
 picture froze with the sound going on (the GPU) or both (the PC), the PC's model (a laptop with two GPUs, a mini PC)
 and the graphics driver's version.
 
+**1.2.4: the fifth hang, and patch 0128 (logging only).** 2026-11-11 13:48, the 1.2.3 build (b43edf2c), the first
+of that afternoon's Radeon runs (after two on the RTX 3090), stage 20, 2 cores / 4 threads (`--cpus 0xf000`),
+`RSX_GPU_PASSES=1`, a fresh folder, AMD driver 32.0.21030.2001, screen on the RTX 3090 (hybrid present). Fight start
+at frame 1069; frames 1299 and 1300 took 1.6 s and 0.67 s (the stage's glow and blur pipelines compiled, the GPU idle
+meanwhile), five normal frames, then `GPU not done after 1 s` and `DXGI_ERROR_DEVICE_HUNG` 9.7 s after the last
+submit. The same picture as three of the four earlier hangs: the GPU had finished fence 1305 (frame 1304) and not
+begun the list of frame 1305 (DRED: its only unfinished list, `count=661 last=0`, op 0 = BeginCommandList); no page
+fault reported; video memory 624 MB of a 15.6 GB budget. Between those two lists the queue holds only the fence
+signal and frame 1304's Present -- with a hybrid present DXGI's copy to the other GPU. So five hangs on this PC, all
+with the Radeon rendering for a screen on another GPU, four of them between two of our lists, none inside a draw.
+
+Trying to make it happen again on the same build and set-up (fresh folder per run, 2C/4T, 30 s from boot to 9 s
+into the fight, 5 fighter pairs; `D:\t4-night\w018\igpuhang-work\loop.py`): 14 starts on stage 20, 30 on stages
+20/30/26 with AMD's own shader caches (`%LOCALAPPDATA%\AMD\DxCache`, `DxcCache`) emptied before every start (the
+driver then spent 0.43-0.50 s per start compiling, up to 48 ms a pipeline, instead of 0.02 s), and 9 with patch 0128
+and a second game rendering 4K on the RTX 3090 the whole time (the other end of the hybrid copy busy): 0 of 53 hung,
+no `GPU not done` note. Like 1.1.4's and 1.1.7's attempts, it does not come back on demand; every hang so far was
+in the first one or two Radeon runs of a session.
+
+Patch 0128 adds the one thing the logs could not tell: whether the GPU stopped in DXGI's work for a Present or at
+the start of our list. A second fence is signalled on the queue right after every Present (value = the Present's
+number, plus the list fence that Present followed); the one-second note and the loss report now add `[gpu] ... :
+Presents done on the GPU N of M queued (the first not done followed list fence F; list fence done D) -- stopped in
+a Present's work (the list before it finished)` or `... every queued Present's work finished: stopped in or before a
+list`. A removed device reads every fence as UINT64_MAX, so the last real value read (each time the renderer reads
+its own fence) is kept for the loss report. The first version (without that last-value keeping) ran with
+`RSX_TEST_DEVICE_REMOVED=1300` on the Radeon (the line appeared; Present 1300 followed list fence 1300) and in the
+9 Radeon fights above; the final version has been compiled and linked, not run. It draws nothing; the
+present path gains one `Signal` per Present (frame times not compared).
+
+If the next hang says "stopped in a Present's work", it is the hybrid copy (Windows/AMD driver), not the game; the
+way round it without changing a pixel would be to present on the display GPU ourselves (our own cross-adapter
+texture and shared fence, the copy made by the RTX side, waits on the CPU), a large change worth making only then.
+
 ## Late frames shown when ready (patch 0059, branch `weakpc-fps`)
 
 Why some players had 40-50 fps, and whether a Vulkan renderer would help:

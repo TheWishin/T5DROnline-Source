@@ -1104,6 +1104,86 @@ def step_quiet_hint(step, quiet_s, tool=None):
     return hint
 
 
+# The compile step's progress for the Build tab and the status bar (1.2.4: a player with 3-4 GB free memory saw only
+# "Building..." for 5-6 minutes -- 24 files, 3 at a time, 18-51 s each -- and sent two problem reports thinking it was
+# stuck). tools/build_game_dll.py prints "jobs: N -- <why>", "compiling N files with <compiler> (N jobs)" and one
+# "[k/n] <file>: <seconds> s" line per finished file; the developer build (CMake + Ninja) prints only "[k/n] ...".
+RE_COMPILE_START = re.compile(r"^compiling (\d+) files with .*\((\d+) jobs\)\s*$")
+RE_JOBS_LOW = re.compile(r"^jobs: (\d+) -- .*\bonly (\d+(?:\.\d+)?) GB free memory")
+
+
+def _log_line(msg):
+    """launcher.log, for code where the name `log` is a build.log file."""
+    log(msg)
+
+
+def gb_text(value):
+    """1 decimal, with the language's decimal mark (3.4 / 3,4)."""
+    return i18n.num(value, 1) if I18N else f"{value:.1f}"
+
+
+class CompileProgress:
+    """Files compiled so far (k of n) and the time left, estimated from the files done so far. The estimate is made
+    when a file finishes and then counts down; build_game_dll.py starts the biggest files first, so it errs long."""
+
+    def __init__(self):
+        self.total = 0
+        self.done = 0
+        self.t0 = None          # when compiling began (the "compiling N files" line, else the step's first line)
+        self.t_last = None      # when the last file finished
+        self.jobs = None
+        self.free_gb = None     # set only when the number of compilers was cut by low free memory
+
+    def feed(self, line, now=None):
+        """One line of the compile step's output; True when it changed the progress."""
+        now = time.monotonic() if now is None else now
+        if self.t0 is None:
+            self.t0 = now
+        m = RE_JOBS_LOW.match(line)
+        if m:
+            self.jobs, self.free_gb = int(m.group(1)), float(m.group(2))
+            return True
+        m = RE_COMPILE_START.match(line)
+        if m:
+            self.total, self.done, self.t0, self.t_last = int(m.group(1)), 0, now, None
+            self.jobs = int(m.group(2))
+            return True
+        m = RE_NINJA.match(line)
+        if m:
+            self.done, self.total = map(int, m.groups())
+            self.t_last = now
+            return True
+        return False
+
+    def seconds_left(self, now=None):
+        """The estimate, or None before the first file is done."""
+        if not self.done or not self.total or self.t_last is None:
+            return None
+        now = time.monotonic() if now is None else now
+        at_last = (self.t_last - self.t0) / self.done * max(0, self.total - self.done)
+        return max(0.0, at_last - (now - self.t_last))
+
+    def text(self, now=None):
+        """"Compiling: 5 of 24 files done, about 4 min left" (None before the step said how many files)."""
+        if not self.total:
+            return None
+        left = self.seconds_left(now)
+        if left is None or self.done >= self.total:
+            return t("Compiling: {done} of {total} files done", done=self.done, total=self.total)
+        if left < 60:
+            return t("Compiling: {done} of {total} files done, less than a minute left", done=self.done,
+                     total=self.total)
+        return t("Compiling: {done} of {total} files done, about {minutes} min left", done=self.done,
+                 total=self.total, minutes=max(1, int(round(left / 60))))
+
+    def memory_note(self):
+        """Why it compiles only a few files at a time, when free memory was the reason; else None."""
+        if self.free_gb is None or not self.jobs:
+            return None
+        return t("Compiling {jobs} at a time because only {free} GB of memory are free; closing other programs "
+                 "makes it faster.", jobs=self.jobs, free=gb_text(self.free_gb))
+
+
 ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
 
 
@@ -1152,6 +1232,7 @@ class BuildRun:
         self._quiet_noted = False               # the quiet hint went to the log view in this quiet stretch
         self._log = None                        # build.log while the build runs
         self._log_lock = threading.Lock()
+        self.compile = CompileProgress()        # the compile step's files and time left (compile_text)
 
     def start(self):
         warmup.close_all(self.out)
@@ -1194,6 +1275,17 @@ class BuildRun:
                     if self.step != step:
                         self.tool = None
                     self.tool = started_tool(line) or self.tool
+                    if self.step == "compile":
+                        had_note = self.compile.memory_note()
+                        self.compile.feed(line)
+                        note = self.compile.memory_note()
+                        if note and not had_note:
+                            # once, after the "jobs:" line: the log view, build.log and launcher.log
+                            events.append(("line", "[launcher] " + note))
+                            log.write("[launcher] " + note + "\n")
+                            log.flush()
+                            _log_line(f"build: compiling {self.compile.jobs} at a time, "
+                                      f"{self.compile.free_gb:.1f} GB free memory")
                 for ev in events:
                     self.events.put(ev)
             code = self.proc.wait()
@@ -1221,6 +1313,14 @@ class BuildRun:
                     except (OSError, ValueError):
                         pass
         return hint
+
+    def compile_text(self, now=None):
+        """The compile step's progress and, when low free memory cut the compilers, why it is slow: (text or None,
+        note or None). Only while the build is in the compile step."""
+        with self._log_lock:
+            if self.step != "compile":
+                return None, None
+            return self.compile.text(now), self.compile.memory_note()
 
     def cancel(self):
         if self.proc and self.proc.poll() is None:

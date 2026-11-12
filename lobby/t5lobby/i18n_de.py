@@ -1316,6 +1316,16 @@ MESSAGES = {
         "ausgelasteten PC kann er noch arbeiten. Wenn sich nichts tut, klicke auf Abbrechen und dann wieder auf "
         "BUILD GAME; build.log hat die Details.",
     "Last program started: {tool}.": "Zuletzt gestartetes Programm: {tool}.",
+    # 1.2.4: the compile step's progress (launcher/core.py CompileProgress)
+    "Compiling: {done} of {total} files done":
+        "Kompilieren: {done} von {total} Dateien fertig",
+    "Compiling: {done} of {total} files done, less than a minute left":
+        "Kompilieren: {done} von {total} Dateien fertig, noch weniger als eine Minute",
+    "Compiling: {done} of {total} files done, about {minutes} min left":
+        "Kompilieren: {done} von {total} Dateien fertig, noch etwa {minutes} Min.",
+    "Compiling {jobs} at a time because only {free} GB of memory are free; closing other programs "
+    "makes it faster.":
+        "Es werden {jobs} Dateien gleichzeitig kompiliert, weil nur {free} GB Arbeitsspeicher frei sind; wenn du andere Programme schließt, geht es schneller.",
     "The license (.rap) does not belong to this package. Use the .rap whose name matches "
     "the package's content ID ({id}).":
         "Die Lizenz (.rap) gehört nicht zu diesem Paket. Nimm die .rap, deren Name zur "

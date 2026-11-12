@@ -1266,6 +1266,16 @@ MESSAGES = {
         "El paso “{title}” no ha mostrado nada en {minutes} minutos. En una PC lenta u ocupada puede seguir "
         "trabajando. Si nada cambia, pulsa Cancelar y luego BUILD GAME otra vez; build.log tiene los detalles.",
     "Last program started: {tool}.": "Último programa iniciado: {tool}.",
+    # 1.2.4: the compile step's progress (launcher/core.py CompileProgress)
+    "Compiling: {done} of {total} files done":
+        "Compilando: {done} de {total} archivos listos",
+    "Compiling: {done} of {total} files done, less than a minute left":
+        "Compilando: {done} de {total} archivos listos, falta menos de un minuto",
+    "Compiling: {done} of {total} files done, about {minutes} min left":
+        "Compilando: {done} de {total} archivos listos, faltan unos {minutes} min",
+    "Compiling {jobs} at a time because only {free} GB of memory are free; closing other programs "
+    "makes it faster.":
+        "Se compilan {jobs} a la vez porque solo hay {free} GB de memoria libre; cerrar otros programas lo hace más rápido.",
     "The license (.rap) does not belong to this package. Use the .rap whose name matches "
     "the package's content ID ({id}).":
         "La licencia (.rap) no pertenece a este paquete. Usa el .rap cuyo nombre coincide con el content ID del "

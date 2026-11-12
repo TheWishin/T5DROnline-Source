@@ -1241,6 +1241,16 @@ MESSAGES = {
         "ます。変化がなければキャンセルを押してからもう一度 BUILD GAME を押してください。詳細は build.log "
         "にあります。",
     "Last program started: {tool}.": "最後に起動したプログラム：{tool}",
+    # 1.2.4: the compile step's progress (launcher/core.py CompileProgress)
+    "Compiling: {done} of {total} files done":
+        "コンパイル中：{total} 個中 {done} 個のファイルが完了",
+    "Compiling: {done} of {total} files done, less than a minute left":
+        "コンパイル中：{total} 個中 {done} 個のファイルが完了、残り1分未満",
+    "Compiling: {done} of {total} files done, about {minutes} min left":
+        "コンパイル中：{total} 個中 {done} 個のファイルが完了、残り約 {minutes} 分",
+    "Compiling {jobs} at a time because only {free} GB of memory are free; closing other programs "
+    "makes it faster.":
+        "空きメモリが {free} GB しかないため、{jobs} 個ずつ同時にコンパイルしています。他のプログラムを閉じると速くなります。",
     "The license (.rap) does not belong to this package. Use the .rap whose name matches "
     "the package's content ID ({id}).":
         "ライセンス（.rap）がこのパッケージのものではありません。名前がパッケージのコンテンツID（{id}）と一致する "

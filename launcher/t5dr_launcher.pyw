@@ -1432,6 +1432,7 @@ class App(tk.Tk):
         set_big_state(self.build_btn, False)
         self.cancel_btn.configure(state="normal")
         self.status.set(t("Building…"))
+        self._compile_status = False
 
     def cancel_build(self):
         if self.build:
@@ -1533,9 +1534,18 @@ class App(tk.Tk):
             el = int(time.time() - self.step_t0)
             # a translation step that printed nothing for minutes gets a second line saying so (and what to do)
             hint = b.quiet_hint()
+            # the compile step: files done, time left, and why only a few run at once (1.2.4, low free memory)
+            files, note = b.compile_text()
+            extra = [x for x in (files, note, hint) if x]
             self.detail.set(t("Step {n} of {total}: {title}  —  {elapsed}", n=n, total=len(core.build_game.STEPS),
                               title=t(core.STEP_TITLES[self.cur_step]), elapsed=core.clock(el))
-                            + (f"  ({int(self.sub * 100)}%)" if self.sub else "") + ("\n" + hint if hint else ""))
+                            + (f"  ({int(self.sub * 100)}%)" if self.sub else "") + "".join("\n" + x for x in extra))
+            if files:
+                self.status.set(files)                  # the status bar too: "Building…" alone looked stuck
+                self._compile_status = True
+            elif getattr(self, "_compile_status", False):
+                self.status.set(t("Building…"))
+                self._compile_status = False
         self.progress["value"] = int(self._overall() * 1000)
         if ended is not None:
             self._build_finished(ended)
@@ -1568,6 +1578,7 @@ class App(tk.Tk):
             self.status.set(t("Build stopped."))
         self.build = None
         self.cur_step = None
+        self._compile_status = False
         set_big_state(self.build_btn, True)
         self.cancel_btn.configure(state="disabled")
         self._show_skip_btn(False)

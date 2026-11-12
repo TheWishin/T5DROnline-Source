@@ -1229,6 +1229,16 @@ MESSAGES = {
         "수 있습니다. 변화가 없으면 취소를 누른 뒤 BUILD GAME을 다시 누르세요. 자세한 내용은 build.log에 "
         "있습니다.",
     "Last program started: {tool}.": "마지막으로 시작된 프로그램: {tool}",
+    # 1.2.4: the compile step's progress (launcher/core.py CompileProgress)
+    "Compiling: {done} of {total} files done":
+        "컴파일 중: {total}개 중 {done}개 파일 완료",
+    "Compiling: {done} of {total} files done, less than a minute left":
+        "컴파일 중: {total}개 중 {done}개 파일 완료, 1분 미만 남음",
+    "Compiling: {done} of {total} files done, about {minutes} min left":
+        "컴파일 중: {total}개 중 {done}개 파일 완료, 약 {minutes}분 남음",
+    "Compiling {jobs} at a time because only {free} GB of memory are free; closing other programs "
+    "makes it faster.":
+        "사용 가능한 메모리가 {free} GB뿐이라 한 번에 {jobs}개씩 컴파일합니다. 다른 프로그램을 닫으면 더 빨라집니다.",
     "The license (.rap) does not belong to this package. Use the .rap whose name matches "
     "the package's content ID ({id}).":
         "라이선스(.rap)가 이 패키지의 것이 아닙니다. 이름이 패키지의 콘텐츠 ID({id})와 맞는 .rap를 쓰세요.",

@@ -1061,7 +1061,8 @@ class RenderTests(Base):
         app.cur_step, app.step_t0, app.sub = "lift", time.time() - 75, 0.5
         quiet = []                         # the build's quiet hint (core.lift_quiet_hint), none at first
         app.build = type("B", (), {"events": __import__("queue").Queue(),
-                                   "quiet_hint": lambda _self: quiet[-1] if quiet else None})()
+                                   "quiet_hint": lambda _self: quiet[-1] if quiet else None,
+                                   "compile_text": lambda _self: (None, None)})()
         app._drain_build()
         self.assertTrue(app.detail.get().startswith("Schritt 6 von 9: Code übersetzen  —  1:15"), app.detail.get())
         self.assertNotIn("\n", app.detail.get())
@@ -1078,6 +1079,27 @@ class RenderTests(Base):
         app._drain_build()
         self.assertTrue(app.error.get().startswith("Wähle zuerst deine Lizenzdatei (.rap). Die .rap ist die PSN-Lizenz"),
                         app.error.get())
+        # 1.2.4: the compile step's files, time left and the low-memory line, in the detail and the status bar
+        prog = self.core.CompileProgress()
+        prog.feed("jobs: 3 -- 12 processors, only 3.4 GB free memory: room for 2 compiler(s) of ~0.8 GB", now=0.0)
+        prog.feed("compiling 24 files with clang-cl.exe (3 jobs)", now=0.0)
+        prog.feed("[3/24] ppu_recomp_001: 51.0 s, 0.6 GB", now=60.0)
+        app.step_state["lift"] = "done"
+        app.step_state["compile"] = "running"
+        app.cur_step, app.step_t0, app.sub = "compile", time.time() - 61, 0.125
+        app.build = type("B", (), {"events": __import__("queue").Queue(), "quiet_hint": lambda _self: None,
+                                   "compile_text": lambda _self: (prog.text(now=60.0), prog.memory_note())})()
+        app._drain_build()
+        lines = app.detail.get().split("\n")
+        self.assertEqual(len(lines), 3, lines)
+        self.assertTrue(lines[0].startswith("Schritt 8 von 9: "), lines[0])
+        self.assertEqual(lines[1], "Kompilieren: 3 von 24 Dateien fertig, noch etwa 7 Min.")
+        self.assertTrue(lines[2].startswith("Es werden 3 Dateien gleichzeitig kompiliert, weil nur 3,4 GB"), lines[2])
+        self.assertEqual(app.status.get(), lines[1])
+        app.build.compile_text = lambda: (None, None)       # the next step: the status bar says "Building…" again
+        app._drain_build()
+        self.assertEqual(app.status.get(), "Baue…")
+        app.step_state["compile"] = "pending"
         app.build = None
         self.assertEqual(i18n.missing(), [])
 

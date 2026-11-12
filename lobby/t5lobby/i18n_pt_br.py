@@ -1253,6 +1253,16 @@ MESSAGES = {
         "trabalhando. Se nada mudar, clique em Cancelar e depois em BUILD GAME de novo; o build.log tem os "
         "detalhes.",
     "Last program started: {tool}.": "Último programa iniciado: {tool}.",
+    # 1.2.4: the compile step's progress (launcher/core.py CompileProgress)
+    "Compiling: {done} of {total} files done":
+        "Compilando: {done} de {total} arquivos prontos",
+    "Compiling: {done} of {total} files done, less than a minute left":
+        "Compilando: {done} de {total} arquivos prontos, falta menos de um minuto",
+    "Compiling: {done} of {total} files done, about {minutes} min left":
+        "Compilando: {done} de {total} arquivos prontos, faltam cerca de {minutes} min",
+    "Compiling {jobs} at a time because only {free} GB of memory are free; closing other programs "
+    "makes it faster.":
+        "Compilando {jobs} por vez porque só há {free} GB de memória livre; fechar outros programas deixa mais rápido.",
     "The license (.rap) does not belong to this package. Use the .rap whose name matches "
     "the package's content ID ({id}).":
         "A licença (.rap) não pertence a este pacote. Use o .rap cujo nome corresponde ao content ID do pacote "

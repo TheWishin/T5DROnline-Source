@@ -613,14 +613,29 @@ class Walk:
         app.step_state["lift"] = "running"
         app.cur_step, app.step_t0, app.sub = "lift", time.time() - 260, 0.5
         app.build = type("B", (), {"events": __import__("queue").Queue(),
-                                   "quiet_hint": lambda _self: core.lift_quiet_hint("lift", 240)})()
+                                   "quiet_hint": lambda _self: core.lift_quiet_hint("lift", 240),
+                                   "compile_text": lambda _self: (None, None)})()
         app._drain_build()
         self.screen("build quiet hint")
+        # 1.2.4: the compile step with files, time left and the low-memory line (three lines under the bar)
+        prog = core.CompileProgress()
+        prog.feed("jobs: 3 -- 12 processors, only 3.4 GB free memory: room for 2 compiler(s) of ~0.8 GB", now=0.0)
+        prog.feed("compiling 24 files with clang-cl.exe (3 jobs)", now=0.0)
+        prog.feed("[13/24] ppu_recomp_009: 48.0 s, 0.6 GB", now=200.0)
+        app.step_state["lift"] = "pending"
+        app.step_state["compile"] = "running"
+        app.cur_step, app.step_t0, app.sub = "compile", time.time() - 205, 13 / 24
+        app.build = type("B", (), {"events": __import__("queue").Queue(), "quiet_hint": lambda _self: None,
+                                   "compile_text": lambda _self: (prog.text(now=200.0), prog.memory_note())})()
+        app._drain_build()
+        self.screen("build compile progress")
+        app.step_state["compile"] = "pending"
         # the shader warm-up (the last step) with its Skip warm-up button next to the step line
         app.step_state["lift"] = "pending"
         app.step_state["shaders"] = "running"
         app.cur_step, app.step_t0, app.sub = "shaders", time.time() - 300, 0.44
-        app.build = type("B", (), {"events": __import__("queue").Queue(), "quiet_hint": lambda _self: ""})()
+        app.build = type("B", (), {"events": __import__("queue").Queue(), "quiet_hint": lambda _self: "",
+                                   "compile_text": lambda _self: (None, None)})()
         app._show_skip_btn(True)
         app._drain_build()
         self.screen("build warm-up")

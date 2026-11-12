@@ -776,16 +776,31 @@ MESSAGES = {
     "Backdashes": "Fait des backdashs",
     "Backdash cancels": "Annule ses backdashs",
     "Wavedashes": "Fait des wavedashs",
-    "In Practice, START opens the practice menu: the dummy's behaviour and counter-attack, recordings (8 "
-    "slots per character, kept for next time), restart position, input delay. Hold SELECT and press: 3 "
-    "restart; f+3 / b+3 the dummy against the wall in front of / behind you; df+3 / db+3 you against the "
-    "wall; START remembers the position. 1 records the dummy (you play it), 2 plays once, 4 in a loop; "
-    "tap up / down for the slot.":
-        "En Practice, START ouvre le menu d'entraînement : comportement et contre-attaque du mannequin, "
+    "Does not guard": "Ne bloque pas",
+    "Guards standing": "Bloque debout",
+    "Guards crouching": "Bloque accroupi",
+    "Guards against all attacks": "Bloque toutes les attaques",
+    "Standard auto guard": "Garde automatique standard",
+    "No tech roll": "Pas de roulade au relevé",
+    "Quick roll (foreground)": "Roulade rapide (premier plan)",
+    "Quick roll (background)": "Roulade rapide (arrière-plan)",
+    "Quick recovery": "Relevé rapide",
+    "Backward roll": "Roulade arrière",
+    "Wake-up:": "Relevé :",
+    "Wake-up: what the dummy does when it is knocked down. Once it stands it guards or moves as chosen above.":
+        "Relevé : ce que fait le mannequin quand il est mis au sol. Une fois debout, il bloque ou bouge comme "
+        "choisi plus haut.",
+    "In Practice, START opens the practice menu: the dummy's behaviour, wake-up and counter-attack, "
+    "recordings (8 slots per character, kept for next time), restart position, input delay. Hold SELECT and "
+    "press: 3 restart; f+3 / b+3 the dummy against the wall in front of / behind you; df+3 / db+3 you "
+    "against the wall; d+3 / u+3 the dummy's wake-up; START remembers the position. 1 records the dummy (you "
+    "play it), 2 plays once, 4 in a loop; tap up / down for the slot, forward / back for the behaviour.":
+        "En Practice, START ouvre le menu d'entraînement : comportement, relevé et contre-attaque du mannequin, "
         "enregistrements (8 emplacements par personnage, conservés), position de départ, délai d'entrée. "
-        "Maintiens SELECT et appuie : 3 recommencer ; f+3 / b+3 le mannequin contre le mur devant / derrière "
-        "toi ; df+3 / db+3 toi contre le mur ; START mémorise la position. 1 enregistre le mannequin (tu le "
-        "contrôles), 2 rejoue une fois, 4 en boucle ; touche haut / bas pour l'emplacement.",
+        "Maintiens SELECT et appuie : 3 recommencer ; f+3 / b+3 le mannequin contre le mur devant / derrière toi "
+        "; df+3 / db+3 toi contre le mur ; d+3 / u+3 le relevé du mannequin ; START mémorise la position. 1 "
+        "enregistre le mannequin (tu le contrôles), 2 rejoue une fois, 4 en boucle ; touche haut / bas pour "
+        "l'emplacement, avant / arrière pour le comportement.",
     "Also online (only your own inputs, no frame data)":
         "Aussi en ligne (seulement tes inputs, sans données de frames)",
     "In Practice: your last inputs with how many frames each was held, and after each exchange the "

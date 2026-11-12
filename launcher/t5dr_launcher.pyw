@@ -903,6 +903,21 @@ class App(tk.Tk):
                             values=list(self._practice_dummy_labels.values()))
         dbox.pack(side="left")
         dbox.bind("<<ComboboxSelected>>", lambda _e: self.save_settings())
+        # (1.2.4) what the dummy does when it is knocked down: its own choice, with any behaviour above
+        wrow = ttk.Frame(pr)
+        wrow.pack(anchor="w", pady=(4, 0))
+        ttk.Label(wrow, text=t("Wake-up:")).pack(side="left", padx=(0, 6))
+        self._practice_wakeup_labels = {key: t(label) for key, label in core.PRACTICE_WAKEUP.items()}
+        cur = self.settings.get("practice_wakeup", "game")
+        self.practice_wakeup_var = tk.StringVar(
+            value=self._practice_wakeup_labels.get(cur, self._practice_wakeup_labels["game"]))
+        wbox = ttk.Combobox(wrow, state="readonly", width=32, textvariable=self.practice_wakeup_var,
+                            values=list(self._practice_wakeup_labels.values()))
+        wbox.pack(side="left")
+        wbox.bind("<<ComboboxSelected>>", lambda _e: self.save_settings())
+        ttk.Label(pr, style="Muted.TLabel", wraplength=300, justify="left", text=t(
+            "Wake-up: what the dummy does when it is knocked down. Once it stands it guards or moves as chosen "
+            "above.")).pack(anchor="w", pady=(4, 0))
         ttk.Label(pr, style="Muted.TLabel", wraplength=300, justify="left", text=t(core.PRACTICE_HELP)).pack(
             anchor="w", pady=(4, 0))
 
@@ -1929,6 +1944,9 @@ class App(tk.Tk):
             label = self.practice_dummy_var.get()
             self.settings["practice_dummy"] = next(
                 (k for k, v in self._practice_dummy_labels.items() if v == label), "game")
+            label = self.practice_wakeup_var.get()
+            self.settings["practice_wakeup"] = next(
+                (k for k, v in self._practice_wakeup_labels.items() if v == label), "game")
         if hasattr(self, "auto_skip_var"):
             self.settings["auto_skip_offline"] = bool(self.auto_skip_var.get())
         if hasattr(self, "router_ports_var"):

@@ -3,6 +3,21 @@
 All notable changes, newest first. The project is a test release. Short commit hashes are in parentheses. The state of each
 part is in the README's status table.
 
+## v1.2.4 (unreleased)
+
+### Offline
+- **Practice: the dummy guards and techs** (player request: "block after the first hit and tech roll, I can only
+  choose one or the other"). The game's own TRAINING DUMMY setting holds one value, a guard or a wake-up. The
+  practice tools now have two settings that go together freely: the **behaviour** while the dummy stands -- as set
+  in the game menu, blocks after the first hit, and new: does not guard, guards standing, guards crouching, guards
+  against all attacks, standard auto guard, or a movement loop -- and the **wake-up** when it is knocked down: as
+  set in the game menu, no tech roll, quick roll (foreground), quick roll (background), quick recovery, backward
+  roll. While the dummy is knocked down or in the air after a hit it uses the wake-up, and the guard again as soon
+  as it stands; a movement loop (crouch, walk, dashes ...) rolls too and moves on after it, a playing recording
+  keeps control. Launcher: Settings -> Practice tools -> "Wake-up"; in the game: SELECT + d+3 / u+3 (next /
+  previous) or the practice menu's new WAKE-UP line. With "as set in the game menu" and a roll chosen there, that
+  roll now also goes with "blocks after the first hit". Offline Practice only, as all practice tools.
+
 ## v1.2.3 (2026-11-10)
 
 **Ranked matches start straight from the launcher's fighter and costume, win records show on the select and VS

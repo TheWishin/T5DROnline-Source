@@ -22,8 +22,10 @@
  *
  * Environment:
  *   T5_PRACTICE=1          on (the launcher sets 0 or 1; unset = off)
- *   T5_PRACTICE_DUMMY      the dummy's behaviour at the start: game | block | crouch | walk | step |
- *                          dash | backdash | kbd | wavedash
+ *   T5_PRACTICE_DUMMY      the dummy's behaviour at the start: game | block | none | stand_guard | crouch_guard |
+ *                          guard_all | auto_guard | crouch | walk | step | dash | backdash | kbd | wavedash
+ *   T5_PRACTICE_WAKEUP     what it does when knocked down (1.2.4): game | none | roll_fore | roll_back |
+ *                          recovery | back_roll
  *   T5_PRACTICE_MENU=0     START opens the game's pause menu as before (default: the practice menu)
  *   T5_PRACTICE_DIR        folder for the recordings (char<NN>.txt) and the menu's settings
  *                          (settings.txt); default "practice" in the working directory; "-" = keep nothing
@@ -168,6 +170,8 @@ Sample read_fighter(uint32_t b)
     const uint32_t mv = rd32(b + 0x168) >> 16;
     s.down     = (mv & 0xFF00) == 0x8000 && mv != 0x8001 && mv != 0x8000;
     s.stand    = mv == 0x8001;
+    s.y        = rdf(b + 0x734);                     /* the hips' height (training_logic.h): Knockdown */
+    if (!(s.y > 0 && s.y < 100000.0f)) s.y = 0;
     return s;
 }
 
@@ -177,11 +181,14 @@ struct Cfg {
     bool offline = false;     /* started without netplay, replay or spectating */
     bool menu = true;         /* START opens the practice menu (T5_PRACTICE_MENU=0: the game's pause menu) */
     DummyMode dummy0 = DummyMode::Game;
+    WakeUp wake0 = WakeUp::Game;
     bool state = true;        /* SELECT+3 puts the round's first state back (T5_PRACTICE_STATE=0: only the places) */
     uint32_t test_frames = 0; /* T5_PRACTICE_STATE_TEST=N[:K]: a scripted P1 for N frames, the hash of every frame, K resets */
     uint32_t test_resets = 0;
     bool test_refuse = false; /* T5_PRACTICE_STATE=refuse (tests): the state is kept but never comes back */
     bool neutral_start = true;/* the pads neutral until the round's first state is kept (T5_PRACTICE_NEUTRAL_START=0: off) */
+    int test_setting = -1;    /* T5_PRACTICE_TEST_SETTING=0..10 (tests): this TRAINING DUMMY all the time, as if the player had
+                               * chosen it in the game's own menu (tools/practice_wakeup_check.py: the game's own rolls) */
     std::string dir = "practice";   /* T5_PRACTICE_DIR ("" = keep nothing) */
     FILE* log = nullptr;
 } g_cfg;
@@ -189,6 +196,7 @@ bool g_init = false;
 
 Combo g_combo;
 Dummy g_dummy;
+Knockdown g_knock;            /* the dummy knocked down or in the air after a hit: its wake-up instead of its guard */
 Recorder g_rec;
 Placer g_placer;
 ResetGate g_gate;             /* a reset waits until both fighters stand (training_logic.h ResetGate) */
@@ -279,20 +287,25 @@ void init()
     const char* rp = getenv("T5_REPLAY_FILE");
     g_cfg.offline = (!(nm && *nm) || (ctl && *ctl)) && !(rp && *rp);
     if (const char* d = getenv("T5_PRACTICE_DUMMY")) practice::dummy_from_key(d, &g_cfg.dummy0);
+    if (const char* w = getenv("T5_PRACTICE_WAKEUP")) practice::wake_from_key(w, &g_cfg.wake0);
     if (const char* m = getenv("T5_PRACTICE_MENU"); m && *m == '0') g_cfg.menu = false;
     if (const char* d = getenv("T5_PRACTICE_DIR")) g_cfg.dir = strcmp(d, "-") ? d : "";
     if (const char* f = getenv("T5_PRACTICE_LOG"); f && *f) g_cfg.log = fopen(f, "w");
     if (const char* st = getenv("T5_PRACTICE_STATE"); st && *st == '0') g_cfg.state = false;
     else if (st && *st == 'r') g_cfg.test_refuse = true;
     if (const char* ns = getenv("T5_PRACTICE_NEUTRAL_START"); ns && *ns == '0') g_cfg.neutral_start = false;
+    if (const char* ts = getenv("T5_PRACTICE_TEST_SETTING"); ts && *ts) {
+        const int v = atoi(ts);
+        if (v >= 0 && v <= Dummy::kSetController) g_cfg.test_setting = v;
+    }
     if (const char* t = getenv("T5_PRACTICE_STATE_TEST"); t && *t) {
         char* e;
         g_cfg.test_frames = (uint32_t)strtoul(t, &e, 10);
         g_cfg.test_resets = *e == ':' ? (uint32_t)strtoul(e + 1, nullptr, 10) : 1;
     }
     if (g_cfg.on)
-        fprintf(stderr, "[practice] tools on (Practice, offline): SELECT combos%s, dummy %s%s\n",
-                g_cfg.menu ? ", START menu" : "", practice::dummy_key(g_cfg.dummy0),
+        fprintf(stderr, "[practice] tools on (Practice, offline): SELECT combos%s, dummy %s, wake-up %s%s\n",
+                g_cfg.menu ? ", START menu" : "", practice::dummy_key(g_cfg.dummy0), practice::wake_key(g_cfg.wake0),
                 g_cfg.offline ? "" : " -- not in this game (started for online play, a replay or spectating)");
 }
 
@@ -468,6 +481,84 @@ void apply_setting(int want)
     }
 }
 
+/* the player's own TRAINING DUMMY (what the game's menu says when no behaviour has put its own there) */
+int own_setting() { return g_saved_setting >= 0 ? g_saved_setting : (int)(rd32(kDummySetting) & 0xFF); }
+
+/* the TRAINING DUMMY for the behaviour and, while the dummy is knocked down, its wake-up (training_logic.h
+ * dummy_setting) */
+int behaviour_setting(bool knocked)
+{
+    if (g_cfg.test_setting >= 0) return g_cfg.test_setting;
+    return dummy_setting(g_dummy.setting(g_set.dummy), g_set.wake, knocked, own_setting());
+}
+
+/* T5_PRACTICE_LOG only (tools/practice_wakeup_check.py): the dummy's knockdowns -- the TRAINING DUMMY value in
+ * effect on the floor, how long it was down, where it stood up (along the line from P1 through the place it went
+ * down: + away from P1; across it: sideways, a roll into the fore- or background) -- and what the attacks after it
+ * did (a reaction while it stands: health lost = hit, else guarded). Reads only. */
+uint64_t g_kd_at = 0;
+Place g_kd_from, g_kd_p1;
+int g_kd_value = -1;
+uint32_t g_kd_move = 0;
+bool g_kd_stun = false;
+int g_kd_stun_hp = 0, g_kd_stun_min = 0;
+/* along: + away from P1 (from where it went down), across: sideways */
+void kd_offset(const Place& now, float* along, float* across)
+{
+    float ux = g_kd_from.x - g_kd_p1.x, uz = g_kd_from.z - g_kd_p1.z;
+    const float len = sqrtf(ux * ux + uz * uz);
+    if (len > 1.0f) { ux /= len; uz /= len; } else { ux = 1; uz = 0; }
+    const float dx = now.x - g_kd_from.x, dz = now.z - g_kd_from.z;
+    *along = dx * ux + dz * uz;
+    *across = dz * ux - dx * uz;
+}
+void note_knockdown(bool knocked, bool was, const Sample& me, const Sample& dm)
+{
+    const int applied = (int)(rd32(kDummyApplied[0]) & 0xFF);
+    if (knocked && !was) {
+        g_kd_at = g_frame;
+        g_kd_from = read_place(1);
+        g_kd_p1 = read_place(0);
+        g_kd_value = -1;
+        g_kd_move = 0;
+        g_kd_stun = false;
+        note("dummy knocked down: move %08X class %08X hips %.0f (standing %.0f) health %d, wake-up %s, behaviour %s",
+             rd32(kFighter[1] + 0x168), dm.cls, dm.y, g_knock.stand_y(), dm.hp, practice::wake_key(g_set.wake),
+             practice::dummy_key(g_set.dummy));
+    }
+    if (knocked && applied != g_kd_value) {
+        g_kd_value = applied;
+        note("dummy down: training dummy %d in effect", applied);
+    }
+    if (knocked && dm.hp < g_prev_hp) note("dummy hit while down: health %d -> %d", g_prev_hp, dm.hp);
+    const uint32_t move = rd32(kFighter[1] + 0x168);
+    if (knocked && (move >> 16) != g_kd_move) {         /* each animation of the knockdown: the fall, lying, a roll */
+        g_kd_move = move >> 16;
+        float along, across;
+        kd_offset(read_place(1), &along, &across);
+        note("dummy down +%llu: move %08X hips %.0f act %d, at %.0f along %.0f across", (unsigned long long)(g_frame - g_kd_at),
+             move, dm.y, acts(dm) ? 1 : 0, along, across);
+    }
+    if (!knocked && was) {
+        float along, across;
+        kd_offset(read_place(1), &along, &across);
+        note("dummy up again after %llu frames: moved %.0f along (+ away from you), %.0f across; move %08X hips %.0f, "
+             "training dummy %d, wake-up %s", (unsigned long long)(g_frame - g_kd_at), along, across, move, dm.y, applied,
+             practice::wake_key(g_set.wake));
+    }
+    const bool p1_attacks = me.cls != 0 && me.cls < 0x10000;
+    if (!knocked && !g_kd_stun && !acts(dm) && (p1_attacks || dm.hp < g_prev_hp)) {
+        g_kd_stun = true;
+        g_kd_stun_hp = g_kd_stun_min = g_prev_hp;
+    }
+    if (g_kd_stun && dm.hp < g_kd_stun_min) g_kd_stun_min = dm.hp;   /* (Practice gives health back soon after a hit) */
+    if (g_kd_stun && (acts(dm) || knocked)) {
+        g_kd_stun = false;
+        note("dummy %s: health %d -> %d, training dummy %d%s", g_kd_stun_min < g_kd_stun_hp ? "was hit" : "guarded",
+             g_kd_stun_hp, g_kd_stun_min, applied, knocked ? " (knocked down)" : "");
+    }
+}
+
 /* the restart (SELECT+3, RESTART NOW): where the menu's RESTART AT says, the sides switched when asked */
 void restart_now()
 {
@@ -528,6 +619,11 @@ void act(PAction a)
         g_set.dummy = (DummyMode)(((int)g_set.dummy + d) % n);
         note("dummy %s", practice::dummy_key(g_set.dummy));
         break; }
+    case PAction::WakeNext:
+    case PAction::WakePrev:
+        g_set.wake = (WakeUp)practice::cycle((int)g_set.wake, a == PAction::WakeNext ? 1 : -1, (int)WakeUp::Count);
+        note("wake-up %s", practice::wake_key(g_set.wake));
+        break;
     case PAction::RememberPos:
         g_remembered[0] = read_place(0);
         g_remembered[1] = read_place(1);
@@ -635,7 +731,7 @@ extern "C" void t5_practice_pads(uint16_t* p1, uint16_t* p2)
             g_saved_setting = -1;
             const bool was_recording = g_rec.state() == Recorder::State::Recording;
             if (was_recording) { g_rec.toggle_record(); save_slots(); }   /* keep what was recorded */
-            g_combo.reset(); g_dummy.reset(); g_rec.stop(); g_gate.cancel(); g_in_practice = false;
+            g_combo.reset(); g_dummy.reset(); g_knock = Knockdown{}; g_rec.stop(); g_gate.cancel(); g_in_practice = false;
             g_menu.hide(); g_latch = practice::Latch{}; g_delay.reset(); g_counter.reset();
             g_start_pending = false; g_start_tap = 0; g_have_remembered = false; g_back_turn = false; g_menu_restart = false;
             g_prev_rec = Recorder::State::Idle;
@@ -660,6 +756,7 @@ extern "C" void t5_practice_pads(uint16_t* p1, uint16_t* p2)
         g_set = Settings{};
         load_settings();
         g_set.dummy = g_cfg.dummy0;
+        g_set.wake = g_cfg.wake0;
         g_prev_hp = 0;
         g_placer.cancel();
         g_gate.cancel();
@@ -670,7 +767,7 @@ extern "C" void t5_practice_pads(uint16_t* p1, uint16_t* p2)
         const int c = dummy_char();
         if (c != g_char) load_slots(c);
         g_rec.set_rng((uint32_t)(uintptr_t)&g_frame ^ (uint32_t)rd32(kFighter[0] + kPosX));
-        note("practice, dummy %s", practice::dummy_key(g_set.dummy));
+        note("practice, dummy %s, wake-up %s", practice::dummy_key(g_set.dummy), practice::wake_key(g_set.wake));
         note_place("round start:");
         note_state("practice start:");
     }
@@ -693,7 +790,8 @@ extern "C" void t5_practice_pads(uint16_t* p1, uint16_t* p2)
             g_prev_raw = *p1;
             *p1 = 0;
             *p2 = 0;
-            apply_setting(g_dummy.setting(g_set.dummy));
+            g_knock.reset();
+            apply_setting(behaviour_setting(false));
             return;
         }
     }
@@ -786,6 +884,10 @@ extern "C" void t5_practice_pads(uint16_t* p1, uint16_t* p2)
     }
     const Sample me = read_fighter(kFighter[0]), dm = read_fighter(kFighter[1]);
     if (!g_prev_hp) g_prev_hp = dm.hp;
+    /* knocked down or in the air after a hit: the wake-up's TRAINING DUMMY instead of the guard's (1.2.4) */
+    const bool was_knocked = g_knock.on();
+    const bool knocked = g_knock.frame(dm);
+    if (g_cfg.log) note_knockdown(knocked, was_knocked, me, dm);
     const uint16_t raw = *p1;
     const uint16_t prev_raw = g_prev_raw;
     g_prev_raw = raw;
@@ -797,7 +899,7 @@ extern "C" void t5_practice_pads(uint16_t* p1, uint16_t* p2)
             *p1 = 0;
             *p2 = 0;
             g_delay.frame(0, g_set.delay);
-            apply_setting(g_dummy.setting(g_set.dummy));
+            apply_setting(behaviour_setting(knocked));
             g_prev_hp = dm.hp;
             return;
         }
@@ -812,7 +914,7 @@ extern "C" void t5_practice_pads(uint16_t* p1, uint16_t* p2)
         *p1 = 0;
         *p2 = 0;
         g_delay.frame(0, g_set.delay);
-        apply_setting(g_dummy.setting(g_set.dummy));
+        apply_setting(behaviour_setting(knocked));
         g_prev_hp = dm.hp;
         return;
     }
@@ -907,9 +1009,10 @@ extern "C" void t5_practice_pads(uint16_t* p1, uint16_t* p2)
     const bool tap2 = g_nudge[1] > 0;     /* CONTROLLER for 6 frames, the tap in the last 3 */
     if (tap2) { if (g_nudge[1] <= 3) *p2 = dm.right ? kLeft : kRight; g_nudge[1]--; }   /* toward P1 on the screen */
     /* the game's own TRAINING DUMMY for the behaviour: CONTROLLER (P2's pad) for a recording, the pad
-     * behaviours and a tap */
+     * behaviours and a tap; while the dummy is knocked down, its wake-up (a recording keeps CONTROLLER: its
+     * own inputs say what the dummy does on the floor) */
     apply_setting(waiting ? kSetQuickRecovery
-                  : g_rec.state() != Recorder::State::Idle || tap2 ? (int)Dummy::kSetController : g_dummy.setting(g_set.dummy));
+                  : g_rec.state() != Recorder::State::Idle || tap2 ? (int)Dummy::kSetController : behaviour_setting(knocked));
     g_prev_hp = dm.hp;
 }
 
@@ -983,6 +1086,7 @@ extern "C" void t5_practice_boundary(void)
             g_back_turn = false;
             g_delay.reset();
             g_counter.reset();
+            g_knock.reset();
             note("reset %u: the round's first state is back", g_resets);
             if (g_cfg.test_frames && g_cfg.log) note("hash %u %u %016llx", g_resets, g_since, t5_practice_state_hash());
         } else if (r < 0 || ++g_restore_tries >= kSnapTries) {
@@ -1002,11 +1106,22 @@ extern "C" int t5_practice_status(char* out, unsigned n, int de)
 {
     out[0] = 0;
     if (!g_cfg.on || !g_in_practice) return 0;
-    static const char* en_modes[] = { "GAME", "BLOCK AFTER HIT", "CROUCH", "WALK", "STEP", "DASH", "BACKDASH",
-                                      "BACKDASH CANCEL", "WAVEDASH" };
-    static const char* de_modes[] = { "SPIEL", "BLOCKT NACH TREFFER", "DUCKT", "GEHT", "SEITSCHRITT", "DASH", "BACKDASH",
+    static const char* en_modes[] = { "GAME", "BLOCK AFTER HIT", "NO GUARD", "STAND GUARD", "CROUCH GUARD", "GUARD ALL",
+                                      "AUTO GUARD", "CROUCH", "WALK", "STEP", "DASH", "BACKDASH", "BACKDASH CANCEL",
+                                      "WAVEDASH" };
+    static const char* de_modes[] = { "SPIEL", "BLOCKT NACH TREFFER", "BLOCKT NICHT", "BLOCKT STEHEND", "BLOCKT GEDUCKT",
+                                      "BLOCKT ALLES", "AUTO-BLOCK", "DUCKT", "GEHT", "SEITSCHRITT", "DASH", "BACKDASH",
                                       "BACKDASH-CANCEL", "WAVEDASH" };
-    const char* mode = (de ? de_modes : en_modes)[(int)g_set.dummy];
+    static_assert(sizeof en_modes / sizeof en_modes[0] == (size_t)DummyMode::Count, "a status for every behaviour");
+    static_assert(sizeof de_modes / sizeof de_modes[0] == (size_t)DummyMode::Count, "a status for every behaviour");
+    /* (1.2.4) the wake-up after a knockdown; "as set in the game menu" says nothing */
+    static const char* en_wake[] = { "", "NO ROLL", "ROLL FG", "ROLL BG", "QUICK REC", "BACK ROLL" };
+    static const char* de_wake[] = { "", "KEINE ROLLE", "ROLLE VORN", "ROLLE HINTEN", "SCHNELL AUF", "RUECKROLLE" };
+    static_assert(sizeof en_wake / sizeof en_wake[0] == (size_t)WakeUp::Count, "a status for every wake-up");
+    static_assert(sizeof de_wake / sizeof de_wake[0] == (size_t)WakeUp::Count, "a status for every wake-up");
+    char mode[64];
+    const char* wake = (de ? de_wake : en_wake)[(int)g_set.wake];
+    snprintf(mode, sizeof mode, "%s%s%s", (de ? de_modes : en_modes)[(int)g_set.dummy], wake[0] ? " + " : "", wake);
     const int slot = g_rec.slot() + 1;
     if (g_menu.open()) return 0;
     switch (g_rec.state()) {

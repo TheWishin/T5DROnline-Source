@@ -12,7 +12,7 @@ recording played once and in a loop, and SELECT+3 right after a launcher. The pr
     every SELECT+3 put the round's first state back (1.2.3; --places: the reset that moves the places only,
     T5_PRACTICE_STATE=0, which waits until both stand after a launcher);
     a wall found for every wall reset, the other fighter 1100 in front of it, facing each other;
-    the slot recorded, played and looped; the dummy's behaviours cycled (nine since 1.2.1);
+    the slot recorded, played and looped; the dummy's behaviours cycled (nine since 1.2.1, fourteen since 1.2.4);
     a reset pressed while the dummy is in the air (after df+2) waits until both stand, then holds.
 
 The game runs muted and minimised; nothing of it is kept unless --keep. Exit 0 = PASS.
@@ -84,7 +84,7 @@ def drive(g):
             g.press("SQUARE", gap=300)
         g.wait(1.5)
         sel(g)
-    for _ in range(4):                                  # 1.2.1: the movement loops, then the game's own again
+    for _ in range(9):                                  # 1.2.4's auto guard, the movement loops, then the game's own
         sel(g, "RIGHT", btn=None)
     sel(g, btn="SQUARE")                                # record slot 1: P1's pad plays the dummy
     g.hold("RIGHT")
@@ -198,7 +198,8 @@ def check(log_lines, want_state=True):
     good(any(" record slot 1" in ln for ln in log_lines) and any(" play slot 1" in ln for ln in log_lines)
          and any(" loop slot 1" in ln for ln in log_lines), "slot 1 recorded, played and looped")
     modes = [ln.split()[2] for ln in log_lines if re.match(r"^\d+ dummy \w+$", ln)]
-    good(modes[:9] == ["block", "crouch", "walk", "step", "dash", "backdash", "kbd", "wavedash", "game"],
+    good(modes[:14] == ["block", "none", "stand_guard", "crouch_guard", "guard_all", "auto_guard", "crouch", "walk",
+                        "step", "dash", "backdash", "kbd", "wavedash", "game"],
          f"dummy behaviours cycled: {modes}")
     sets = [int(m.group(1)) for m in (re.match(r"^\d+ training dummy setting (\d+)", ln) for ln in log_lines) if m]
     good(4 in sets, "blocks after the first hit: the game's guard against all attacks (setting 4) after the hit")

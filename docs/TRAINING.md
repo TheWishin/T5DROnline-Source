@@ -192,7 +192,8 @@ combo never makes P1 attack, walk or open the menu.
 | SELECT + 4 | play the current slot again and again; again: stop |
 | SELECT, tap up / down | the next / previous slot (8 slots since 1.2.1, 5 before) |
 | SELECT + START | remember both fighters' places: the restart goes there (1.2.1) |
-| SELECT, tap forward / back | what the dummy does: as set in the game's Practice menu, blocks after the first hit, crouches, walks forward and back, sidesteps (1.2.1: and the movement loops, see "Practice menu") |
+| SELECT, tap forward / back | what the dummy does: as set in the game's Practice menu, blocks after the first hit, crouches, walks forward and back, sidesteps (1.2.1: and the movement loops, see "Practice menu"; 1.2.4: and the game's own guards, see "Guard and wake-up") |
+| SELECT + d+3 / u+3 | (1.2.4) the dummy's wake-up after a knockdown, the next / the one before: as set in the game menu, no tech roll, quick roll foreground, quick roll background, quick recovery, backward roll (see "Guard and wake-up") |
 
 Since 1.2.3 the resets put the **round's first state** back (see "The reset
 is the round's first state" below): they come at once, whatever the fighters
@@ -231,9 +232,10 @@ Off.
 
 Launcher: **Settings -> Practice tools** (German: *Trainingswerkzeuge*):
 SELECT combos on or off (default on), the dummy's behaviour at the start, a
-short help text. Environment: `T5_PRACTICE=1`, `T5_PRACTICE_STATE=0` (the reset moves the places only, as before
-1.2.3), `T5_PRACTICE_DUMMY=game|block|
-crouch|walk|step|dash|backdash|kbd|wavedash`, `T5_PRACTICE_MENU`, `T5_PRACTICE_DIR` (see "Practice menu"), `T5_PRACTICE_LOG=<file>` (one line per action and the
+short help text, and since 1.2.4 the dummy's wake-up. Environment: `T5_PRACTICE=1`, `T5_PRACTICE_STATE=0` (the
+reset moves the places only, as before 1.2.3), `T5_PRACTICE_DUMMY=game|block|none|stand_guard|crouch_guard|guard_all|
+auto_guard|crouch|walk|step|dash|backdash|kbd|wavedash`, `T5_PRACTICE_WAKEUP=game|none|roll_fore|roll_back|recovery|
+back_roll` (1.2.4), `T5_PRACTICE_MENU`, `T5_PRACTICE_DIR` (see "Practice menu"), `T5_PRACTICE_LOG=<file>` (one line per action and the
 places of both fighters; `tools/practice_check.py` reads it).
 
 ## Practice menu (1.2.1)
@@ -248,7 +250,8 @@ The menu texts are English, like the overlay.
 
 | Section | Line | Values |
 |---|---|---|
-| DUMMY | BEHAVIOUR | as set in the game menu, block after the first hit, crouch, walk forward and back, sidestep, **dash in, backdash, backdash cancel, wavedash** (movement loops: the inputs a player enters, on CONTROLLER; a wavedash is a crouch dash for the fighters that have one, the rest crouch or walk) |
+| DUMMY | BEHAVIOUR | as set in the game menu, block after the first hit, (1.2.4) no guard, stand guard, crouch guard, guard all, standard auto guard, crouch, walk forward and back, sidestep, **dash in, backdash, backdash cancel, wavedash** (movement loops: the inputs a player enters, on CONTROLLER; a wavedash is a crouch dash for the fighters that have one, the rest crouch or walk) |
+| | WAKE-UP | (1.2.4) as set in the game menu, no tech roll, quick roll foreground, quick roll background, quick recovery, backward roll: what the dummy does when it is knocked down (see "Guard and wake-up") |
 | | COUNTER-ATTACK | off, after a block, after a hit, after a block or hit: the dummy plays a recording at the first frame it can act again |
 | | COUNTER EVERY | every time, every 2nd ... 5th time |
 | | COUNTER WITH | a random recorded slot, or slot 1-8 |
@@ -267,7 +270,7 @@ The menu texts are English, like the overlay.
 
 **Kept for next time** (`T5_PRACTICE_DIR`, the launcher passes
 `<build folder>\practice`): `settings.txt` (everything above but the dummy's
-behaviour, which the launcher's *Practice tools* setting starts with, and the
+behaviour and wake-up, which the launcher's *Practice tools* settings start with, and the
 remembered position, which belongs to one fight) and `charNN.txt` per dummy
 character (NN = the game's item character index of the dummy: the fighter
 object +0x40, as the costume code reads it): its eight slots, text, one hex mask
@@ -497,6 +500,77 @@ the game's own recording behaviour, so no native recording comparison is
 verified for issue #30. The screen-side mirror is also separate: offline
 mirroring applies only to Versus, never Practice, and recording adds no mirror
 correction.
+
+### Guard and wake-up (1.2.4)
+
+Player request: "is there a way to get practice dummies to both block after the first hit and techroll? It seems I
+can only choose one or the other." In the game's own menu that is so: TRAINING DUMMY is one byte, a guard (0-5) or
+a wake-up (6 / 7 quick roll fore- / background, 8 quick recovery, 9 backward roll). The practice tools now keep two
+settings that combine freely, and each frame write the value that fits (`training_logic.h` `dummy_setting`, the
+same three bytes as before: 0x1008EFF3, 0x1008EC63, 0x1008EC67):
+
+- **Behaviour** (while the dummy stands; SELECT + forward / back, menu BEHAVIOUR, launcher "Dummy"): as set in the
+  game menu, blocks after the first hit, and since 1.2.4 the game's own guards -- does not guard (0), guards
+  standing (1), guards crouching (3), guards against all attacks (4), standard auto guard (5) -- then the movement
+  modes (crouch, walk, sidestep, the loops; CONTROLLER).
+- **Wake-up** (while it is knocked down; SELECT + d+3 / u+3, menu WAKE-UP, launcher "Wake-up",
+  `T5_PRACTICE_WAKEUP`): as set in the game menu, no tech roll, quick roll foreground (6), quick roll background
+  (7), quick recovery (8), backward roll (9).
+
+**Knocked down** (`training_logic.h` `Knockdown`): from the first frame the dummy cannot act and lies (+0x168
+0x8004..) or has its hips (+0x734) below half / above 1.4 times its standing height -- the frame-data tracker's own
+rule for a knockdown -- until it can act again on its feet. A standing hit or block reaction is not a knockdown,
+so the guard is in place for the frame the dummy can act again (the guard reactions sit at 0.6-1.0 of the
+standing height). The game takes the roll when the dummy lands (traced: 47 frames after a launcher), and the value
+is in place from the frame after the launch (hips above 1.4x), so that is early enough.
+
+| Wake-up | while the dummy is knocked down |
+|---|---|
+| a roll / quick recovery | that value -- also on a movement mode: CONTROLLER only while it stands, the loop goes on after the roll |
+| as set in the game menu | the player's own TRAINING DUMMY if it is a wake-up (6-9), else the behaviour's own value: with the game menu on stand (its default) "blocks after the first hit" is exactly as before |
+| no tech roll | the behaviour's guard stays; a roll from the game menu or our CONTROLLER becomes 0 (it gets up by itself) |
+
+Left alone: the game menu's own CONTROLLER with "as set in the game menu" (a person plays the dummy with P2's pad),
+a recording that records or plays (its own inputs decide what the dummy does on the floor; a counter-attack starts
+only once the dummy can act), the facing tap after a reset and the reset's own wait (quick recovery, as before).
+The two settings start from the launcher; the wake-up is not kept in `settings.txt`, like the behaviour. The
+overlay's status line names both (`DUMMY: GUARD ALL + ROLL BG`).
+
+Checked in the game (`tools/practice_wakeup_check.py`, the 1.2.3 test build's game DLL with this runtime, Lili vs
+Lili on the menu's first stage, practice log): first the game's own values held all the time
+(`T5_PRACTICE_TEST_SETTING=N`, a test hook: as if chosen in its menu; `--baseline 0,6,7,8,9`), knocked down by
+df+2 twice each -- every value has its own animations on the floor, the same both times:
+
+| TRAINING DUMMY (the game's own) | frames down | stands up (along / across, units) | animations (move@frame) |
+|---|---|---|---|
+| 0 stand | 93 | 465-508 / 6 | 009B@0 8006@57 8007@77 003D@78 003E@88 |
+| 6 quick roll foreground | 78 | 713-716 / +163 | 009B@0 00AD@47 00AE@66 |
+| 7 quick roll background | 78 | 722-725 / -164 | 009B@0 00B1@47 00B2@66 |
+| 8 quick recovery | 96 | 327-351 / 11 | 009B@0 00C4@47 00C5@50 00C6@77 |
+| 9 backward roll | 78 | 314-315 / 10 | 009B@0 00C2@47 00C3@72 |
+
+Then the combinations in one fight, set with the SELECT combos, SELECT+3 between them (the default run of the tool;
+after the knockdown P1 steps in with low jabs d+1, ten times):
+
+| Behaviour | Wake-up | knocked down by | value on the floor | frames down | animations | after it stood |
+|---|---|---|---|---|---|---|
+| guards against all | quick roll background | a throw (it guards everything else) | 4, then 7 | 62 | 02F5 800A 0083 0086 | 4 again; 4 guarded, 0 hit |
+| guards crouching | backward roll | df+2 (a mid) | 3, then 9 | 78 | 009B 00C2@47 00C3@72 | 3 again; 4 guarded, 0 hit |
+| blocks after the first hit | quick recovery | df+2 (the first hit) | 4, then 8 | 96 | 009B 00C4@47 00C5@50 00C6@77 | 4 (guard all) again; 5 guarded, 0 hit |
+| blocks after the first hit | no tech roll | df+2 | 4 | 73 | 009B 8006 003D 003E | 5 guarded, 0 hit |
+| blocks after the first hit | as set in the game menu | df+2 | 4 | 73 | 009B 8006 003D 003E | 5 guarded, 0 hit (as before 1.2.4) |
+| crouches (CONTROLLER) | quick roll foreground | df+2 | 10, then 6 | 78 | 009B 00AD@47 00AE@66, +157 across | CONTROLLER again |
+| guards against all | no tech roll | a throw | 4 | 62 | 02F5 800A 0083 0086 | 4 guarded, 0 hit |
+| guards standing | quick recovery | a throw | 1, then 8 | 62 | 02F5 800A 0083 0086 | 1 again |
+
+Each wake-up has the game's own animations at the game's own frames. After this throw the game does no wake-up of
+its own either (`--baseline 7:throw,0:throw`: the same 02F5 800A 0083 0086, 62 frames, with 7 and with 0), so a dummy
+that guards against everything -- which only a throw or an unblockable knocks down -- shows its wake-up only where
+the game allows one. `tools/practice_check.py` (14 behaviours cycled) and `tools/practice_menu_check.py` (the new
+menu line) pass with it. Online: a rollback pair, this runtime as host with `T5_PRACTICE=1`, guards against all +
+quick roll background vs the 1.2.3 runtime as joiner (RTT 100, 2 % loss, mash + moves, Kazuya vs Heihachi): 6,600
+frames compared, 0 mismatching, the same result hash on both PCs; the host's log says the tools are "not in this
+game".
 
 ## The overlay never changes the game
 

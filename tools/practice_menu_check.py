@@ -37,7 +37,7 @@ import scenarios as sc  # noqa: E402
 PLACE = re.compile(r"^(\d+) (.+?) P1 (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) dummy (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$")
 
 # the menu's lines (practice_logic.h Item), in order
-ITEMS = ["BEHAVIOUR", "COUNTER-ATTACK", "COUNTER EVERY", "COUNTER WITH", "SLOT", "RECORD", "PLAY ONCE",
+ITEMS = ["BEHAVIOUR", "WAKE-UP", "COUNTER-ATTACK", "COUNTER EVERY", "COUNTER WITH", "SLOT", "RECORD", "PLAY ONCE",
          "PLAY IN A LOOP", "PLAYBACK", "DELETE THIS SLOT", "RESTART AT", "SIDES", "DUMMY FACING",
          "REMEMBER THIS POSITION", "RESTART NOW", "INPUT DELAY (YOU)", "TRAINING DISPLAY", "GAME'S PAUSE MENU", "CLOSE"]
 
@@ -138,9 +138,10 @@ def first_game(d):
     d.open()
     d.shot("02-menu")
     d.close()
-    # the dummy dashes in: BEHAVIOUR 5 to the right (game, block, crouch, walk, step, dash)
+    # the dummy dashes in: BEHAVIOUR 10 to the right (game, block, the five guards of 1.2.4, crouch, walk, step, dash)
     d.open()
-    d.change("BEHAVIOUR", 5)
+    d.change("BEHAVIOUR", 10)
+    d.change("WAKE-UP", 4)                   # 1.2.4: game, no tech roll, roll foreground, roll background, recovery
     d.shot("03-menu-dash")
     d.close()
     g.wait(3)
@@ -152,7 +153,7 @@ def first_game(d):
     d.sel()                                  # back to the round start
     g.wait(1)
     d.open()
-    d.change("BEHAVIOUR", -5)                # block after the first hit
+    d.change("BEHAVIOUR", -10)               # block after the first hit
     d.do("RECORD")                           # the menu closes; recording starts once the pad is let go
     g.wait(0.5)
     g.hold("RIGHT")
@@ -273,6 +274,7 @@ def check_first(lines):
     s = xyz(start) if start else [0] * 6
     good(sum(" menu opened" in ln for ln in lines) >= 8, f"the menu opened ({sum(' menu opened' in ln for ln in lines)} times)")
     good(any("menu BEHAVIOUR: DASH IN" in ln for ln in lines), "BEHAVIOUR: DASH IN chosen")
+    good(any("menu WAKE-UP: QUICK RECOVERY" in ln for ln in lines), "WAKE-UP: QUICK RECOVERY chosen (1.2.4)")
     # dash: the dummy came toward P1 while DASH IN was on
     i0 = next((i for i, ln in enumerate(lines) if "menu BEHAVIOUR: DASH IN" in ln), None)
     if i0 is not None:

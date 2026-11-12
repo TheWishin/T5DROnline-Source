@@ -26,6 +26,7 @@ enum class Restart : uint8_t { RoundStart, Remembered, DummyWallFront, DummyWall
 
 struct Settings {
     DummyMode dummy = DummyMode::Game;
+    WakeUp wake = WakeUp::Game; /* 1.2.4: what the dummy does when it is knocked down (training_logic.h dummy_setting) */
     Counter counter = Counter::Off;
     int counter_every = 1;      /* the counter-attack comes after every Nth block / hit (1..5) */
     int counter_slot = 0;       /* 0: a random recorded slot, 1..8: that slot */
@@ -41,7 +42,9 @@ constexpr int kMaxEvery = 5;
 /* the keys of the settings file and T5_PRACTICE_DUMMY (practice.cpp kModeKey is this list) */
 inline const char* dummy_key(DummyMode m)
 {
-    static const char* k[] = { "game", "block", "crouch", "walk", "step", "dash", "backdash", "kbd", "wavedash" };
+    static const char* k[] = { "game", "block", "none", "stand_guard", "crouch_guard", "guard_all", "auto_guard",
+                               "crouch", "walk", "step", "dash", "backdash", "kbd", "wavedash" };
+    static_assert(sizeof k / sizeof k[0] == (size_t)DummyMode::Count, "a key for every behaviour");
     return (int)m < (int)(sizeof k / sizeof k[0]) ? k[(int)m] : "game";
 }
 inline bool dummy_from_key(const char* s, DummyMode* out)
@@ -50,6 +53,21 @@ inline bool dummy_from_key(const char* s, DummyMode* out)
         if (!strcmp(s, dummy_key((DummyMode)i))) { *out = (DummyMode)i; return true; }
     return false;
 }
+/* the keys of T5_PRACTICE_WAKEUP (1.2.4; the launcher's PRACTICE_WAKEUP) */
+inline const char* wake_key(WakeUp w)
+{
+    static const char* k[] = { "game", "none", "roll_fore", "roll_back", "recovery", "back_roll" };
+    static_assert(sizeof k / sizeof k[0] == (size_t)WakeUp::Count, "a key for every wake-up");
+    return (int)w < (int)WakeUp::Count ? k[(int)w] : "game";
+}
+inline bool wake_from_key(const char* s, WakeUp* out)
+{
+    for (int i = 0; i < (int)WakeUp::Count; i++)
+        if (!strcmp(s, wake_key((WakeUp)i))) { *out = (WakeUp)i; return true; }
+    return false;
+}
+/* one step through a choice of n values (SELECT combos, the menu) */
+inline int cycle(int v, int delta, int n) { return ((v + delta) % n + n) % n; }
 inline const char* restart_key(Restart r)
 {
     static const char* k[] = { "start", "remembered", "dummy_wall_front", "dummy_wall_back", "wall_front", "wall_back" };
@@ -62,7 +80,8 @@ inline const char* counter_key(Counter c)
 }
 
 /* the settings file (T5_PRACTICE_DIR/settings.txt): "key value" lines; unknown keys and bad values are skipped.
- * The dummy's behaviour is not in it: the launcher's T5_PRACTICE_DUMMY says how it starts. */
+ * The dummy's behaviour and wake-up are not in it: the launcher's T5_PRACTICE_DUMMY / T5_PRACTICE_WAKEUP say how
+ * they start. */
 inline void write_settings(FILE* f, const Settings& s)
 {
     fprintf(f, "T5DR practice settings 1\n");
@@ -285,7 +304,7 @@ inline Place behind(const Place& dummy, float dist)
 
 /* ---- the menu ------------------------------------------------------------------------------ */
 enum Item : uint8_t {
-    I_BEHAVIOUR, I_COUNTER, I_COUNTER_EVERY, I_COUNTER_WITH,
+    I_BEHAVIOUR, I_WAKEUP, I_COUNTER, I_COUNTER_EVERY, I_COUNTER_WITH,
     I_SLOT, I_RECORD, I_PLAY, I_LOOP, I_RANDOM, I_CLEAR,
     I_RESTART, I_SIDES, I_FACING, I_REMEMBER, I_RESTART_NOW,
     I_DELAY, I_DISPLAY, I_GAME_MENU, I_CLOSE,
@@ -309,9 +328,18 @@ inline bool is_action(int i)
 }
 inline const char* dummy_name(DummyMode m)
 {
-    static const char* n[] = { "AS SET IN THE GAME MENU", "BLOCK AFTER THE FIRST HIT", "CROUCH", "WALK FORWARD AND BACK",
+    static const char* n[] = { "AS SET IN THE GAME MENU", "BLOCK AFTER THE FIRST HIT", "NO GUARD", "STAND GUARD",
+                               "CROUCH GUARD", "GUARD ALL", "STANDARD AUTO GUARD", "CROUCH", "WALK FORWARD AND BACK",
                                "SIDESTEP", "DASH IN", "BACKDASH", "BACKDASH CANCEL", "WAVEDASH" };
+    static_assert(sizeof n / sizeof n[0] == (size_t)DummyMode::Count, "a name for every behaviour");
     return (int)m < (int)DummyMode::Count ? n[(int)m] : "";
+}
+inline const char* wake_name(WakeUp w)
+{
+    static const char* n[] = { "AS SET IN THE GAME MENU", "NO TECH ROLL", "QUICK ROLL FOREGROUND", "QUICK ROLL BACKGROUND",
+                               "QUICK RECOVERY", "BACKWARD ROLL" };
+    static_assert(sizeof n / sizeof n[0] == (size_t)WakeUp::Count, "a name for every wake-up");
+    return (int)w < (int)WakeUp::Count ? n[(int)w] : "";
 }
 inline const char* restart_name(Restart r)
 {
@@ -332,7 +360,7 @@ struct View {
 inline const char* item_label(int i)
 {
     static const char* l[I_COUNT] = {
-        "BEHAVIOUR", "COUNTER-ATTACK", "COUNTER EVERY", "COUNTER WITH",
+        "BEHAVIOUR", "WAKE-UP", "COUNTER-ATTACK", "COUNTER EVERY", "COUNTER WITH",
         "SLOT", "RECORD", "PLAY ONCE", "PLAY IN A LOOP", "PLAYBACK", "DELETE THIS SLOT",
         "RESTART AT", "SIDES", "DUMMY FACING", "REMEMBER THIS POSITION", "RESTART NOW",
         "INPUT DELAY (YOU)", "TRAINING DISPLAY", "GAME'S PAUSE MENU", "CLOSE",
@@ -347,6 +375,7 @@ inline void item_value(int i, const View& v, char* out, size_t n)
     out[0] = 0;
     switch (i) {
     case I_BEHAVIOUR: snprintf(out, n, "%s", dummy_name(s.dummy)); break;
+    case I_WAKEUP: snprintf(out, n, "%s", wake_name(s.wake)); break;
     case I_COUNTER: {
         static const char* c[] = { "OFF", "AFTER A BLOCK", "AFTER A HIT", "AFTER A BLOCK OR HIT" };
         snprintf(out, n, "%s", c[(int)s.counter]); break; }
@@ -391,6 +420,7 @@ inline bool adjust(int i, int delta, Settings* s, Recorder* rec, int* display)
     auto cyc = [delta](int v, int n) { return ((v + delta) % n + n) % n; };
     switch (i) {
     case I_BEHAVIOUR: s->dummy = (DummyMode)cyc((int)s->dummy, (int)DummyMode::Count); return true;
+    case I_WAKEUP: s->wake = (WakeUp)cyc((int)s->wake, (int)WakeUp::Count); return true;
     case I_COUNTER: s->counter = (Counter)cyc((int)s->counter, (int)Counter::Count); return true;
     case I_COUNTER_EVERY: s->counter_every = 1 + cyc(s->counter_every - 1, kMaxEvery); return true;
     case I_COUNTER_WITH: s->counter_slot = cyc(s->counter_slot, Recorder::kSlots + 1); return true;

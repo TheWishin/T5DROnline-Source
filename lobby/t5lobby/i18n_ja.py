@@ -761,14 +761,29 @@ MESSAGES = {
     "Backdashes": "バックダッシュする",
     "Backdash cancels": "バックダッシュキャンセル",
     "Wavedashes": "風神ステップ",
-    "In Practice, START opens the practice menu: the dummy's behaviour and counter-attack, recordings (8 "
-    "slots per character, kept for next time), restart position, input delay. Hold SELECT and press: 3 "
-    "restart; f+3 / b+3 the dummy against the wall in front of / behind you; df+3 / db+3 you against the "
-    "wall; START remembers the position. 1 records the dummy (you play it), 2 plays once, 4 in a loop; "
-    "tap up / down for the slot.":
-        "Practice では START でトレーニングメニューを開きます：ダミーの動きと反撃、記録（キャラごとに8スロット、次回も保存）、開始位置、入力遅延。SELECT を押しながら：3 "
-        "でやり直し、f+3 / b+3 でダミーを前 / 後ろの壁際へ、df+3 / db+3 で自分を壁際へ、START で位置を記憶。1 でダミーを記録（自分で操作）、2 で1回再生、4 でループ再生。上 "
-        "/ 下を軽く押してスロットを選択。",
+    "Does not guard": "ガードしない",
+    "Guards standing": "立ちガード",
+    "Guards crouching": "しゃがみガード",
+    "Guards against all attacks": "全ての攻撃をガード",
+    "Standard auto guard": "標準オートガード",
+    "No tech roll": "受け身を取らない",
+    "Quick roll (foreground)": "受け身（手前）",
+    "Quick roll (background)": "受け身（奥）",
+    "Quick recovery": "クイックリカバリー",
+    "Backward roll": "後転",
+    "Wake-up:": "起き上がり：",
+    "Wake-up: what the dummy does when it is knocked down. Once it stands it guards or moves as chosen above.":
+        "起き上がり：ダミーがダウンしたときの動き。立ち上がると上で選んだとおりにガードまたは移動します。",
+    "In Practice, START opens the practice menu: the dummy's behaviour, wake-up and counter-attack, "
+    "recordings (8 slots per character, kept for next time), restart position, input delay. Hold SELECT and "
+    "press: 3 restart; f+3 / b+3 the dummy against the wall in front of / behind you; df+3 / db+3 you "
+    "against the wall; d+3 / u+3 the dummy's wake-up; START remembers the position. 1 records the dummy (you "
+    "play it), 2 plays once, 4 in a loop; tap up / down for the slot, forward / back for the behaviour.":
+        "Practice では START でトレーニングメニューを開きます：ダミーの動き、起き上がりと反撃、記"
+        "録（キャラごとに8スロット、次回も保存）、開始位置、入力遅延。SELECT を押しながら：3 でやり直し"
+        "、f+3 / b+3 でダミーを前 / 後ろの壁際へ、df+3 / db+3 で自分を壁際へ、d+3 /"
+        " u+3 でダミーの起き上がり、START で位置を記憶。1 でダミーを記録（自分で操作）、2 で1回再"
+        "生、4 でループ再生。上 / 下を軽く押してスロット、前 / 後ろで動きを選択。",
     "Also online (only your own inputs, no frame data)": "オンラインでも表示（自分の入力のみ、フレームデータなし）",
     "In Practice: your last inputs with how many frames each was held, and after each exchange the "
     "startup of the move and who can act first (+3, -12). F2 in the game switches it.":

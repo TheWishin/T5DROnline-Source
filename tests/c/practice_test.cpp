@@ -3,8 +3,8 @@
  * src/training/practice_logic.h -- the practice menu's navigation and texts (every
  * character drawn has a glyph of ps3recomp patch 0045's font, every line fits the
  * panel), its settings, the settings and recordings files, P1's input delay, the
- * dummy's counter-attack, the restart places, random playback and the movement loops
- * of training_logic.h's Dummy.
+ * dummy's counter-attack, the restart places, random playback, the movement loops
+ * of training_logic.h's Dummy and (1.2.4) its guards and wake-up after a knockdown.
  * Prints "PASS <n> checks" and exits 0, or the failed checks and exits 1.
  */
 #include <math.h>
@@ -37,7 +37,7 @@ static void test_menu_navigation()
     CHECK(step(m, 0).ev == Menu::Ev::None);
     CHECK_EQ(m.cursor(), I_BEHAVIOUR);
     Menu::Event e = step(m, kDown);
-    CHECK(e.ev == Menu::Ev::Moved && e.item == I_COUNTER);
+    CHECK(e.ev == Menu::Ev::Moved && e.item == I_WAKEUP);
     step(m, 0);
     e = step(m, kUp);
     CHECK(e.ev == Menu::Ev::Moved && e.item == I_BEHAVIOUR);
@@ -96,6 +96,14 @@ static void test_adjust()
     for (int i = 0; i < (int)DummyMode::Count; i++) CHECK(adjust(I_BEHAVIOUR, 1, &s, &r, &disp));
     CHECK(s.dummy == DummyMode::Game);
     CHECK(adjust(I_BEHAVIOUR, -1, &s, &r, &disp) && s.dummy == DummyMode::Wavedash);
+    /* (1.2.4) the wake-up: its own line, every value, round and round; the behaviour does not move */
+    CHECK(s.wake == WakeUp::Game);
+    for (int i = 0; i < (int)WakeUp::Count; i++) CHECK(adjust(I_WAKEUP, 1, &s, &r, &disp));
+    CHECK(s.wake == WakeUp::Game && s.dummy == DummyMode::Wavedash);
+    CHECK(adjust(I_WAKEUP, -1, &s, &r, &disp) && s.wake == WakeUp::BackwardRoll);
+    CHECK(adjust(I_WAKEUP, 1, &s, &r, &disp) && s.wake == WakeUp::Game);
+    CHECK(adjust(I_WAKEUP, 1, &s, &r, &disp) && s.wake == WakeUp::None);
+    s.wake = WakeUp::Game;
     for (int i = 0; i < 4; i++) adjust(I_COUNTER, 1, &s, &r, &disp);
     CHECK(s.counter == Counter::Off);
     adjust(I_COUNTER, -1, &s, &r, &disp);
@@ -147,9 +155,10 @@ static void test_texts()
     v.s = &s; v.rec = &r;
     const float kPanelText = 660.0f - 68.0f;     /* practice.cpp: the panel 660 wide, 36 left, 32 right */
     float widest = 0;
-    for (int pass = 0; pass < 12; pass++) {
+    for (int pass = 0; pass < 14; pass++) {      /* (every behaviour: 14) */
         /* walk every value of every setting */
         s.dummy = (DummyMode)(pass % (int)DummyMode::Count);
+        s.wake = (WakeUp)(pass % (int)WakeUp::Count);
         s.counter = (Counter)(pass % (int)Counter::Count);
         s.counter_every = 1 + pass % kMaxEvery;
         s.counter_slot = pass % (Recorder::kSlots + 1);
@@ -188,6 +197,8 @@ static void test_texts()
     s.delay = 1; item_value(I_DELAY, v, val, sizeof val); CHECK(!strcmp(val, "1 FRAME"));
     s.restart = Restart::Remembered; v.remembered = false; item_value(I_RESTART, v, val, sizeof val);
     CHECK(!strcmp(val, "REMEMBERED POSITION (NONE YET)"));
+    s.wake = WakeUp::RollBack; item_value(I_WAKEUP, v, val, sizeof val); CHECK(!strcmp(val, "QUICK ROLL BACKGROUND"));
+    s.dummy = DummyMode::CrouchGuard; item_value(I_BEHAVIOUR, v, val, sizeof val); CHECK(!strcmp(val, "CROUCH GUARD"));
 }
 
 static std::string through_file(void (*w)(FILE*, const void*), const void* arg)
@@ -229,6 +240,28 @@ static void test_settings_file()
     }
     DummyMode m = DummyMode::Crouch;
     CHECK(!dummy_from_key("dance", &m) && m == DummyMode::Crouch);
+    /* (1.2.4) the wake-up's keys; neither it nor the behaviour is in the settings file */
+    for (int i = 0; i < (int)WakeUp::Count; i++) {
+        WakeUp w = WakeUp::Game;
+        CHECK(wake_from_key(wake_key((WakeUp)i), &w) && (int)w == i);
+    }
+    WakeUp w = WakeUp::QuickRecovery;
+    CHECK(!wake_from_key("roll", &w) && w == WakeUp::QuickRecovery);
+    CHECK(!strcmp(wake_key(WakeUp::Game), "game") && !strcmp(wake_key(WakeUp::RollFore), "roll_fore") &&
+          !strcmp(wake_key(WakeUp::RollBack), "roll_back") && !strcmp(wake_key(WakeUp::QuickRecovery), "recovery") &&
+          !strcmp(wake_key(WakeUp::BackwardRoll), "back_roll") && !strcmp(wake_key(WakeUp::None), "none"));
+    for (const char* k : { "game", "block", "none", "stand_guard", "crouch_guard", "guard_all", "auto_guard", "crouch",
+                           "walk", "step", "dash", "backdash", "kbd", "wavedash" }) {
+        DummyMode d = DummyMode::Game;
+        CHECK(dummy_from_key(k, &d) && !strcmp(dummy_key(d), k));
+    }
+    Settings ws;
+    ws.wake = WakeUp::BackwardRoll;
+    const std::string wt = through_file([](FILE* f, const void* a) { write_settings(f, *(const Settings*)a); }, &ws);
+    CHECK(wt.find("wake") == std::string::npos);
+    Settings wb;
+    parse_settings(wt.c_str(), &wb);
+    CHECK(wb.wake == WakeUp::Game);
 }
 
 static void test_slots_file()
@@ -475,6 +508,167 @@ static void test_neutral_before_keep()
     for (uint32_t ph = 1; ph <= 5; ph++) CHECK(!neutral_before_keep(true, true, kGameTypePractice, ph));   /* select */
 }
 
+/* ---- (1.2.4) the guard while it stands, the wake-up while it is knocked down ---- */
+static Sample stand_idle() { Sample x; x.hp = 170; x.stand = true; x.y = 1100; x.can_act = true; return x; }
+static Sample hit_react(float y) { Sample x; x.hp = 160; x.y = y; x.can_act = false; x.cls = 0x10000; x.new_move = true; return x; }
+
+/* one frame of the dummy as practice.cpp runs it: the behaviour's pad, the knockdown, the value written */
+struct Run {
+    Dummy d;
+    Knockdown k;
+    int prev_hp = 170;
+    int frame(DummyMode m, WakeUp w, const Sample& x, int own = 0)
+    {
+        const bool knocked = k.frame(x);
+        if (m != DummyMode::Game) d.frame(m, x, prev_hp);
+        prev_hp = x.hp;
+        return dummy_setting(d.setting(m), w, knocked, own);
+    }
+};
+
+/* a launcher: up in the air, down, lying, a roll, up and standing; the value each part got */
+struct Parts { int before, air, fall, lying, roll, getting_up, after; };
+static Parts knockdown(DummyMode m, WakeUp w, int own = 0)
+{
+    Run r;
+    Parts p{};
+    for (int i = 0; i < 10; i++) p.before = r.frame(m, w, stand_idle(), own);
+    Sample launch = hit_react(1300);                       /* the first frame of the launch: not yet high */
+    r.frame(m, w, launch, own);
+    launch.new_move = false;
+    launch.y = 2200;
+    for (int i = 0; i < 20; i++) p.air = r.frame(m, w, launch, own);
+    Sample fall = launch; fall.y = 900;                    /* back through the standing range: still down */
+    for (int i = 0; i < 5; i++) p.fall = r.frame(m, w, fall, own);
+    Sample lie; lie.hp = 150; lie.down = true; lie.y = 200; lie.can_act = true;   /* lying, able to choose */
+    for (int i = 0; i < 10; i++) p.lying = r.frame(m, w, lie, own);
+    Sample roll = lie; roll.down = false; roll.can_act = false; roll.y = 260;
+    for (int i = 0; i < 20; i++) p.roll = r.frame(m, w, roll, own);
+    Sample up = roll; up.y = 950;
+    for (int i = 0; i < 5; i++) p.getting_up = r.frame(m, w, up, own);
+    Sample st = stand_idle(); st.hp = 150;
+    p.after = r.frame(m, w, st, own);
+    return p;
+}
+
+static void test_wakeup()
+{
+    /* the owner's combinations: guard all + quick roll background, crouch guard + backward roll, ... */
+    {
+        const Parts p = knockdown(DummyMode::GuardAll, WakeUp::RollBack);
+        CHECK_EQ(p.before, 4); CHECK_EQ(p.air, 7); CHECK_EQ(p.fall, 7); CHECK_EQ(p.lying, 7); CHECK_EQ(p.roll, 7);
+        CHECK_EQ(p.getting_up, 7); CHECK_EQ(p.after, 4);
+    }
+    {
+        const Parts p = knockdown(DummyMode::CrouchGuard, WakeUp::BackwardRoll);
+        CHECK_EQ(p.before, 3); CHECK_EQ(p.air, 9); CHECK_EQ(p.lying, 9); CHECK_EQ(p.after, 3);
+    }
+    for (DummyMode m : { DummyMode::NoGuard, DummyMode::StandGuard, DummyMode::AutoGuard }) {
+        const int g = m == DummyMode::NoGuard ? 0 : m == DummyMode::StandGuard ? 1 : 5;
+        const Parts p = knockdown(m, WakeUp::RollFore);
+        CHECK_EQ(p.before, g); CHECK_EQ(p.air, 6); CHECK_EQ(p.lying, 6); CHECK_EQ(p.after, g);
+    }
+    /* blocks after the first hit + quick recovery: stands, the launcher is the first hit, quick recovery on the
+     * floor, then guards against all for half a second after it can act, then stands again */
+    {
+        const Parts p = knockdown(DummyMode::BlockAfterHit, WakeUp::QuickRecovery);
+        CHECK_EQ(p.before, 0); CHECK_EQ(p.air, 8); CHECK_EQ(p.lying, 8); CHECK_EQ(p.roll, 8); CHECK_EQ(p.after, 4);
+        Run r;
+        r.frame(DummyMode::BlockAfterHit, WakeUp::QuickRecovery, stand_idle());
+        CHECK_EQ(r.frame(DummyMode::BlockAfterHit, WakeUp::QuickRecovery, hit_react(800)), 4);   /* standing hit */
+        Sample stun = hit_react(800); stun.new_move = false;
+        for (int i = 0; i < 15; i++) CHECK_EQ(r.frame(DummyMode::BlockAfterHit, WakeUp::QuickRecovery, stun), 4);
+        int guarded = 0;
+        for (int i = 0; i < 2 * Dummy::kGuardIdle; i++) {
+            Sample st = stand_idle(); st.hp = 160;
+            if (r.frame(DummyMode::BlockAfterHit, WakeUp::QuickRecovery, st) == 4) guarded++;
+        }
+        CHECK_EQ(guarded, Dummy::kGuardIdle - 1);
+    }
+    /* the wake-up never changes the plain behaviours while the dummy stands, nor a standing hit or block stun */
+    for (int w = 0; w < (int)WakeUp::Count; w++) {
+        Run r;
+        for (int i = 0; i < 5; i++) CHECK_EQ(r.frame(DummyMode::GuardAll, (WakeUp)w, stand_idle()), 4);
+        Sample blk = stand_idle(); blk.can_act = false; blk.stand = false; blk.y = 760;   /* a guard reaction, 0.69 */
+        for (int i = 0; i < 12; i++) CHECK_EQ(r.frame(DummyMode::GuardAll, (WakeUp)w, blk), 4);
+        Sample h = hit_react(650);                                                         /* low, on its feet */
+        for (int i = 0; i < 12; i++) CHECK_EQ(r.frame(DummyMode::GuardAll, (WakeUp)w, h), 4);
+        CHECK(!r.k.on());
+        Sample cr = stand_idle(); cr.stand = false; cr.y = 840;                            /* crouching */
+        CHECK_EQ(r.frame(DummyMode::GuardAll, (WakeUp)w, cr), 4);
+        CHECK(!r.k.on());
+    }
+    /* plain "blocks after the first hit" with the wake-up as set in the game menu (stand there): as before */
+    {
+        const Parts p = knockdown(DummyMode::BlockAfterHit, WakeUp::Game, 0);
+        CHECK_EQ(p.before, 0); CHECK_EQ(p.air, 4); CHECK_EQ(p.lying, 4); CHECK_EQ(p.after, 4);
+        /* ... and the game menu's own roll now goes with it */
+        const Parts q = knockdown(DummyMode::BlockAfterHit, WakeUp::Game, 7);
+        CHECK_EQ(q.before, 0); CHECK_EQ(q.air, 7); CHECK_EQ(q.lying, 7); CHECK_EQ(q.after, 4);
+    }
+    /* the game menu's own dummy (behaviour "as set in the game menu"): left alone, but for a chosen wake-up */
+    {
+        const Parts p = knockdown(DummyMode::Game, WakeUp::Game, 6);
+        CHECK_EQ(p.before, -1); CHECK_EQ(p.air, -1); CHECK_EQ(p.lying, -1); CHECK_EQ(p.after, -1);
+        const Parts q = knockdown(DummyMode::Game, WakeUp::BackwardRoll, 4);
+        CHECK_EQ(q.before, -1); CHECK_EQ(q.air, 9); CHECK_EQ(q.lying, 9); CHECK_EQ(q.after, -1);
+        /* the player's own CONTROLLER: a person plays the dummy with P2's pad -- never taken away */
+        const Parts c = knockdown(DummyMode::Game, WakeUp::RollFore, 10);
+        CHECK_EQ(c.air, -1); CHECK_EQ(c.lying, -1);
+    }
+    /* movement loops (CONTROLLER): the roll on the floor, CONTROLLER again once it stands */
+    for (DummyMode m : { DummyMode::Crouch, DummyMode::Walk, DummyMode::Step, DummyMode::Dash, DummyMode::Backdash,
+                         DummyMode::BackdashCancel, DummyMode::Wavedash }) {
+        const Parts p = knockdown(m, WakeUp::RollFore);
+        CHECK_EQ(p.before, 10); CHECK_EQ(p.air, 6); CHECK_EQ(p.lying, 6); CHECK_EQ(p.after, 10);
+        const Parts g = knockdown(m, WakeUp::Game, 0);
+        CHECK_EQ(g.air, 10); CHECK_EQ(g.lying, 10);                        /* as before 1.2.4 */
+        const Parts n = knockdown(m, WakeUp::None, 0);
+        CHECK_EQ(n.air, 0); CHECK_EQ(n.lying, 0); CHECK_EQ(n.after, 10);   /* no pad on the floor: it gets up */
+    }
+    /* none: no roll -- a guard stays, a roll in the game menu becomes standing while down */
+    CHECK_EQ(dummy_setting(4, WakeUp::None, true, 0), 4);
+    CHECK_EQ(dummy_setting(-1, WakeUp::None, true, 6), 0);
+    CHECK_EQ(dummy_setting(-1, WakeUp::None, true, 3), -1);
+    CHECK_EQ(dummy_setting(-1, WakeUp::None, true, 10), -1);
+    CHECK_EQ(dummy_setting(-1, WakeUp::None, false, 6), -1);
+    for (int w = 0; w < (int)WakeUp::Count; w++)
+        for (int a = -1; a <= 10; a++) CHECK_EQ(dummy_setting(a, (WakeUp)w, false, 7), a);   /* standing: the behaviour */
+    CHECK_EQ(wake_value(WakeUp::RollFore), 6); CHECK_EQ(wake_value(WakeUp::RollBack), 7);
+    CHECK_EQ(wake_value(WakeUp::QuickRecovery), 8); CHECK_EQ(wake_value(WakeUp::BackwardRoll), 9);
+    CHECK_EQ(wake_value(WakeUp::Game), -1); CHECK_EQ(wake_value(WakeUp::None), -1);
+    /* the guards' own values (the game menu's TRAINING DUMMY) */
+    Dummy g;
+    CHECK_EQ(g.setting(DummyMode::NoGuard), 0); CHECK_EQ(g.setting(DummyMode::StandGuard), 1);
+    CHECK_EQ(g.setting(DummyMode::CrouchGuard), 3); CHECK_EQ(g.setting(DummyMode::GuardAll), 4);
+    CHECK_EQ(g.setting(DummyMode::AutoGuard), 5);
+    for (DummyMode m : { DummyMode::NoGuard, DummyMode::StandGuard, DummyMode::CrouchGuard, DummyMode::GuardAll,
+                         DummyMode::AutoGuard }) {
+        Dummy d;
+        for (int i = 0; i < 100; i++) CHECK_EQ(d.frame(m, stand_idle(), 170), 0);    /* the game guards: no pad */
+    }
+    /* no standing height seen yet: only lying counts */
+    {
+        Knockdown k;
+        CHECK(!k.frame(hit_react(2200)));
+        Sample lie; lie.down = true; lie.y = 200; lie.can_act = false;
+        CHECK(k.frame(lie));
+        CHECK(k.frame(hit_react(900)));          /* down until it can act on its feet */
+        CHECK(!k.frame(stand_idle()));
+        CHECK(k.stand_y() == 1100);
+        CHECK(k.frame(hit_react(300)));          /* now known: low hips count */
+        k.reset();
+        CHECK(!k.on() && k.stand_y() == 1100);
+    }
+    /* the dummy in the air by itself (able to act) is no knockdown */
+    {
+        Knockdown k;
+        k.frame(stand_idle());
+        Sample jump = stand_idle(); jump.stand = false; jump.y = 2000;
+        CHECK(!k.frame(jump));
+    }
+}
+
 int main()
 {
     test_menu_navigation();
@@ -489,6 +683,7 @@ int main()
     test_restart_places();
     test_combo_and_latch();
     test_neutral_before_keep();
+    test_wakeup();
     if (g_fail) {
         printf("FAILED %d of %d checks\n", g_fail, g_checks);
         return 1;

@@ -689,6 +689,13 @@ static void test_combos()
         for (int i = 1; i < 7; i++) CHECK(r.hidden[(size_t)i]);
         CHECK(!r.hidden[7]);
     }
+    /* (1.2.4) d+3 / u+3: the dummy's wake-up, the next / the one before; the same on either side */
+    for (bool facing_left : { false, true }) {
+        const ComboRun r = combo({ kSelect, kSelect | kDown, kSelect | kDown | kCross, kSelect | kDown, kSelect,
+                                   kSelect | kUp, kSelect | kUp | kCross, kSelect, 0 }, facing_left);
+        CHECK_EQ(r.acts.size(), 2);
+        if (r.acts.size() == 2) { CHECK(r.acts[0] == PAction::WakeNext); CHECK(r.acts[1] == PAction::WakePrev); }
+    }
     /* on the right side forward is LEFT */
     {
         const ComboRun r = combo({ kSelect, kSelect | kLeft, kSelect | kLeft | kCross, 0 }, true);

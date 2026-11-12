@@ -769,16 +769,31 @@ MESSAGES = {
     "Backdashes": "Dá backdash",
     "Backdash cancels": "Cancela backdashes",
     "Wavedashes": "Faz wavedash",
-    "In Practice, START opens the practice menu: the dummy's behaviour and counter-attack, recordings (8 "
-    "slots per character, kept for next time), restart position, input delay. Hold SELECT and press: 3 "
-    "restart; f+3 / b+3 the dummy against the wall in front of / behind you; df+3 / db+3 you against the "
-    "wall; START remembers the position. 1 records the dummy (you play it), 2 plays once, 4 in a loop; "
-    "tap up / down for the slot.":
-        "No Practice, START abre o menu de treino: comportamento e contra-ataque do dummy, gravações (8 slots "
-        "por personagem, guardadas para a próxima vez), posição de reinício, atraso de entrada. Segure SELECT "
-        "e aperte: 3 reiniciar; f+3 / b+3 o dummy contra a parede à sua frente / atrás de você; df+3 / db+3 "
-        "você contra a parede; START memoriza a posição. 1 grava o dummy (você o controla), 2 reproduz uma "
-        "vez, 4 em loop; toque cima / baixo para o slot.",
+    "Does not guard": "Não defende",
+    "Guards standing": "Defende em pé",
+    "Guards crouching": "Defende agachado",
+    "Guards against all attacks": "Defende todos os ataques",
+    "Standard auto guard": "Defesa automática padrão",
+    "No tech roll": "Sem rolamento ao levantar",
+    "Quick roll (foreground)": "Rolamento rápido (primeiro plano)",
+    "Quick roll (background)": "Rolamento rápido (fundo)",
+    "Quick recovery": "Recuperação rápida",
+    "Backward roll": "Rolamento para trás",
+    "Wake-up:": "Ao levantar:",
+    "Wake-up: what the dummy does when it is knocked down. Once it stands it guards or moves as chosen above.":
+        "Ao levantar: o que o dummy faz quando é derrubado. Assim que fica em pé, defende ou se move como "
+        "escolhido acima.",
+    "In Practice, START opens the practice menu: the dummy's behaviour, wake-up and counter-attack, "
+    "recordings (8 slots per character, kept for next time), restart position, input delay. Hold SELECT and "
+    "press: 3 restart; f+3 / b+3 the dummy against the wall in front of / behind you; df+3 / db+3 you "
+    "against the wall; d+3 / u+3 the dummy's wake-up; START remembers the position. 1 records the dummy (you "
+    "play it), 2 plays once, 4 in a loop; tap up / down for the slot, forward / back for the behaviour.":
+        "No Practice, START abre o menu de treino: comportamento, forma de levantar e contra-ataque do dummy, "
+        "gravações (8 slots por personagem, guardadas para a próxima vez), posição de reinício, atraso de "
+        "entrada. Segure SELECT e aperte: 3 reiniciar; f+3 / b+3 o dummy contra a parede à sua frente / atrás de "
+        "você; df+3 / db+3 você contra a parede; d+3 / u+3 como o dummy se levanta; START memoriza a posição. 1 "
+        "grava o dummy (você o controla), 2 reproduz uma vez, 4 em loop; toque cima / baixo para o slot, frente "
+        "/ trás para o comportamento.",
     "Also online (only your own inputs, no frame data)": "Também online (só os seus inputs, sem dados de frame)",
     "In Practice: your last inputs with how many frames each was held, and after each exchange the "
     "startup of the move and who can act first (+3, -12). F2 in the game switches it.":

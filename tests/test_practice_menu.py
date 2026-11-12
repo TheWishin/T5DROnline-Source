@@ -82,7 +82,8 @@ class PracticeMenuGateTest(unittest.TestCase):
     def test_menu_after_the_gate(self):
         body = self.pads_body()
         gate = body.index("if (!allowed())")
-        for what in ("g_menu.show(", "g_menu.frame(", "g_delay.frame(", "g_counter.frame(", "g_start_tap = 3"):
+        for what in ("g_menu.show(", "g_menu.frame(", "g_delay.frame(", "g_counter.frame(", "g_start_tap = 3",
+                     "g_knock.frame(", "behaviour_setting(knocked)", "note_knockdown("):   # (1.2.4 wake-up)
             self.assertGreater(body.index(what), gate, what)
 
     def test_menu_shown_only_in_practice(self):
@@ -152,6 +153,30 @@ class LauncherTest(unittest.TestCase):
         for key in ("dash", "backdash", "kbd", "wavedash"):
             self.assertIn(key, self.core.PRACTICE_DUMMY)
             self.assertEqual(self.settings(practice_dummy=key).env_overrides()["T5_PRACTICE_DUMMY"], key)
+
+    def test_wakeup_choices(self):
+        """1.2.4: the dummy's wake-up, its own setting beside the behaviour (T5_PRACTICE_WAKEUP)"""
+        self.assertEqual(self.settings().env_overrides()["T5_PRACTICE_WAKEUP"], "game")
+        for key in self.core.PRACTICE_WAKEUP:
+            env = self.settings(practice_dummy="guard_all", practice_wakeup=key).env_overrides()
+            self.assertEqual((env["T5_PRACTICE_DUMMY"], env["T5_PRACTICE_WAKEUP"]), ("guard_all", key))
+        self.assertNotIn("T5_PRACTICE_WAKEUP", self.settings(practice=False, practice_wakeup="recovery").env_overrides())
+        path = os.path.join(self.tmp.name, "launcher.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{"practice_wakeup": "cartwheel"}')
+        self.assertEqual(self.core.Settings(path)["practice_wakeup"], "game")
+
+    def test_keys_are_the_games(self):
+        """the launcher's keys are exactly the ones practice_logic.h takes, in the game's cycle order"""
+        with open(os.path.join(TRAINING, "practice_logic.h"), encoding="utf-8") as f:
+            src = f.read()
+
+        def keys(fn):
+            body = src.split(f"inline const char* {fn}(")[1].split("};")[0]
+            return re.findall(r'"(\w+)"', body)
+        self.assertEqual(keys("dummy_key"), list(self.core.PRACTICE_DUMMY))
+        self.assertEqual(keys("wake_key"), list(self.core.PRACTICE_WAKEUP))
+        self.assertIn("d+3 / u+3", self.core.PRACTICE_HELP)
 
     def test_help_names_the_menu(self):
         self.assertIn("START", self.core.PRACTICE_HELP)

@@ -128,6 +128,7 @@ DEFAULTS = {
     "practice": True,          # practice tools in Practice (offline): SELECT combos, dummy, recordings, T5_PRACTICE
     "auto_skip_offline": False, # offline: the game skips replays and round endings itself (T5_AUTO_SKIP_OFFLINE)
     "practice_dummy": "game",  # the dummy's behaviour at the start (PRACTICE_DUMMY keys), T5_PRACTICE_DUMMY
+    "practice_wakeup": "game", # what it does when knocked down (PRACTICE_WAKEUP keys), T5_PRACTICE_WAKEUP (1.2.4)
     "always_left": False,      # as P2 in a casual match this PC shows the fight mirrored, you on the left (T5_ALWAYS_LEFT=1)
     "screen_side": "dealt",    # dealt | left | right; old always_left settings migrate on load
     "router_ports": True,      # online: forward the game's port on the router for a match (PCP / NAT-PMP / UPnP)
@@ -343,6 +344,8 @@ class Settings(dict):
             self["practice"] = True
         if not isinstance(self["practice_dummy"], str) or self["practice_dummy"] not in PRACTICE_DUMMY:
             self["practice_dummy"] = "game"
+        if not isinstance(self["practice_wakeup"], str) or self["practice_wakeup"] not in PRACTICE_WAKEUP:
+            self["practice_wakeup"] = "game"
         if not isinstance(self["replay_dir"], str):
             self["replay_dir"] = ""
         if self["notify_sound"] not in MATCH_SOUNDS:
@@ -562,6 +565,7 @@ class Settings(dict):
         env["T5_PRACTICE"] = "1" if self["practice"] else "0"
         if self["practice"]:
             env["T5_PRACTICE_DUMMY"] = self["practice_dummy"] if self["practice_dummy"] in PRACTICE_DUMMY else "game"
+            env["T5_PRACTICE_WAKEUP"] = self["practice_wakeup"] if self["practice_wakeup"] in PRACTICE_WAKEUP else "game"
             # the practice menu's settings and the recordings per character (1.2.1)
             env["T5_PRACTICE_DIR"] = os.path.join(self.out_dir, "practice")
             env.setdefault("T5_TRAINING_LANG", i18n.resolve(self["language"]) if I18N else "en")
@@ -1973,6 +1977,12 @@ TRAINING_POS = {        # where the training display sits on the picture (T5_TRA
 PRACTICE_DUMMY = {       # English; t(label) where it is shown -- the dummy's behaviour at the start
     "game": N_("As set in the game's Practice menu"),
     "block": N_("Blocks after the first hit"),
+    # 1.2.4: the game's own guards, so that a wake-up (PRACTICE_WAKEUP) can go with them
+    "none": N_("Does not guard"),
+    "stand_guard": N_("Guards standing"),
+    "crouch_guard": N_("Guards crouching"),
+    "guard_all": N_("Guards against all attacks"),
+    "auto_guard": N_("Standard auto guard"),
     "crouch": N_("Crouches"),
     "walk": N_("Walks forward and back"),
     "step": N_("Sidesteps"),
@@ -1980,6 +1990,16 @@ PRACTICE_DUMMY = {       # English; t(label) where it is shown -- the dummy's be
     "backdash": N_("Backdashes"),
     "kbd": N_("Backdash cancels"),
     "wavedash": N_("Wavedashes"),
+}
+# (1.2.4) what the dummy does when it is knocked down (T5_PRACTICE_WAKEUP): the game's own tech rolls, on top of the
+# behaviour above, which it goes back to once it stands (src/training/training_logic.h dummy_setting)
+PRACTICE_WAKEUP = {
+    "game": PRACTICE_DUMMY["game"],
+    "none": N_("No tech roll"),
+    "roll_fore": N_("Quick roll (foreground)"),
+    "roll_back": N_("Quick roll (background)"),
+    "recovery": N_("Quick recovery"),
+    "back_roll": N_("Backward roll"),
 }
 # Settings "Sound when a match is found" (launcher.json "notify_sound"; the keys are t5lobby.notify.MATCH_SOUNDS):
 # A found match or tournament set. Challenges and invites have their own choice; other events keep the chime.
@@ -2024,10 +2044,11 @@ ALWAYS_LEFT_HELP = N_(
     "Quick matches stay as they are. Offline: Versus fights show the P2 side.")
 
 PRACTICE_HELP = N_(
-    "In Practice, START opens the practice menu: the dummy's behaviour and counter-attack, recordings (8 slots per "
-    "character, kept for next time), restart position, input delay. Hold SELECT and press: 3 restart; f+3 / b+3 "
-    "the dummy against the wall in front of / behind you; df+3 / db+3 you against the wall; START remembers the "
-    "position. 1 records the dummy (you play it), 2 plays once, 4 in a loop; tap up / down for the slot.")
+    "In Practice, START opens the practice menu: the dummy's behaviour, wake-up and counter-attack, recordings (8 "
+    "slots per character, kept for next time), restart position, input delay. Hold SELECT and press: 3 restart; "
+    "f+3 / b+3 the dummy against the wall in front of / behind you; df+3 / db+3 you against the wall; d+3 / u+3 "
+    "the dummy's wake-up; START remembers the position. 1 records the dummy (you play it), 2 plays once, 4 in a "
+    "loop; tap up / down for the slot, forward / back for the behaviour.")
 
 
 def internal_res_for_screen(width, height):

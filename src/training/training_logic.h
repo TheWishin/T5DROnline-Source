@@ -532,6 +532,8 @@ enum class PAction : uint8_t {
     DummyNext,         /* SELECT, tap f: the dummy's behaviour */
     DummyPrev,         /* SELECT, tap b */
     RememberPos,       /* SELECT + START (1.2.1): keep both fighters' places; the restart goes there */
+    WakeNext,          /* SELECT + d+3 (1.2.4): the dummy's wake-up after a knockdown, the next one */
+    WakePrev,          /* SELECT + u+3 (1.2.4): ... the one before */
 };
 
 /* P1's SELECT combos. While SELECT is held -- and afterwards until P1's pad is
@@ -561,6 +563,8 @@ public:
                     case 4: out = PAction::DummyWallBack; break;
                     case 3: out = PAction::PlayerWallFront; break;
                     case 1: out = PAction::PlayerWallBack; break;
+                    case 2: out = PAction::WakeNext; break;
+                    case 8: out = PAction::WakePrev; break;
                     default: break;
                     }
                 } else if (btn & kSquare) out = PAction::Record;
@@ -735,9 +739,17 @@ private:
 };
 
 /* ---- the dummy's behaviour ------------------------------------------------------ */
+/* The values are host-side only (the launcher and the logs use the keys, practice_logic.h dummy_key), so their order
+ * is the order SELECT + f / b and the menu walk through. */
 enum class DummyMode : uint8_t {
     Game,           /* the game's own dummy (Practice menu), nothing injected */
     BlockAfterHit,  /* stands without guarding; from the first hit on it guards (the game's own) until idle a while */
+    /* 1.2.4: the game's own guards, chosen here so that a wake-up (WakeUp) can go with them */
+    NoGuard,        /* TRAINING DUMMY 0: stands without guarding */
+    StandGuard,     /* 1: stands while guarding */
+    CrouchGuard,    /* 3: crouches while guarding */
+    GuardAll,       /* 4: guards against all attacks */
+    AutoGuard,      /* 5: standard auto guard */
     Crouch,         /* holds down */
     Walk,           /* walks forward and back */
     Step,           /* sidesteps, one way and then the other */
@@ -847,11 +859,19 @@ public:
      * lows too): it stands without guarding until the hit, then guards against
      * all attacks; crouching, walking and sidestepping are the dummy's pad
      * (frame()) on CONTROLLER. */
-    enum : int { kSetStand = 0, kSetGuardAll = 4, kSetController = 10 };
+    enum : int {
+        kSetStand = 0, kSetStandGuard = 1, kSetCrouchGuard = 3, kSetGuardAll = 4, kSetAutoGuard = 5,
+        kSetRollFore = 6, kSetRollBack = 7, kSetQuickRecovery = 8, kSetBackwardRoll = 9, kSetController = 10,
+    };
     int setting(DummyMode m) const
     {
         switch (m) {
         case DummyMode::BlockAfterHit: return guard_ ? kSetGuardAll : kSetStand;
+        case DummyMode::NoGuard: return kSetStand;
+        case DummyMode::StandGuard: return kSetStandGuard;
+        case DummyMode::CrouchGuard: return kSetCrouchGuard;
+        case DummyMode::GuardAll: return kSetGuardAll;
+        case DummyMode::AutoGuard: return kSetAutoGuard;
         case DummyMode::Crouch:
         case DummyMode::Walk:
         case DummyMode::Step:
@@ -869,6 +889,81 @@ private:
     bool guard_ = false;
     int idle_ = 0;
 };
+
+/* ---- the dummy's wake-up after a knockdown (1.2.4) -----------------------------------
+ * The game's TRAINING DUMMY byte holds one value: a guard (0..5) or a wake-up (6 / 7 quick
+ * roll fore- / background, 8 quick recovery, 9 backward roll), so in the game's own menu a
+ * dummy either guards or techs. Two settings instead: the behaviour (DummyMode: a guard, or
+ * movement on CONTROLLER) while the dummy stands, and a wake-up while it is knocked down or
+ * in the air after a hit (Knockdown), each frame the value that fits (dummy_setting). */
+enum class WakeUp : uint8_t {
+    Game,           /* as set in the game's Practice menu: its roll, if it is one, while knocked down */
+    None,           /* no tech roll: the dummy gets up by itself (a roll or CONTROLLER becomes 0 while down) */
+    RollFore,       /* TRAINING DUMMY 6: quick roll (foreground) */
+    RollBack,       /* 7: quick roll (background) */
+    QuickRecovery,  /* 8: quick recovery */
+    BackwardRoll,   /* 9: backward roll */
+    Count
+};
+inline bool is_wake_value(int v) { return v >= Dummy::kSetRollFore && v <= Dummy::kSetBackwardRoll; }
+inline int wake_value(WakeUp w)
+{
+    switch (w) {
+    case WakeUp::RollFore: return Dummy::kSetRollFore;
+    case WakeUp::RollBack: return Dummy::kSetRollBack;
+    case WakeUp::QuickRecovery: return Dummy::kSetQuickRecovery;
+    case WakeUp::BackwardRoll: return Dummy::kSetBackwardRoll;
+    default: return -1;
+    }
+}
+
+/* Knocked down or in the air after a hit: from the first frame the dummy cannot act and lies
+ * (+0x168 0x8004..) or has its hips below half / above 1.4 times its standing height (the
+ * Tracker's own rule: lying, falling, landing; launched) until it can act again on its feet
+ * (not lying, the hips back in the standing range). A standing hit or block reaction is not a
+ * knockdown, so the guard stays in place for the frame the dummy can act again. */
+class Knockdown {
+public:
+    bool frame(const Sample& d)
+    {
+        if (d.stand && d.y > 0 && acts(d)) stand_y_ = d.y;
+        const bool low = d.down || Tracker::knocked(d, stand_y_);
+        if (!on_) { if (!acts(d) && low) on_ = true; }
+        else if (acts(d) && !low) on_ = false;
+        return on_;
+    }
+    bool on() const { return on_; }
+    float stand_y() const { return stand_y_; }
+    void reset() { on_ = false; }      /* (the standing height is the fighter's own: kept) */
+
+private:
+    bool on_ = false;
+    float stand_y_ = 0;
+};
+
+/* The TRAINING DUMMY value for this frame (-1: leave the player's own choice).
+ * a: the behaviour's (Dummy::setting, -1 = the player's own), w: the wake-up, knocked: Knockdown,
+ * own: the player's own value in the game's menu. Standing: a. Knocked down:
+ *  - a wake-up roll: its value -- also on a movement loop (CONTROLLER only while it stands);
+ *  - as set in the game menu: the player's own value if it is a wake-up (6..9), else a;
+ *  - none: a guard stays, a roll or our CONTROLLER becomes 0 (it gets up by itself).
+ * The player's own CONTROLLER (a person plays the dummy with P2's pad) is never taken away. */
+inline int dummy_setting(int a, WakeUp w, bool knocked, int own)
+{
+    if (!knocked) return a;
+    const int eff = a >= 0 ? a : own;
+    if (a < 0 && eff == Dummy::kSetController) return -1;
+    switch (w) {
+    case WakeUp::Game:
+        if (a >= 0 && is_wake_value(own)) return own;
+        return a;
+    case WakeUp::None:
+        if (is_wake_value(eff) || eff == Dummy::kSetController) return Dummy::kSetStand;
+        return a;
+    default:
+        return wake_value(w);
+    }
+}
 
 /* ---- recordings: 8 slots of the dummy's input (5 before 1.2.1) ---------------------
  * Stored as the dummy sees it (forward = toward the opponent), so a recording

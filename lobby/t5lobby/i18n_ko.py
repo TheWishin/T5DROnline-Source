@@ -757,14 +757,29 @@ MESSAGES = {
     "Backdashes": "백대시",
     "Backdash cancels": "백대시 캔슬",
     "Wavedashes": "초풍 스텝",
-    "In Practice, START opens the practice menu: the dummy's behaviour and counter-attack, recordings (8 "
-    "slots per character, kept for next time), restart position, input delay. Hold SELECT and press: 3 "
-    "restart; f+3 / b+3 the dummy against the wall in front of / behind you; df+3 / db+3 you against the "
-    "wall; START remembers the position. 1 records the dummy (you play it), 2 plays once, 4 in a loop; "
-    "tap up / down for the slot.":
-        "Practice에서 START로 연습 메뉴를 엽니다: 더미의 동작과 반격, 녹화(캐릭터마다 8슬롯, 다음에도 유지), 시작 위치, 입력 지연. SELECT를 누른 채: 3 다시 "
-        "시작; f+3 / b+3 더미를 앞 / 뒤 벽으로; df+3 / db+3 나를 벽으로; START로 위치 기억. 1 더미 녹화(직접 조작), 2 한 번 재생, 4 반복 재생; 위 "
-        "/ 아래를 짧게 눌러 슬롯 선택.",
+    "Does not guard": "가드 안 함",
+    "Guards standing": "서서 가드",
+    "Guards crouching": "앉아서 가드",
+    "Guards against all attacks": "모든 공격 가드",
+    "Standard auto guard": "표준 오토 가드",
+    "No tech roll": "낙법 안 함",
+    "Quick roll (foreground)": "빠른 낙법 (앞쪽)",
+    "Quick roll (background)": "빠른 낙법 (안쪽)",
+    "Quick recovery": "빠른 기상",
+    "Backward roll": "뒤구르기",
+    "Wake-up:": "기상:",
+    "Wake-up: what the dummy does when it is knocked down. Once it stands it guards or moves as chosen above.":
+        "기상: 더미가 다운됐을 때 하는 행동. 일어서면 위에서 고른 대로 가드하거나 움직입니다.",
+    "In Practice, START opens the practice menu: the dummy's behaviour, wake-up and counter-attack, "
+    "recordings (8 slots per character, kept for next time), restart position, input delay. Hold SELECT and "
+    "press: 3 restart; f+3 / b+3 the dummy against the wall in front of / behind you; df+3 / db+3 you "
+    "against the wall; d+3 / u+3 the dummy's wake-up; START remembers the position. 1 records the dummy (you "
+    "play it), 2 plays once, 4 in a loop; tap up / down for the slot, forward / back for the behaviour.":
+        "Practice에서 START로 연습 메뉴를 엽니다: 더미의 동작, 기상과 반격, 녹화(캐릭터"
+        "마다 8슬롯, 다음에도 유지), 시작 위치, 입력 지연. SELECT를 누른 채: 3 다시 시"
+        "작; f+3 / b+3 더미를 앞 / 뒤 벽으로; df+3 / db+3 나를 벽으로; d+3 "
+        "/ u+3 더미의 기상; START로 위치 기억. 1 더미 녹화(직접 조작), 2 한 번 재생"
+        ", 4 반복 재생; 위 / 아래를 짧게 눌러 슬롯, 앞 / 뒤로 동작 선택.",
     "Also online (only your own inputs, no frame data)": "온라인에서도 (내 입력만, 프레임 데이터 없음)",
     "In Practice: your last inputs with how many frames each was held, and after each exchange the "
     "startup of the move and who can act first (+3, -12). F2 in the game switches it.":

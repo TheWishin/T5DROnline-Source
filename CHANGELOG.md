@@ -18,6 +18,19 @@ part is in the README's status table.
   previous) or the practice menu's new WAKE-UP line. With "as set in the game menu" and a roll chosen there, that
   roll now also goes with "blocks after the first hit". Offline Practice only, as all practice tools.
 
+### Launcher
+- **BUILD GAME shows that it is still working while it compiles** (two problem reports from a PC with 3-4 GB free
+  memory: the build compiled 3 files at a time, 24 files, 5-6 minutes, and the launcher said only "Building..."). The
+  Build tab and the status bar now count the files ("Compiling: 13 of 24 files done, about 2 min left"; the time is
+  estimated from the files done so far). When free memory is what keeps the build to a few files at a time, a line
+  says so: "Compiling 3 at a time because only 4.1 GB of memory are free; closing other programs makes it faster."
+  In all launcher languages.
+
+### Problem reports
+- **More detail when the graphics card stops responding** (integrated graphics that hung at the start of a fight
+  in 1.1.x): the game log now tells whether the card stopped while it showed a finished picture or while it drew
+  the next one. Nothing changes in the game; the line helps us find the cause from your log.
+
 ## v1.2.3 (2026-11-10)
 
 **Ranked matches start straight from the launcher's fighter and costume, win records show on the select and VS

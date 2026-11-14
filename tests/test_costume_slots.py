@@ -79,10 +79,42 @@ class SlotTests(unittest.TestCase):
         self.write(self.offline, fake_save(9))              # the player changed the offline costume since
         backup = cs.load_slot(self.out, 1, self.offline)
         with open(self.offline, "rb") as f:
-            self.assertEqual(f.read(), fake_save(1))         # slot 1 is now the offline save
+            loaded = f.read()
+        self.assertEqual(loaded[cs.COSTUME_START:cs.COSTUME_END], fake_save(1)[cs.COSTUME_START:cs.COSTUME_END])
         with open(backup, "rb") as f:
-            self.assertEqual(f.read(), fake_save(9))         # the old offline save is kept
+            self.assertEqual(f.read(), fake_save(9))         # the whole old offline save is kept
         self.assertTrue(backup.startswith(os.path.join(self.out, "save-backups")))
+
+    def test_load_changes_only_the_costume_blocks(self):
+        # a slot with other bytes everywhere: money (+0x400), unlock byte (+0x4A), controller setup (+0x11) and
+        # the tail after the costume blocks differ from the offline save; only the costume range may change
+        slot = bytearray(fake_save(1))
+        for i in (0x11, 0x4A, 0x400 + 8, cs.COSTUME_END, cs.SAVE_SIZE - 1):
+            slot[i] = 0xEE
+        cs.save_to_slot(self.out, 2, self.offline)
+        with open(cs.slot_file(self.out, 2), "wb") as f:
+            f.write(bytes(slot))
+        offline = bytearray(fake_save(9))
+        offline[0x11] = offline[0x4A] = offline[0x400 + 8] = offline[cs.SAVE_SIZE - 1] = 0x33
+        with open(self.offline, "wb") as f:
+            f.write(bytes(offline))
+        cs.load_slot(self.out, 2, self.offline)
+        with open(self.offline, "rb") as f:
+            loaded = f.read()
+        self.assertEqual(len(loaded), cs.SAVE_SIZE)
+        self.assertEqual(loaded[:cs.COSTUME_START], bytes(offline[:cs.COSTUME_START]))
+        self.assertEqual(loaded[cs.COSTUME_START:cs.COSTUME_END], bytes(slot[cs.COSTUME_START:cs.COSTUME_END]))
+        self.assertEqual(loaded[cs.COSTUME_END:], bytes(offline[cs.COSTUME_END:]))
+        self.assertEqual(loaded[0x11], 0x33)
+        self.assertEqual(loaded[0x4A], 0x33)
+        self.assertEqual(loaded[0x408], 0x33)
+
+    def test_load_refused_without_an_offline_save(self):
+        cs.save_to_slot(self.out, 1, self.offline)
+        os.remove(self.offline)
+        with self.assertRaises(cs.SlotError):
+            cs.load_slot(self.out, 1, self.offline)
+        self.assertFalse(os.path.exists(self.offline))
 
     def test_load_empty_slot_refused_and_offline_save_untouched(self):
         with self.assertRaises(cs.SlotError):

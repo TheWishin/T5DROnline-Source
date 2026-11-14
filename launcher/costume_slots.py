@@ -8,9 +8,9 @@ Layout, next to the game's output folder (<out>):
     costume-slots/slot1.bin .. slot3.bin   the copies (exactly SAVE_SIZE bytes)
     costume-slots/index.json               {"active": 1..3 or null, "names": {"1": "..."}}
 
-Actions (all copy, nothing is ever deleted):
-    save_to_slot   offline save -> slot N (the customization the player just made)
-    load_slot      slot N -> offline save; the offline save is first copied to save-backups/
+Actions (nothing is ever deleted; a replaced copy goes to save-backups/ first):
+    save_to_slot   offline save -> slot N (the whole save; the customization the player just made)
+    load_slot      slot N's costume blocks -> offline save (only those bytes; the offline save is backed up first)
     set_active     the slot an online game uses (None = the offline save, as before this feature)
 
 Online: online_costume_file() returns the active slot's file when it is a valid copy, else the given
@@ -24,6 +24,12 @@ import tempfile
 
 SLOTS = 3
 SAVE_SIZE = 0x218C0          # SYS-DATA of NPUB30009 (docs/DIRECTFIGHT.md)
+# the costumes inside SYS-DATA: character c's block at COSTUME_START + c * COSTUME_BLOCK, c < 35 (costume_logic.h).
+# Load changes only this range; money, unlocks, controller setup and settings keep the offline values.
+COSTUME_START = 0x820
+COSTUME_BLOCK = 0x108
+COSTUME_CHARACTERS = 35
+COSTUME_END = COSTUME_START + COSTUME_BLOCK * COSTUME_CHARACTERS
 INDEX = "index.json"
 
 
@@ -179,12 +185,22 @@ def backup_offline(out_dir, source):
 
 
 def load_slot(out_dir, n, target):
-    """Copy slot n over the offline save (backed up first). -> the backup path or None."""
+    """Put slot n's costumes into the offline save: only the costume blocks change (SYS-DATA 0x820 to 0x2C38, the
+    35 characters' blocks, costume_logic.h). Everything else in the offline save stays as it is: money, unlocks,
+    the controller setup, the stage and option settings. The whole offline save is backed up first.
+    -> the backup path (None only if there was no offline save, which is refused)."""
     path = slot_file(out_dir, n)
     if not valid_copy(path):
         raise SlotError(f"slot {check_number(n)} is empty")
+    if not valid_copy(target):
+        raise SlotError("there is no offline save to put the costumes into: play offline first")
+    with open(path, "rb") as f:
+        slot = f.read()
+    with open(target, "rb") as f:
+        current = f.read()
+    merged = current[:COSTUME_START] + slot[COSTUME_START:COSTUME_END] + current[COSTUME_END:]
     backup = backup_offline(out_dir, target)
-    _copy_atomic(path, target)
+    _write_atomic(target, merged)
     return backup
 
 

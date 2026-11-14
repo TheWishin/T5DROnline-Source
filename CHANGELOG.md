@@ -29,7 +29,8 @@ part is in the README's status table.
   keeps up to three copies of your offline costumes. Pick a slot in the list: online games wear it from then on
   (Offline save = the old behaviour). "Save my costumes to this slot" copies the costumes you have now into the
   picked slot (it asks first when the slot holds costumes already; the old ones are kept in save-backups); "Load
-  this slot into my save" copies a slot back into your offline save (the old save is backed up first in
+  this slot into my save" copies only the costumes of a slot into your offline save: money, unlocks, the
+  controller setup and the other settings stay as they are (the whole old save is backed up first in
   save-backups). Nothing is deleted. Offline play is unchanged: the game keeps its one save. An active slot whose
   copy is damaged falls back to the offline costumes. Online controller setup still comes from the offline save.
   Both players' costumes still come from their own saves as before. In all launcher languages.

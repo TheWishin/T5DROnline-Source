@@ -1571,6 +1571,10 @@ def costume_env(out_dir, env_over):
     offline = offline_costume_save(out_dir)
     # costume slots (costume_slots.py): the active slot's copy when there is one, else the offline save as before
     env_over["T5_COSTUME_SAVE"] = costume_slots.online_costume_file(out_dir, offline)
+    # the online controller setup (shoulder buttons, src/netplay/game_setup.cpp) reads T5_PAD_SETUP_SAVE, else
+    # T5_COSTUME_SAVE: a slot's copy must not change it, so it stays on the offline save as before the slots
+    if "T5_PAD_SETUP_SAVE" not in env_over:
+        env_over["T5_PAD_SETUP_SAVE"] = offline
 
 
 class GameRun:

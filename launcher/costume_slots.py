@@ -79,13 +79,21 @@ def _copy_atomic(src, dst):
     _write_atomic(dst, data)
 
 
-def read_index(out_dir):
-    """{"active": int or None, "names": {"1": str, ...}}; a missing or damaged index is an empty one."""
+def read_index(out_dir, strict=False):
+    """{"active": int or None, "names": {"1": str, ...}}; a missing or damaged index is an empty one.
+    strict (the write paths): a file that exists but cannot be read raises SlotError, so a transient read
+    fault never makes the next write drop the active slot and the names."""
     empty = {"active": None, "names": {}}
     try:
         with open(os.path.join(folder(out_dir), INDEX), encoding="utf-8") as f:
             data = json.load(f)
-    except (OSError, ValueError):
+    except FileNotFoundError:
+        return empty
+    except OSError as error:
+        if strict:
+            raise SlotError(f"the slot list cannot be read ({error.strerror or error}); nothing was changed")
+        return empty
+    except ValueError:
         return empty
     if not isinstance(data, dict):
         return empty
@@ -116,7 +124,7 @@ def state(out_dir):
 def set_active(out_dir, n):
     """The slot online games use; None = the offline save (the old behaviour). A slot without a valid copy
     is refused: an online game would otherwise silently wear the default costumes."""
-    index = read_index(out_dir)
+    index = read_index(out_dir, strict=True)
     if n is None:
         index["active"] = None
     else:
@@ -128,7 +136,7 @@ def set_active(out_dir, n):
 
 
 def set_name(out_dir, n, name):
-    index = read_index(out_dir)
+    index = read_index(out_dir, strict=True)
     name = " ".join(str(name or "").split())[:40]
     if name:
         index["names"][str(check_number(n))] = name
@@ -138,12 +146,24 @@ def set_name(out_dir, n, name):
 
 
 def save_to_slot(out_dir, n, source):
-    """Copy the offline save's system save into slot n. -> the slot file."""
+    """Copy the offline save's system save into slot n. -> the slot file. A valid copy already in slot n is kept
+    in save-backups/ first (the slot's old look is never lost by a save)."""
     path = slot_file(out_dir, n)
     if not os.path.isfile(source):
         raise SlotError("there is no saved customization yet: play offline and buy or equip something first")
+    if valid_copy(path):
+        backup_file(out_dir, path, f"costume-slot{check_number(n)}")
     _copy_atomic(source, path)
     return path
+
+
+def backup_file(out_dir, source, label):
+    """Copy a file to save-backups/<label>-<time>.bin before something overwrites it -> the path."""
+    root = os.path.join(out_dir, "save-backups")
+    os.makedirs(root, exist_ok=True)
+    dst = os.path.join(root, f"{label}-{datetime.datetime.now():%Y%m%d-%H%M%S-%f}.bin")
+    shutil.copyfile(source, dst)
+    return dst
 
 
 def backup_offline(out_dir, source):

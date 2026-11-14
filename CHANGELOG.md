@@ -25,6 +25,14 @@ part is in the README's status table.
   estimated from the files done so far). When free memory is what keeps the build to a few files at a time, a line
   says so: "Compiling 3 at a time because only 4.1 GB of memory are free; closing other programs makes it faster."
   In all launcher languages.
+- **Costume slots for online play** (player request: several looks, not one). Settings -> "Costume slots (online)"
+  keeps up to three copies of your offline costumes. Pick a slot in the list: online games wear it from then on
+  (Offline save = the old behaviour). "Save my costumes to this slot" copies the costumes you have now into the
+  picked slot (it asks first when the slot holds costumes already; the old ones are kept in save-backups); "Load
+  this slot into my save" copies a slot back into your offline save (the old save is backed up first in
+  save-backups). Nothing is deleted. Offline play is unchanged: the game keeps its one save. An active slot whose
+  copy is damaged falls back to the offline costumes. Online controller setup still comes from the offline save.
+  Both players' costumes still come from their own saves as before. In all launcher languages.
 
 ### Problem reports
 - **More detail when the graphics card stops responding** (integrated graphics that hung at the start of a fight

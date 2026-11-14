@@ -2999,4 +2999,6 @@ MESSAGES.update({
         '현재 의상을 슬롯 {n}에 저장했습니다.',
     'empty':
         '비어 있음',
+    "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
+        '슬롯 {n}의 의상을 지금의 오프라인 의상으로 바꿀까요? 슬롯의 이전 의상은 먼저 save-backups에 백업됩니다.',
 })

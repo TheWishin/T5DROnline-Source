@@ -3031,4 +3031,6 @@ MESSAGES.update({
         '現在の衣装をスロット{n}に保存しました。',
     'empty':
         '空',
+    "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
+        'スロット{n}の衣装を今のオフライン衣装で置き換えますか？スロットの古い衣装は先に save-backups に保存されます。',
 })

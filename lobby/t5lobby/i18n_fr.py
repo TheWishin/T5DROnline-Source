@@ -3095,4 +3095,6 @@ MESSAGES.update({
         "Vos costumes actuels sont enregistrés dans l'emplacement {n}.",
     'empty':
         'vide',
+    "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
+        "Remplacer les costumes de l'emplacement {n} par vos costumes hors ligne actuels ? Les anciens costumes de l'emplacement sont d'abord sauvegardés dans save-backups.",
 })

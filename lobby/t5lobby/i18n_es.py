@@ -3068,4 +3068,6 @@ MESSAGES.update({
         'Tus trajes actuales están guardados en el slot {n}.',
     'empty':
         'vacío',
+    "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
+        '¿Reemplazar los trajes del slot {n} por tus trajes sin conexión actuales? Los trajes anteriores del slot se guardan antes en save-backups.',
 })

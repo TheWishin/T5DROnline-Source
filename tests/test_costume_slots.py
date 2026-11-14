@@ -130,6 +130,43 @@ class SlotTests(unittest.TestCase):
             self.assertEqual(f.read(), before)
         self.assertEqual([n for n in os.listdir(cs.folder(self.out)) if n.startswith(".tmp-")], [])
 
+    def test_save_over_a_valid_copy_keeps_the_old_one_in_save_backups(self):
+        cs.save_to_slot(self.out, 2, self.offline)
+        self.write(self.offline, fake_save(7))
+        cs.save_to_slot(self.out, 2, self.offline)
+        with open(cs.slot_file(self.out, 2), "rb") as f:
+            self.assertEqual(f.read(), fake_save(7))
+        backups = os.listdir(os.path.join(self.out, "save-backups"))
+        self.assertEqual(len(backups), 1)
+        self.assertTrue(backups[0].startswith("costume-slot2-"))
+        with open(os.path.join(self.out, "save-backups", backups[0]), "rb") as f:
+            self.assertEqual(f.read(), fake_save(1))
+
+    def test_first_save_into_an_empty_slot_makes_no_backup(self):
+        cs.save_to_slot(self.out, 1, self.offline)
+        self.assertFalse(os.path.exists(os.path.join(self.out, "save-backups")))
+
+    def test_unreadable_index_refuses_writes_instead_of_dropping_the_active_slot(self):
+        cs.save_to_slot(self.out, 1, self.offline)
+        cs.set_active(self.out, 1)
+        # the index exists but cannot be opened (here: it is a folder): a read fault, not a damaged file
+        index = os.path.join(cs.folder(self.out), cs.INDEX)
+        with open(index, "rb") as f:
+            saved = f.read()
+        os.remove(index)
+        os.makedirs(index)
+        try:
+            self.assertEqual(cs.read_index(self.out), {"active": None, "names": {}})   # reads stay lenient
+            with self.assertRaises(cs.SlotError):
+                cs.set_name(self.out, 1, "x")
+            with self.assertRaises(cs.SlotError):
+                cs.set_active(self.out, None)
+        finally:
+            os.rmdir(index)
+            with open(index, "wb") as f:
+                f.write(saved)
+        self.assertEqual(cs.read_index(self.out)["active"], 1)
+
 
 class EnvWiringTests(unittest.TestCase):
     """core.costume_env: an online game reads the active slot, an offline one is left alone."""
@@ -166,6 +203,19 @@ class EnvWiringTests(unittest.TestCase):
         env = {"T5_NET_MODE": "host", "T5_COSTUME_SAVE": "0"}
         core.costume_env(self.out, env)
         self.assertEqual(env["T5_COSTUME_SAVE"], "0")
+
+    def test_controller_setup_stays_on_the_offline_save_when_a_slot_is_active(self):
+        cs.save_to_slot(self.out, 3, self.offline)
+        cs.set_active(self.out, 3)
+        env = {"T5_NET_MODE": "join"}
+        core.costume_env(self.out, env)
+        self.assertEqual(env["T5_PAD_SETUP_SAVE"], self.offline)
+        self.assertEqual(env["T5_COSTUME_SAVE"], cs.slot_file(self.out, 3))
+
+    def test_an_explicit_controller_setup_save_is_kept(self):
+        env = {"T5_NET_MODE": "host", "T5_PAD_SETUP_SAVE": "0"}
+        core.costume_env(self.out, env)
+        self.assertEqual(env["T5_PAD_SETUP_SAVE"], "0")
 
 
 if __name__ == "__main__":

@@ -1962,7 +1962,9 @@ class App(tk.Tk):
         self.costume_slot_combo.configure(values=choices)
         self.costume_slot_var.set(self.costume_slot_label())
 
-    def costume_slot_failed(self):
+    def costume_slot_failed(self, error=None):
+        if error is not None:
+            core.log(f"costume slots: {error}")   # the reason goes to launcher.log; the player sees the sentence
         self.costume_slot_note.configure(text=t("That did not work: the slot is empty, or the save is missing or damaged."))
 
     def pick_costume_slot(self):
@@ -1970,9 +1972,11 @@ class App(tk.Tk):
         try:
             costume_slots.set_active(self.settings.out_dir, None if index <= 0 else index)
             self.costume_slot_note.configure(text=t("Online games now wear this look."))
-        except costume_slots.SlotError:
-            self.costume_slot_failed()
-        self.refresh_costume_slots()
+            self.refresh_costume_slots()
+        except (costume_slots.SlotError, OSError) as error:
+            # keep the picked row: an empty slot must stay selected so that Save can fill it
+            self.costume_slot_failed(error)
+            self.costume_slot_combo.configure(values=self.costume_slot_choices())
 
     def save_costume_slot(self):
         index = self.costume_slot_combo.current()
@@ -1980,10 +1984,15 @@ class App(tk.Tk):
             self.costume_slot_note.configure(text=t("Pick slot 1 to 3 first; the offline save is not a slot."))
             return
         try:
+            path = costume_slots.slot_file(self.settings.out_dir, index)
+            if costume_slots.valid_copy(path) and not messagebox.askyesno(t("Costume slots (online)"), t(
+                    "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes "
+                    "are kept in save-backups first.", n=index)):
+                return
             costume_slots.save_to_slot(self.settings.out_dir, index, core.offline_costume_save(self.settings.out_dir))
             self.costume_slot_note.configure(text=t("Your current costumes are saved in slot {n}.", n=index))
-        except costume_slots.SlotError:
-            self.costume_slot_failed()
+        except (costume_slots.SlotError, OSError) as error:
+            self.costume_slot_failed(error)
         self.refresh_costume_slots()
 
     def load_costume_slot(self):
@@ -1998,8 +2007,8 @@ class App(tk.Tk):
         try:
             costume_slots.load_slot(self.settings.out_dir, index, core.offline_costume_save(self.settings.out_dir))
             self.costume_slot_note.configure(text=t("Slot {n} is now your offline costumes.", n=index))
-        except costume_slots.SlotError:
-            self.costume_slot_failed()
+        except (costume_slots.SlotError, OSError) as error:
+            self.costume_slot_failed(error)
         self.refresh_costume_slots()
 
     def save_settings(self):

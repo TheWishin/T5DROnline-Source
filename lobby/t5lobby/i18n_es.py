@@ -3015,4 +3015,32 @@ MESSAGES.update({
         'Tu procesador no tiene SSE4.1: el juego usa su versión más lenta',
     'BUILD GAME picks the build for processors without SSE4.1 by itself. It needs about 1.3 times the processor time of the normal build, and these processors are slow for the game: expect well under 60 frames per second in fights (estimates: Phenom II X4/X6 about 35-45, Core 2 Quad about 20-25, Core 2 Duo 10-15 with broken sound). If the game stops at its start because the processor is too old, press BUILD GAME again.':
         'BUILD GAME elige por sí mismo la versión para procesadores sin SSE4.1. Necesita unas 1,3 veces el tiempo de procesador de la versión normal, y estos procesadores son lentos para el juego: espera bastante menos de 60 fotogramas por segundo en los combates (estimaciones: Phenom II X4/X6 unos 35-45, Core 2 Quad unos 20-25, Core 2 Duo 10-15 con el sonido roto). Si el juego se detiene al iniciar porque el procesador es demasiado antiguo, pulsa BUILD GAME otra vez.',
+    'Copy slot {n} over your offline costumes? Close the offline game first. The current costumes are backed up first.':
+        '¿Copiar el slot {n} sobre tus trajes sin conexión? Cierra antes el juego sin conexión. Los trajes actuales se guardan antes.',
+    'Costume slots (online)':
+        'Slots de trajes (en línea)',
+    'Load slot':
+        'Cargar slot',
+    'Load this slot into my save':
+        'Cargar este slot en mi partida guardada',
+    'Offline save (default)':
+        'Partida sin conexión (predeterminada)',
+    'Online games now wear this look.':
+        'Las partidas en línea ya usan este aspecto.',
+    'Pick slot 1 to 3 first; the offline save is not a slot.':
+        'Elige primero el slot 1 a 3; la partida sin conexión no es un slot.',
+    'Pick the look online games use. Save copies your current offline costumes into the slot; load copies a slot into your offline save (the old save is backed up first). Offline play is not affected.':
+        'Elige el aspecto que usan las partidas en línea. Guardar copia tus trajes actuales sin conexión en el slot; cargar copia un slot en tu partida sin conexión (la anterior se guarda antes). El juego sin conexión no cambia.',
+    'Save my costumes to this slot':
+        'Guardar mis trajes en este slot',
+    'Slot {n}':
+        'Slot {n}',
+    'Slot {n} is now your offline costumes.':
+        'El slot {n} es ahora tu traje sin conexión.',
+    'That did not work: the slot is empty, or the save is missing or damaged.':
+        'No funcionó: el slot está vacío, o la partida guardada falta o está dañada.',
+    'Your current costumes are saved in slot {n}.':
+        'Tus trajes actuales están guardados en el slot {n}.',
+    'empty':
+        'vacío',
 })

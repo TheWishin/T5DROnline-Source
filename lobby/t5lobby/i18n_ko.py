@@ -2946,4 +2946,32 @@ MESSAGES.update({
         '프로세서에 SSE4.1이 없습니다: 게임은 더 느린 버전을 사용합니다',
     'BUILD GAME picks the build for processors without SSE4.1 by itself. It needs about 1.3 times the processor time of the normal build, and these processors are slow for the game: expect well under 60 frames per second in fights (estimates: Phenom II X4/X6 about 35-45, Core 2 Quad about 20-25, Core 2 Duo 10-15 with broken sound). If the game stops at its start because the processor is too old, press BUILD GAME again.':
         'BUILD GAME은 SSE4.1이 없는 프로세서용 버전을 자동으로 고릅니다. 일반 버전보다 프로세서 시간이 약 1.3배 필요하고, 이런 프로세서는 이 게임에 느립니다: 대전 중 초당 60프레임보다 훨씬 낮을 것입니다(추정: Phenom II X4/X6 약 35-45, Core 2 Quad 약 20-25, Core 2 Duo 10-15이며 소리가 끊깁니다). 프로세서가 너무 오래되어 게임이 시작할 때 멈추면 BUILD GAME을 다시 누르세요.',
+    'Copy slot {n} over your offline costumes? Close the offline game first. The current costumes are backed up first.':
+        '오프라인 의상에 슬롯 {n}을(를) 덮어쓸까요? 먼저 오프라인 게임을 닫으세요. 현재 의상은 먼저 백업됩니다.',
+    'Costume slots (online)':
+        '의상 슬롯 (온라인)',
+    'Load slot':
+        '슬롯 불러오기',
+    'Load this slot into my save':
+        '이 슬롯을 내 저장 데이터에 불러오기',
+    'Offline save (default)':
+        '오프라인 저장 데이터 (기본)',
+    'Online games now wear this look.':
+        '온라인 대전에서 이제 이 외형을 씁니다.',
+    'Pick slot 1 to 3 first; the offline save is not a slot.':
+        '먼저 슬롯 1~3을 고르세요. 오프라인 저장 데이터는 슬롯이 아닙니다.',
+    'Pick the look online games use. Save copies your current offline costumes into the slot; load copies a slot into your offline save (the old save is backed up first). Offline play is not affected.':
+        '온라인 대전에서 쓸 외형을 고르세요. 저장은 현재 오프라인 의상을 슬롯에 복사하고, 불러오기는 슬롯을 오프라인 저장 데이터에 복사합니다(기존 저장 데이터는 먼저 백업). 오프라인 플레이에는 영향이 없습니다.',
+    'Save my costumes to this slot':
+        '내 의상을 이 슬롯에 저장',
+    'Slot {n}':
+        '슬롯 {n}',
+    'Slot {n} is now your offline costumes.':
+        '슬롯 {n}이(가) 이제 오프라인 의상입니다.',
+    'That did not work: the slot is empty, or the save is missing or damaged.':
+        '실패했습니다: 슬롯이 비어 있거나 저장 데이터가 없거나 손상되었습니다.',
+    'Your current costumes are saved in slot {n}.':
+        '현재 의상을 슬롯 {n}에 저장했습니다.',
+    'empty':
+        '비어 있음',
 })

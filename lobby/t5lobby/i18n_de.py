@@ -3107,4 +3107,32 @@ MESSAGES.update({
         'Dein Prozessor hat kein SSE4.1: Das Spiel nutzt seine langsamere Version',
     'BUILD GAME picks the build for processors without SSE4.1 by itself. It needs about 1.3 times the processor time of the normal build, and these processors are slow for the game: expect well under 60 frames per second in fights (estimates: Phenom II X4/X6 about 35-45, Core 2 Quad about 20-25, Core 2 Duo 10-15 with broken sound). If the game stops at its start because the processor is too old, press BUILD GAME again.':
         'BUILD GAME wählt die Version für Prozessoren ohne SSE4.1 von selbst. Sie braucht etwa 1,3-mal so viel Prozessorzeit wie die normale, und diese Prozessoren sind für das Spiel langsam: Rechne mit deutlich unter 60 Bildern pro Sekunde in Kämpfen (Schätzungen: Phenom II X4/X6 etwa 35-45, Core 2 Quad etwa 20-25, Core 2 Duo 10-15 mit gestörtem Ton). Wenn das Spiel beim Start anhält, weil der Prozessor zu alt ist, drücke noch einmal BUILD GAME.',
+    'Copy slot {n} over your offline costumes? Close the offline game first. The current costumes are backed up first.':
+        'Slot {n} über deine Offline-Kostüme kopieren? Schließe vorher das Offline-Spiel. Die aktuellen Kostüme werden vorher gesichert.',
+    'Costume slots (online)':
+        'Kostüm-Slots (online)',
+    'Load slot':
+        'Slot laden',
+    'Load this slot into my save':
+        'Diesen Slot in meinen Spielstand laden',
+    'Offline save (default)':
+        'Offline-Speicher (Standard)',
+    'Online games now wear this look.':
+        'Online-Spiele zeigen jetzt diesen Look.',
+    'Pick slot 1 to 3 first; the offline save is not a slot.':
+        'Wähle zuerst Slot 1 bis 3; der Offline-Speicher ist kein Slot.',
+    'Pick the look online games use. Save copies your current offline costumes into the slot; load copies a slot into your offline save (the old save is backed up first). Offline play is not affected.':
+        'Wähle den Look, den Online-Spiele tragen. Speichern kopiert deine aktuellen Offline-Kostüme in den Slot; Laden kopiert einen Slot in deinen Offline-Speicher (der alte Speicher wird vorher gesichert). Offline-Spiel bleibt unberührt.',
+    'Save my costumes to this slot':
+        'Meine Kostüme in diesen Slot speichern',
+    'Slot {n}':
+        'Slot {n}',
+    'Slot {n} is now your offline costumes.':
+        'Slot {n} ist jetzt dein Offline-Kostüm.',
+    'That did not work: the slot is empty, or the save is missing or damaged.':
+        'Das hat nicht geklappt: Der Slot ist leer, oder der Speicher fehlt oder ist beschädigt.',
+    'Your current costumes are saved in slot {n}.':
+        'Deine aktuellen Kostüme sind in Slot {n} gespeichert.',
+    'empty':
+        'leer',
 })

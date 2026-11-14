@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # files in UTF-8, not in Windows' code page: a Korean (cp949) Windows broke the build on a non-ASCII character.
 os.environ["PYTHONUTF8"] = "1"
 import core    # noqa: E402
+import costume_slots  # noqa: E402  (Costume slots, online only: docs/PLAN_NEXT.md)
 import online  # noqa: E402
 try:
     import playtime  # noqa: E402  (time played, playtime.json next to launcher.json)
@@ -1121,6 +1122,25 @@ class App(tk.Tk):
             "same stages; Jinpachi and Random are there in casual matches and rooms, not in ranked.")).pack(
             anchor="w", pady=(4, 0))
 
+        # Costume slots (online only; launcher/costume_slots.py, docs/PLAN_NEXT.md): up to three saved looks. The one
+        # picked here is what online games wear; the offline game and its save are not changed by picking.
+        cslots = ttk.LabelFrame(right, text="  " + t("Costume slots (online)") + "  ", padding=(12, 6))
+        cslots.pack(fill="x", pady=(6, 0))
+        self.costume_slot_var = tk.StringVar(value=self.costume_slot_label())
+        self.costume_slot_combo = ttk.Combobox(cslots, state="readonly", textvariable=self.costume_slot_var,
+                                               values=self.costume_slot_choices(), width=34)
+        self.costume_slot_combo.pack(anchor="w")
+        self.costume_slot_combo.bind("<<ComboboxSelected>>", lambda _e: self.pick_costume_slot())
+        # (stacked, not side by side: the window's width is the widest screen's, and German labels are long)
+        ttk.Button(cslots, text=t("Save my costumes to this slot"), command=self.save_costume_slot).pack(
+            anchor="w", pady=(6, 0))
+        ttk.Button(cslots, text=t("Load this slot into my save"), command=self.load_costume_slot).pack(
+            anchor="w", pady=(4, 0))
+        self.costume_slot_note = ttk.Label(cslots, style="Muted.TLabel", wraplength=300, justify="left", text=t(
+            "Pick the look online games use. Save copies your current offline costumes into the slot; load copies "
+            "a slot into your offline save (the old save is backed up first). Offline play is not affected."))
+        self.costume_slot_note.pack(anchor="w", pady=(4, 0))
+
         ctl = ttk.LabelFrame(box, text="  " + t("Controls") + "  ", padding=(12, 6))
         ctl.grid(row=1, column=0, columnspan=2, sticky="nwe", pady=(14, 0))
         # Set the buttons of pads, arcade sticks and hitboxes here instead of editing controls.ini (controls_ui.py)
@@ -1896,6 +1916,64 @@ class App(tk.Tk):
                 "{w} x {h}.", wmin=core.WINDOW_SIZE_MIN[0], wmax=core.WINDOW_SIZE_MAX[0],
                 hmin=core.WINDOW_SIZE_MIN[1], hmax=core.WINDOW_SIZE_MAX[1], w=self.settings["window_w"],
                 h=self.settings["window_h"]))
+
+    def costume_slot_choices(self):
+        """The Costume slots list: the offline save first (= no slot), then slots 1 to 3 with name and empty mark."""
+        out = [t("Offline save (default)")]
+        for row in costume_slots.state(self.settings.out_dir):
+            name = f" · {row['name']}" if row["name"] else ""
+            empty = "" if row["saved"] else " (" + t("empty") + ")"
+            out.append(t("Slot {n}", n=row["slot"]) + name + empty)
+        return out
+
+    def costume_slot_label(self):
+        active = costume_slots.read_index(self.settings.out_dir)["active"]
+        return self.costume_slot_choices()[0 if active is None else active]
+
+    def refresh_costume_slots(self):
+        choices = self.costume_slot_choices()
+        self.costume_slot_combo.configure(values=choices)
+        self.costume_slot_var.set(self.costume_slot_label())
+
+    def costume_slot_failed(self):
+        self.costume_slot_note.configure(text=t("That did not work: the slot is empty, or the save is missing or damaged."))
+
+    def pick_costume_slot(self):
+        index = self.costume_slot_combo.current()
+        try:
+            costume_slots.set_active(self.settings.out_dir, None if index <= 0 else index)
+            self.costume_slot_note.configure(text=t("Online games now wear this look."))
+        except costume_slots.SlotError:
+            self.costume_slot_failed()
+        self.refresh_costume_slots()
+
+    def save_costume_slot(self):
+        index = self.costume_slot_combo.current()
+        if index <= 0:
+            self.costume_slot_note.configure(text=t("Pick slot 1 to 3 first; the offline save is not a slot."))
+            return
+        try:
+            costume_slots.save_to_slot(self.settings.out_dir, index, core.offline_costume_save(self.settings.out_dir))
+            self.costume_slot_note.configure(text=t("Your current costumes are saved in slot {n}.", n=index))
+        except costume_slots.SlotError:
+            self.costume_slot_failed()
+        self.refresh_costume_slots()
+
+    def load_costume_slot(self):
+        index = self.costume_slot_combo.current()
+        if index <= 0:
+            self.costume_slot_note.configure(text=t("Pick slot 1 to 3 first; the offline save is not a slot."))
+            return
+        if not messagebox.askyesno(t("Load slot"), t(
+                "Copy slot {n} over your offline costumes? Close the offline game first. The current costumes are "
+                "backed up first.", n=index)):
+            return
+        try:
+            costume_slots.load_slot(self.settings.out_dir, index, core.offline_costume_save(self.settings.out_dir))
+            self.costume_slot_note.configure(text=t("Slot {n} is now your offline costumes.", n=index))
+        except costume_slots.SlotError:
+            self.costume_slot_failed()
+        self.refresh_costume_slots()
 
     def save_settings(self):
         if self.readonly:

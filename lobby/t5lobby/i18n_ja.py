@@ -2978,4 +2978,32 @@ MESSAGES.update({
         'プロセッサーに SSE4.1 がありません: ゲームは遅い版を使います',
     'BUILD GAME picks the build for processors without SSE4.1 by itself. It needs about 1.3 times the processor time of the normal build, and these processors are slow for the game: expect well under 60 frames per second in fights (estimates: Phenom II X4/X6 about 35-45, Core 2 Quad about 20-25, Core 2 Duo 10-15 with broken sound). If the game stops at its start because the processor is too old, press BUILD GAME again.':
         'BUILD GAME は SSE4.1 のないプロセッサー用の版を自動で選びます。通常版の約 1.3 倍のプロセッサー時間が必要で、これらのプロセッサーはこのゲームには遅いため、対戦中は 60 フレーム/秒を大きく下回ります（推定: Phenom II X4/X6 で約 35-45、Core 2 Quad で約 20-25、Core 2 Duo で 10-15、音も途切れます）。プロセッサーが古すぎるとしてゲームが起動時に止まる場合は、もう一度 BUILD GAME を押してください。',
+    'Copy slot {n} over your offline costumes? Close the offline game first. The current costumes are backed up first.':
+        'オフラインの衣装にスロット{n}を上書きしますか？先にオフラインのゲームを閉じてください。現在の衣装は先にバックアップされます。',
+    'Costume slots (online)':
+        '衣装スロット（オンライン）',
+    'Load slot':
+        'スロットを読み込む',
+    'Load this slot into my save':
+        'このスロットを自分のセーブに読み込む',
+    'Offline save (default)':
+        'オフラインのセーブ（既定）',
+    'Online games now wear this look.':
+        'オンライン対戦でこの見た目を使います。',
+    'Pick slot 1 to 3 first; the offline save is not a slot.':
+        '先にスロット1〜3を選んでください。オフラインのセーブはスロットではありません。',
+    'Pick the look online games use. Save copies your current offline costumes into the slot; load copies a slot into your offline save (the old save is backed up first). Offline play is not affected.':
+        'オンライン対戦で使う見た目を選びます。保存は今のオフライン衣装をスロットにコピーし、読み込みはスロットをオフラインのセーブにコピーします（古いセーブは先にバックアップ）。オフラインのプレイには影響しません。',
+    'Save my costumes to this slot':
+        '今の衣装をこのスロットに保存',
+    'Slot {n}':
+        'スロット{n}',
+    'Slot {n} is now your offline costumes.':
+        'スロット{n}が今のオフライン衣装になりました。',
+    'That did not work: the slot is empty, or the save is missing or damaged.':
+        '失敗しました：スロットが空か、セーブが無いか壊れています。',
+    'Your current costumes are saved in slot {n}.':
+        '現在の衣装をスロット{n}に保存しました。',
+    'empty':
+        '空',
 })

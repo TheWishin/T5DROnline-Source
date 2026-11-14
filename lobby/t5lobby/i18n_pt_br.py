@@ -3025,4 +3025,32 @@ MESSAGES.update({
         'Seu processador não tem SSE4.1: o jogo usa a versão mais lenta',
     'BUILD GAME picks the build for processors without SSE4.1 by itself. It needs about 1.3 times the processor time of the normal build, and these processors are slow for the game: expect well under 60 frames per second in fights (estimates: Phenom II X4/X6 about 35-45, Core 2 Quad about 20-25, Core 2 Duo 10-15 with broken sound). If the game stops at its start because the processor is too old, press BUILD GAME again.':
         'O BUILD GAME escolhe sozinho a versão para processadores sem SSE4.1. Ela precisa de cerca de 1,3 vez o tempo de processador da versão normal, e esses processadores são lentos para o jogo: espere bem menos de 60 quadros por segundo nas lutas (estimativas: Phenom II X4/X6 cerca de 35-45, Core 2 Quad cerca de 20-25, Core 2 Duo 10-15 com o som falhando). Se o jogo parar ao iniciar porque o processador é antigo demais, pressione BUILD GAME de novo.',
+    'Copy slot {n} over your offline costumes? Close the offline game first. The current costumes are backed up first.':
+        'Copiar o slot {n} sobre seus figurinos offline? Feche antes o jogo offline. Os figurinos atuais são salvos antes.',
+    'Costume slots (online)':
+        'Slots de figurino (online)',
+    'Load slot':
+        'Carregar slot',
+    'Load this slot into my save':
+        'Carregar este slot no meu save',
+    'Offline save (default)':
+        'Save offline (padrão)',
+    'Online games now wear this look.':
+        'As partidas online agora usam este visual.',
+    'Pick slot 1 to 3 first; the offline save is not a slot.':
+        'Escolha primeiro o slot 1 a 3; o save offline não é um slot.',
+    'Pick the look online games use. Save copies your current offline costumes into the slot; load copies a slot into your offline save (the old save is backed up first). Offline play is not affected.':
+        'Escolha o visual que as partidas online usam. Salvar copia seus figurinos offline atuais para o slot; carregar copia um slot para o seu save offline (o save antigo é salvo antes). O jogo offline não muda.',
+    'Save my costumes to this slot':
+        'Salvar meus figurinos neste slot',
+    'Slot {n}':
+        'Slot {n}',
+    'Slot {n} is now your offline costumes.':
+        'O slot {n} agora são seus figurinos offline.',
+    'That did not work: the slot is empty, or the save is missing or damaged.':
+        'Não deu certo: o slot está vazio, ou o save está faltando ou danificado.',
+    'Your current costumes are saved in slot {n}.':
+        'Seus figurinos atuais estão salvos no slot {n}.',
+    'empty':
+        'vazio',
 })

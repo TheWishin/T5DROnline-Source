@@ -3067,4 +3067,32 @@ MESSAGES.update({
         "Votre processeur n'a pas SSE4.1 : le jeu utilise sa version plus lente",
     'BUILD GAME picks the build for processors without SSE4.1 by itself. It needs about 1.3 times the processor time of the normal build, and these processors are slow for the game: expect well under 60 frames per second in fights (estimates: Phenom II X4/X6 about 35-45, Core 2 Quad about 20-25, Core 2 Duo 10-15 with broken sound). If the game stops at its start because the processor is too old, press BUILD GAME again.':
         "BUILD GAME choisit de lui-même la version pour les processeurs sans SSE4.1. Elle demande environ 1,3 fois le temps processeur de la version normale, et ces processeurs sont lents pour le jeu : attendez-vous à bien moins de 60 images par seconde en combat (estimations : Phenom II X4/X6 environ 35-45, Core 2 Quad environ 20-25, Core 2 Duo 10-15 avec un son haché). Si le jeu s'arrête au démarrage parce que le processeur est trop ancien, appuyez de nouveau sur BUILD GAME.",
+    'Copy slot {n} over your offline costumes? Close the offline game first. The current costumes are backed up first.':
+        "Copier l'emplacement {n} sur vos costumes hors ligne ? Fermez d'abord le jeu hors ligne. Les costumes actuels sont sauvegardés avant.",
+    'Costume slots (online)':
+        'Emplacements de costumes (en ligne)',
+    'Load slot':
+        "Charger l'emplacement",
+    'Load this slot into my save':
+        'Charger cet emplacement dans ma sauvegarde',
+    'Offline save (default)':
+        'Sauvegarde hors ligne (par défaut)',
+    'Online games now wear this look.':
+        'Les parties en ligne portent maintenant ce look.',
+    'Pick slot 1 to 3 first; the offline save is not a slot.':
+        "Choisissez d'abord l'emplacement 1 à 3 ; la sauvegarde hors ligne n'est pas un emplacement.",
+    'Pick the look online games use. Save copies your current offline costumes into the slot; load copies a slot into your offline save (the old save is backed up first). Offline play is not affected.':
+        "Choisissez le look porté en ligne. Enregistrer copie vos costumes hors ligne actuels dans l'emplacement ; charger copie un emplacement dans votre sauvegarde hors ligne (l'ancienne est sauvegardée avant). Le jeu hors ligne ne change pas.",
+    'Save my costumes to this slot':
+        'Enregistrer mes costumes dans cet emplacement',
+    'Slot {n}':
+        'Emplacement {n}',
+    'Slot {n} is now your offline costumes.':
+        "L'emplacement {n} est maintenant vos costumes hors ligne.",
+    'That did not work: the slot is empty, or the save is missing or damaged.':
+        "Échec : l'emplacement est vide, ou la sauvegarde est absente ou endommagée.",
+    'Your current costumes are saved in slot {n}.':
+        "Vos costumes actuels sont enregistrés dans l'emplacement {n}.",
+    'empty':
+        'vide',
 })

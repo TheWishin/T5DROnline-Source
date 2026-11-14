@@ -28,6 +28,7 @@ import warmup      # noqa: E402
 import gpu_error   # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import settings_sync  # noqa: E402  (the settings T5DR's launcher and OpenRecomp share: docs/SETTINGS_SYNC.md)
+import costume_slots  # noqa: E402  (costume slots for online play: docs/PLAN_NEXT.md)
 
 # The player's language (lobby/t5lobby/i18n.py): t("English text", name=value) and N_("text") to mark a text that
 # is translated where it is shown. The launcher chooses the language once, at start (apply_language).
@@ -1512,6 +1513,11 @@ def saves_dir(out_dir):
     return os.path.join(out_dir, "gamedata", "dev_hdd0", "home", "00000001", "savedata")
 
 
+def offline_costume_save(out_dir):
+    """The offline save's system save: the customization of every fighter (SYS-DATA; costume_slots.py copies it)."""
+    return os.path.join(saves_dir(out_dir), "NPUB30009-SYSNET", "SYS-DATA")
+
+
 def online_saves_dir(out_dir):
     """The save folder of games started for online play (PS3_SAVEDATA_DIR; docs/NETPLAY.md "One save for online")."""
     return os.path.join(out_dir, "gamedata-online", "dev_hdd0", "home", "00000001", "savedata")
@@ -1562,7 +1568,9 @@ def costume_env(out_dir, env_over):
     (the opponent then sees the default costumes, as before 1.1.3)."""
     if not any(env_over.get(k) for k in COSTUME_ONLINE_ENV) or "T5_COSTUME_SAVE" in env_over:
         return
-    env_over["T5_COSTUME_SAVE"] = os.path.join(saves_dir(out_dir), "NPUB30009-SYSNET", "SYS-DATA")
+    offline = offline_costume_save(out_dir)
+    # costume slots (costume_slots.py): the active slot's copy when there is one, else the offline save as before
+    env_over["T5_COSTUME_SAVE"] = costume_slots.online_costume_file(out_dir, offline)
 
 
 class GameRun:

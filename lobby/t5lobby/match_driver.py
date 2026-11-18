@@ -1204,8 +1204,8 @@ class MatchDriver:
 
     def offer_ingame_ui(self, ev, labels=None):
         """Hand the server-permitted rematch question to the game (docs/REMATCH_1.2.0.md). Returns whether the game
-        shows it. Old servers (no rematch_ui), old games, ranked sets and rooms that pick the next match themselves
-        keep the launcher's own question."""
+        shows it. Old servers (no rematch_ui), old games and rooms that pick the next match themselves keep the
+        launcher's own question. A finished ranked set's match gets the question when the server sends it."""
         if labels:
             self._ui_labels.update(labels)
         kind = ev.get("t")
@@ -1213,8 +1213,7 @@ class MatchDriver:
             return self.ingame_ui_active
         rule = ev.get("rematch_ui")
         if (not self.ingame_rematch or self.ui is None or not self.game_running() or not isinstance(rule, dict) or type(rule.get("v")) is not int
-                or rule["v"] != 1 or rule.get("kind", "rematch") != "rematch" or ev.get("ranked")
-                or (ev.get("set") or {}).get("rated") or not ev.get("rematch_window")
+                or rule["v"] != 1 or rule.get("kind", "rematch") != "rematch" or not ev.get("rematch_window")
                 or rule.get("policy") not in ("both_confirm", "auto_unless_declined")
                 or not isinstance(rule.get("actions"), list) or "accept" not in rule["actions"]):
             return False

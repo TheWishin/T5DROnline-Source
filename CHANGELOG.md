@@ -35,6 +35,12 @@ part is in the README's status table.
   copy is damaged falls back to the offline costumes. Online controller setup still comes from the offline save.
   Both players' costumes still come from their own saves as before. In all launcher languages.
 
+### Online
+- **Rematch question for ranked sets too.** After a finished ranked set's match the game asks both players
+  "Rematch?" like after a casual match (both players must say yes; the question never starts a new set on its own).
+  A ranked rematch is a new set, so the sides are drawn again, as the launcher already did. A game still inside a
+  running set gets no question: its next game starts by itself. Needs the new lobby server.
+
 ### Problem reports
 - **More detail when the graphics card stops responding** (integrated graphics that hung at the start of a fight
   in 1.1.x): the game log now tells whether the card stopped while it showed a finished picture or while it drew

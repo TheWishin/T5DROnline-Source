@@ -202,16 +202,28 @@ class RematchRuleTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(a.sent[-1]["state"], "expired")
         self.assertEqual(b.sent[-1]["state"], "expired")
 
-    async def test_old_cap_off_ranked_and_community_never_auto_offer(self):
-        for excluded in ("off", "old", "ranked", "downgraded_ranked", "community", "tournament"):
+    async def test_ranked_finished_set_match_offers_the_question_both_confirm_only(self):
+        s = Server(casual_rematch_policy="auto_unless_declined")
+        m, a, _ = match(s)
+        m.ranked = True
+        m.set = NS(tour=None, rated=True, automatic=False, state="finished")
+        s._rematch_ui_open(m)
+        self.assertEqual(s._rematch_ui_result(m)["rematch_ui"]["policy"], "both_confirm")   # never automatic
+        # a game of a set still running gets no question: the set starts its next game by itself
+        m2, _, _ = match(s)
+        m2.ranked = True
+        m2.set = NS(tour=None, rated=True, automatic=False, state="active")
+        s._rematch_ui_open(m2)
+        self.assertEqual(s._rematch_ui_result(m2), {})
+
+    async def test_old_cap_off_downgraded_community_and_tournament_never_offer(self):
+        for excluded in ("off", "old", "downgraded_ranked", "community", "tournament"):
             s = Server(casual_rematch_policy="auto_unless_declined")
             m, a, _ = match(s)
             if excluded == "off":
                 s.cfg.ingame_rematch = False
             elif excluded == "old":
                 a.conn.caps.clear()
-            elif excluded == "ranked":
-                m.ranked = True
             elif excluded == "downgraded_ranked":
                 m.requested_ranked = True
             elif excluded == "tournament":

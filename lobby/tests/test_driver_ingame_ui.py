@@ -302,14 +302,20 @@ class DriverIngameUITest(unittest.TestCase):
         self.tick(6)
         self.assertEqual(self.client.calls, [("rematch", "m1", False, False)])
 
-    def test_ranked_sets_old_servers_and_rooms_keep_the_launcher(self):
-        for ev in (dict(result(), ranked=True), dict(result(), set={"rated": True}), dict(result(), rematch_ui=None),
-                   dict(result(), rematch_window=0),
+    def test_old_servers_rooms_and_community_keep_the_launcher(self):
+        for ev in (dict(result(), rematch_ui=None), dict(result(), rematch_window=0),
                    dict(result(), rematch_ui={"v": 1, "kind": "community", "policy": "both_confirm",
                                               "timeout": 10, "actions": ["sit_out"]})):
             self.driver._rq = None
             self.assertFalse(self.driver.offer_ingame_ui(ev))
             self.assertIsNone(self.driver._rq)
+
+    def test_ranked_finished_set_gets_the_question_when_the_server_sends_it(self):
+        # the server sends rematch_ui for a finished ranked set's match (both players vote); a running set sends none
+        self.driver._rq = None
+        self.driver.offer_ingame_ui(dict(result(), ranked=True, set={"rated": True}))
+        self.assertIsNotNone(self.driver._rq)
+        self.assertEqual(self.driver._rq["policy"], "both_confirm")
 
     def test_no_channel_no_question(self):
         self.driver.ui = None

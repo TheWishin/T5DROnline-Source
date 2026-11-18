@@ -1,7 +1,8 @@
 """The rematch question in the game (1.2.0, docs/REMATCH_1.2.0.md). The server owns deadlines and all match
 transitions.
 
-After a casual match (quick, challenge, invite, classic room; never ranked sets, tournaments or community rooms)
+After a casual match (quick, challenge, invite, classic room) or a finished ranked set's match (both players vote,
+never automatic; a set's games in progress, tournaments and community rooms never)
 whose two players both have it (cap ingame_rematch_v1), the result carries `rematch_ui`: the launchers show the
 question in the game with a countdown of T5L_INGAME_REMATCH_SECONDS (10), and the rematch window is that long (plus
 VOTE_GRACE for a yes pressed in the last moment). Each client still sends its own vote through h_rematch's
@@ -46,7 +47,7 @@ class RematchMixin:
         return CAP in getattr(getattr(p, "conn", None), "caps", ())
 
     def _rematch_ui_eligible(self, m):
-        if (not self._rematch_enabled() or m.ranked or getattr(m, "requested_ranked", False)
+        if (not self._rematch_enabled() or getattr(m, "requested_ranked", False)
                 or getattr(m, "training", False)        # (a training room goes back to the select by itself)
                 or getattr(m, "origin", None) == "tournament" or getattr(m, "tournament_origin", False)):
             return False
@@ -66,6 +67,8 @@ class RematchMixin:
         room = m.room
         chosen = getattr(room, "rematch_policy", "both_confirm") if room is not None else getattr(
             self.cfg, "casual_rematch_policy", "both_confirm")
+        if getattr(m, "ranked", False):
+            chosen = "both_confirm"        # a ranked rematch is a new set: both players vote, never automatic
         # Invalid operator configuration fails closed to the explicit-vote rule.
         m.ui_policy = chosen if chosen in POLICIES else "both_confirm"
         window = duration(getattr(self.cfg, "ingame_rematch_seconds", 10.0))

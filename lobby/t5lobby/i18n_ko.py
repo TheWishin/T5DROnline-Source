@@ -510,6 +510,8 @@ MESSAGES = {
         "문제를 찾는 데 도움이 되는 로그와 설정을 담은 zip 파일 하나를 바탕 화면에 만듭니다. zip을 게임을 준 사람에게"
         " 보내거나 이슈에 첨부하세요.",
     "What happened? (optional)": "무슨 일이 있었나요? (선택)",
+    "Include the date and time, online or offline, fighter and stage, what you expected, and what happened instead.":
+        "발생한 날짜와 시간, 온라인 또는 오프라인 여부, 캐릭터와 스테이지, 기대했던 동작과 실제로 일어난 일을 적어 주세요.",
     "What goes into the zip": "zip에 들어가는 것",
     "Nothing found yet: no game log, no build log.": "아직 아무것도 없습니다: 게임 로그도, 빌드 로그도 없습니다.",
     "Could not look at the files: {error}": "파일을 확인할 수 없습니다: {error}",

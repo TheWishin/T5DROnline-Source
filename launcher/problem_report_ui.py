@@ -150,8 +150,13 @@ class ReportDialog:
         self.lead = ttk.Label(b, wraplength=600, justify="left", text=self._lead())
         self.lead.grid(row=1, column=0, sticky="w", pady=(4, 10))
 
-        ttk.Label(b, text=t("What happened? (optional)"), style="H2.TLabel").grid(row=2, column=0, sticky="w")
-        self.note = tk.Text(b, height=2, width=70, wrap="word",
+        note_header = ttk.Frame(b)
+        note_header.grid(row=2, column=0, sticky="we")
+        ttk.Label(note_header, text=t("What happened? (optional)"), style="H2.TLabel").pack(anchor="w")
+        ttk.Label(note_header, wraplength=600, justify="left",
+                  text=t("Include the date and time, online or offline, fighter and stage, what you expected, "
+                         "and what happened instead.")).pack(anchor="w", pady=(0, 4))
+        self.note = tk.Text(b, height=3, width=70, wrap="word",
                             font=(i18n.ui_family() if i18n else "Segoe UI", 10))
         self.note.grid(row=3, column=0, sticky="we", pady=(2, 6))
         crow = self.contact_row = ttk.Frame(b)

@@ -512,6 +512,8 @@ MESSAGES = {
         "問題の調査に役立つログと設定をまとめた zip ファイルをデスクトップに1つ作ります。zip をゲームをくれた人に送る"
         "か、Issue に添付してください。",
     "What happened? (optional)": "何が起きましたか？（任意）",
+    "Include the date and time, online or offline, fighter and stage, what you expected, and what happened instead.":
+        "発生した日時、オンラインかオフラインか、使用キャラクターとステージ、期待した動作と実際に起きたことを記入してください。",
     "What goes into the zip": "zip に入るもの",
     "Nothing found yet: no game log, no build log.": "まだ何も見つかりません：ゲームログもビルドログもありません。",
     "Could not look at the files: {error}": "ファイルを確認できませんでした：{error}",

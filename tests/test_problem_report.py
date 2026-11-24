@@ -701,6 +701,155 @@ class Selection(unittest.TestCase):
         self.assertTrue(any("Game logs" in l or "Game log" in l for l in lines), lines)
 
 
+class ReportMetadata(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, self.d, True)
+        self.pkg = r"C:\Users\Zoltan Quux\Private downloads\my-selected-game.pkg"
+        self.ctx = report.Context(os.path.join(self.d, "native"), package_path=self.pkg,
+                                  user_names=[FAKE_USER], pc_names=[FAKE_PC])
+        # Exercise report generation without querying the owner's hardware for every metadata case.
+        for name, value in {
+                "windows_version": "Windows test", "cpu_info": "Test CPU", "memory_info": "16 GB",
+                "graphics_settings_info": "default", "wine_text": "", "gpu_info": [], "system_dpi": None,
+                "display_adapters": {}, "display_info": [], "power_source_info": "on AC power",
+                "power_plan_info": "test", "processor_clock_info": "test", "thermal_info": None}.items():
+            patch = mock.patch.object(report, name, return_value=value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def facts(self, version="01.00", title="Tekken 5: Dark Resurrection Online", **kw):
+        result = {"title": title, "title_id": "NPUB30009", "version": version,
+                  "program": core.build_game.CONTENT_ID,
+                  "sfo": {"TITLE": title, "TITLE_ID": "NPUB30009", "VERSION": version}}
+        result.update(kw)
+        return result
+
+    def block(self, text):
+        self.assertIn("== Game package ==\n", text)
+        return text.split("== Game package ==\n", 1)[1].split("\n== ", 1)[0]
+
+    def package_text(self, facts, content_id=None):
+        with mock.patch.object(core, "_package_facts", return_value=facts), \
+                mock.patch.object(core.build_game, "pkg_content_id",
+                                  return_value=content_id or core.build_game.CONTENT_ID):
+            return report.system_text(self.ctx)
+
+    def test_made_time_has_a_colon_separated_local_utc_offset(self):
+        for now in (datetime.datetime(2026, 1, 12, 15, 4, 5),
+                    datetime.datetime(2026, 7, 12, 15, 4, 5,
+                                      tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30)))):
+            with self.subTest(now=now):
+                made = report.system_text(self.ctx, now=now).splitlines()[1]
+                self.assertRegex(made, r"^Made: \d{4}-\d\d-\d\d \d\d:\d\d:\d\d[ ]?[+-]\d\d:\d\d ")
+                local = now.astimezone()
+                offset = local.strftime("%z")
+                self.assertIn(local.strftime("%Y-%m-%d %H:%M:%S"), made)
+                self.assertIn(offset[:3] + ":" + offset[3:], made)
+
+    def test_report_tool_version_two_is_visible(self):
+        self.assertEqual(report.TOOL_VERSION, 2)
+        self.assertIn("report tool 2", report.system_text(self.ctx).splitlines()[1])
+
+    def test_supported_package_identity(self):
+        text = self.package_text(self.facts())
+        block = self.block(text)
+        for want in ("Title: Tekken 5: Dark Resurrection Online", "PARAM.SFO version: 01.00",
+                     "Content ID: " + core.build_game.CONTENT_ID):
+            self.assertIn(want, block)
+        self.assertIn("supported", block.splitlines())
+        self.assertNotIn(self.pkg, text)
+        self.assertNotIn("my-selected-game.pkg", text)
+
+    def test_eu_online_package_displays_both_sfo_versions_and_is_supported(self):
+        content_id = "EP9000-NPEA00019_00-TEKKENRETAIL0000"
+        facts = self.facts("01.00", title_id="NPEA00019", program=content_id,
+                           sfo={"TITLE_ID": "NPEA00019", "VERSION": "02.01", "APP_VER": "01.00"})
+        block = self.block(self.package_text(facts, content_id))
+        self.assertIn("PARAM.SFO version: 01.00 (VERSION 02.01)", block)
+        self.assertIn("Content ID: " + content_id, block)
+        self.assertIn("supported", block.splitlines())
+
+    def test_unsupported_v0101_package_identity(self):
+        unsupported_id = "UP0700-NPUB30009_00-0000000000000000"
+        facts = self.facts("01.01", program=unsupported_id,
+                           sfo={"TITLE_ID": "NPUB30009", "VERSION": "01.00", "APP_VER": "01.01"})
+        block = self.block(self.package_text(facts, unsupported_id))
+        self.assertIn("PARAM.SFO version: 01.01", block)
+        self.assertIn("Content ID: " + unsupported_id, block)
+        self.assertIn("not supported", block.splitlines())
+
+    def test_v0101_is_unsupported_even_with_the_supported_content_id(self):
+        facts = self.facts("01.01", sfo={"TITLE_ID": "NPUB30009", "VERSION": "01.00", "APP_VER": "01.01"})
+        block = self.block(self.package_text(facts))
+        self.assertIn("PARAM.SFO version: 01.01", block)
+        self.assertIn("Content ID: " + core.build_game.CONTENT_ID, block)
+        self.assertIn("not supported", block.splitlines())
+
+    def test_no_package_chosen(self):
+        self.ctx = report.Context(os.path.join(self.d, "native"))
+        with mock.patch.object(core, "_package_facts") as read:
+            block = self.block(report.system_text(self.ctx))
+        self.assertIn("not chosen", block.splitlines())
+        self.assertNotIn("supported", block.splitlines())
+        read.assert_not_called()
+
+    def test_unreadable_package_does_not_claim_support(self):
+        block = self.block(self.package_text(None))
+        self.assertIn("could not be read", block.splitlines())
+        self.assertNotIn("supported", block.splitlines())
+        self.assertNotIn(self.pkg, block)
+        self.assertNotIn("my-selected-game.pkg", block)
+
+    def test_missing_sfo_version_does_not_claim_support(self):
+        facts = self.facts("?", sfo={"TITLE_ID": "NPUB30009"})
+        block = self.block(self.package_text(facts))
+        self.assertIn("PARAM.SFO version: ?", block)
+        self.assertIn("could not be read", block.splitlines())
+        self.assertNotIn("supported", block.splitlines())
+        self.assertNotIn("not supported", block.splitlines())
+
+    def test_cloud_only_package_is_not_downloaded_for_a_report(self):
+        with mock.patch.object(core, "cloud_only", return_value=True), \
+                mock.patch.object(core, "_package_facts") as facts, \
+                mock.patch.object(core.build_game, "pkg_content_id") as header:
+            block = self.block(report.system_text(self.ctx))
+        self.assertIn("could not be read", block.splitlines())
+        facts.assert_not_called()
+        header.assert_not_called()
+
+    def test_package_block_in_zip_passes_through_scrubber(self):
+        title = f"Tekken {FAKE_USER} {FAKE_PC} {PUBLIC_V4} player@example.org"
+        with mock.patch.object(core, "_package_facts", return_value=self.facts(title=title)), \
+                mock.patch.object(core.build_game, "pkg_content_id", return_value=core.build_game.CONTENT_ID):
+            result = report.build(self.ctx, os.path.join(self.d, "reports"))
+        with zipfile.ZipFile(result.path) as z:
+            block = self.block(z.read("system.txt").decode("utf-8"))
+        for hidden in (self.pkg, "my-selected-game.pkg", FAKE_USER, FAKE_PC, PUBLIC_V4, "player@example.org"):
+            self.assertNotIn(hidden, block)
+        for placeholder in ("<user>", "<pc>", "<ip>", "<email>"):
+            self.assertIn(placeholder, block)
+        self.assertIn("Content ID: " + core.build_game.CONTENT_ID, block)
+
+    def test_package_paths_and_file_names_embedded_in_metadata_are_hidden(self):
+        for title in (self.pkg, "my-selected-game.pkg", r"D:\Private\another-package.pkg",
+                      "/home/private/another-package.pkg"):
+            with self.subTest(title=title):
+                block = self.block(self.package_text(self.facts(title=title)))
+                self.assertNotIn(title, block)
+                self.assertIn("PARAM.SFO version: 01.00", block)
+                self.assertIn("supported", block.splitlines())
+
+    def test_package_choice_is_read_from_saved_launcher_settings(self):
+        root = os.path.join(self.d, "release")
+        put(os.path.join(root, "launcher.json"), json.dumps({"pkg": self.pkg}))
+        self.ctx = report.Context(os.path.join(self.d, "native"), root=root)
+        block = self.block(self.package_text(self.facts()))
+        self.assertIn("PARAM.SFO version: 01.00", block)
+        self.assertIn("supported", block.splitlines())
+        self.assertNotIn(self.pkg, block)
+
+
 class SystemInfo(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows registry")
     def test_windows_11_is_named_right_although_the_registry_says_10(self):

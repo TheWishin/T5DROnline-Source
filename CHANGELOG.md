@@ -34,17 +34,28 @@ part is in the README's status table.
   save-backups). Nothing is deleted. Offline play is unchanged: the game keeps its one save. An active slot whose
   copy is damaged falls back to the offline costumes. Online controller setup still comes from the offline save.
   Both players' costumes still come from their own saves as before. In all launcher languages.
+- **Update download retries.** A connection problem while the launcher downloads an update (Windows error 10060, a
+  reset connection, or a download cut short) is tried again up to three times, with a short wait; the window shows
+  "Connection problem, trying again..." during the wait. A failed download never replaces the installed launcher,
+  and a too-large file is refused at once with its own message. If all tries fail, the button reads "Try again".
 
 ### Online
 - **Rematch question for ranked sets too.** After a finished ranked set's match the game asks both players
   "Rematch?" like after a casual match (both players must say yes; the question never starts a new set on its own).
   A ranked rematch is a new set, so the sides are drawn again, as the launcher already did. A game still inside a
   running set gets no question: its next game starts by itself. Needs the new lobby server.
+- **Lobby chat keeps its focus.** After a send the text box keeps the cursor, so you can type the next line without
+  clicking it. Enter or Send with the same text again while the first one is still on its way is ignored, so a line
+  is never posted twice. Text typed meanwhile stays in the box; a note tells you that the last message is still being
+  sent.
 
 ### Problem reports
 - **More detail when the graphics card stops responding** (integrated graphics that hung at the start of a fight
   in 1.1.x): the game log now tells whether the card stopped while it showed a finished picture or while it drew
   the next one. Nothing changes in the game; the line helps us find the cause from your log.
+- **Report a problem asks what happened.** An optional note asks when it happened, online or offline, the fighter and
+  the stage, what you expected and what happened. The report names the game package (title, title ID, version,
+  content ID) and says whether that package is supported. Its time now carries the UTC offset.
 
 ## v1.2.3 (2026-11-10)
 

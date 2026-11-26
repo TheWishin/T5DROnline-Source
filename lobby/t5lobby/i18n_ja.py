@@ -887,6 +887,12 @@ MESSAGES = {
     "The game closed.": "ゲームが終了しました。",
     "A build is running. Stop it and quit?": "ビルドが実行中です。停止して終了しますか？",
     # ---- launcher/updater.py
+    "The download timed out or the connection was interrupted. The file is not damaged. "
+    "Check your internet connection, VPN, or a firewall that may block the launcher, then press 'Try again'.":
+        "ダウンロードがタイムアウトしたか、接続が中断されました。ファイルは破損していません。"
+        "インターネット接続、VPN、またはランチャーをブロックしている可能性のあるファイアウォールを確認し、"
+        "「再試行」を押してください。",
+    "Connection problem, trying again...": "接続に問題が発生しました。再試行しています...",
     "Check for updates": "アップデートを確認",
     "Could not open a browser. The address: {url}": "ブラウザーを開けませんでした。アドレス: {url}",
     "Updated from {old} to {new}.": "{old} から {new} にアップデートしました。",

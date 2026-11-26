@@ -52,6 +52,7 @@ from this folder runs (busy_reason(); the swap step looks at the processes again
 Everything above the Tk part uses only the standard library: the swap step runs this file on its own.
 """
 import hashlib
+import http.client
 import json
 import os
 import queue
@@ -117,6 +118,7 @@ FREE_POLL_MS = 2000              # a found update waits for the build / game / m
 CACHE_FILE = "update-check.json"
 CACHE_FORMAT = 3                 # 2: releases carry "sig" (1.1.2); 3: notes reflowed (1.1.7); older: asked again
 TIMEOUT = 15
+DOWNLOAD_RETRY_DELAYS = (2, 5)   # three attempts total, starting each download again from byte zero
 LOBBY_TIMEOUT = 3                # connection / hello each; failure quietly falls back to GitHub
 MAX_SUMS = 64 * 1024
 MAX_SIG = 4096
@@ -495,40 +497,89 @@ def check_latest(cache_path, force=False, opener=None, now=None, max_age=0, lobb
 
 # --------------------------------------------------------------------------- download and stage
 
-def download(url, dest, opener=None, max_bytes=MAX_ZIP, expect_size=None, progress=None, cancel=None):
-    """Stream url to dest; returns its SHA-256 (hex)."""
+def is_transient_download_error(error):
+    """Retry timeouts, resets, aborts and incomplete reads, including urllib's wrapper."""
+    if isinstance(error, (urllib.error.HTTPError, UpdateError)):
+        return False
+    if isinstance(error, urllib.error.URLError):
+        return is_transient_download_error(error.reason)
+    return (isinstance(error, (TimeoutError, ConnectionResetError, ConnectionAbortedError,
+                              http.client.IncompleteRead))
+            or isinstance(error, OSError) and (
+                getattr(error, "winerror", None) in (10060, 10054, 10053)
+                or error.errno in (10060, 10054, 10053)))
+
+
+def download_network_error(error):
+    """Plain guidance for exhausted transient connection failures, without blaming the file."""
+    return t("The download timed out or the connection was interrupted. The file is not damaged. "
+             "Check your internet connection, VPN, or a firewall that may block the launcher, then "
+             "press 'Try again'.")
+
+
+def wait_download_retry(delay, cancel=None):
+    """Replaceable retry wait, waking immediately when the player cancels."""
+    if cancel is not None:
+        if cancel.wait(delay):
+            raise Cancelled("Cancelled.")
+    else:
+        time.sleep(delay)
+
+
+def download(url, dest, opener=None, max_bytes=MAX_ZIP, expect_size=None, progress=None, cancel=None,
+             retry=None):
+    """Stream url to dest; return SHA-256, calling retry() before each transient retry wait."""
     opener = opener or open_url
-    h = hashlib.sha256()
-    n = 0
     tmp = dest + ".part"
-    try:
-        with opener(url, {"Accept": "application/octet-stream"}, "download", timeout=60) as r, open(tmp, "wb") as f:
-            total = expect_size or int(r.headers.get("Content-Length") or 0)
-            if total > max_bytes:
-                raise UpdateError("The download is far bigger than a release should be. Nothing was changed.")
-            while True:
-                if cancel is not None and cancel.is_set():
-                    raise Cancelled("Cancelled.")
-                b = r.read(1 << 18)
-                if not b:
-                    break
-                n += len(b)
-                if n > max_bytes:
-                    raise UpdateError("The download is far bigger than a release should be. Nothing was changed.")
-                h.update(b)
-                f.write(b)
-                if progress:
-                    progress(n, total)
-        if expect_size and n != expect_size:
-            raise UpdateError(f"The download stopped early ({n:,} of {expect_size:,} bytes). Try again.")
-        os.replace(tmp, dest)
-    except BaseException:
+    reported = 0
+    for attempt in range(len(DOWNLOAD_RETRY_DELAYS) + 1):
+        h = hashlib.sha256()
+        n = 0
         try:
-            os.remove(tmp)
-        except OSError:
-            pass
-        raise
-    return h.hexdigest()
+            if cancel is not None and cancel.is_set():
+                raise Cancelled("Cancelled.")
+            with opener(url, {"Accept": "application/octet-stream"}, "download", timeout=60) as r, open(tmp, "wb") as f:
+                total = expect_size or int(r.headers.get("Content-Length") or 0)
+                if total > max_bytes:
+                    raise UpdateError("The download is far bigger than a release should be. Nothing was changed.")
+                while True:
+                    if cancel is not None and cancel.is_set():
+                        raise Cancelled("Cancelled.")
+                    b = r.read(1 << 18)
+                    if not b:
+                        break
+                    n += len(b)
+                    if n > max_bytes:
+                        raise UpdateError("The download is far bigger than a release should be. Nothing was changed.")
+                    h.update(b)
+                    f.write(b)
+                    if progress:
+                        # A restarted transfer must catch up before the bar moves again.
+                        reported = max(reported, n)
+                        progress(reported, total)
+            if cancel is not None and cancel.is_set():
+                raise Cancelled("Cancelled.")
+            if total and n < total:
+                # read(amt) can return clean EOF without raising IncompleteRead.
+                raise http.client.IncompleteRead(b"", total - n)
+            if total and n > total:
+                raise UpdateError("The download is far bigger than a release should be. Nothing was changed.")
+            os.replace(tmp, dest)
+            return h.hexdigest()
+        except BaseException as error:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            if cancel is not None and cancel.is_set():
+                raise Cancelled("Cancelled.") from None
+            if not is_transient_download_error(error):
+                raise
+            if attempt == len(DOWNLOAD_RETRY_DELAYS):
+                raise UpdateError(download_network_error(error)) from error
+            if retry:
+                retry()
+            wait_download_retry(DOWNLOAD_RETRY_DELAYS[attempt], cancel)
 
 
 def parse_sums(text, name):
@@ -540,7 +591,7 @@ def parse_sums(text, name):
     return None
 
 
-def check_signature(release, sums_bytes, dl_dir, opener=None, cancel=None, keys=None):
+def check_signature(release, sums_bytes, dl_dir, opener=None, cancel=None, keys=None, retry=None):
     """With RELEASE_PUBLIC_KEYS (or `keys`): download SHA256SUMS.sig and verify it against sums_bytes
     for the release's version. Returns the signing key's id, or None when no key is configured.
     Raises UpdateError: a launcher that knows the project's key never installs an unsigned update."""
@@ -557,7 +608,7 @@ def check_signature(release, sums_bytes, dl_dir, opener=None, cancel=None, keys=
                           "(no SHA256SUMS.sig). It was not made by the project's release process; nothing "
                           "was changed.")
     path = os.path.join(dl_dir, SIG_ASSET)
-    download(sig["url"], path, opener, max_bytes=MAX_SIG, cancel=cancel)
+    download(sig["url"], path, opener, max_bytes=MAX_SIG, cancel=cancel, retry=retry)
     with open(path, "rb") as f:
         sig_bytes = f.read()
     try:
@@ -666,8 +717,12 @@ def _new_stage_root(root):
 def prepare_update(release, root=ROOT, opener=None, progress=None, cancel=None, need_python=True):
     """Download, check and unpack `release`, and prepare the swap step's Python. Returns
     dict(sroot, new). Raises UpdateError (or Cancelled); the staging folder is removed then.
-    progress(stage, done, total): stage is 'download', 'verify', 'unpack', 'runner'."""
+    progress(stage, done, total): stage is 'retry', 'download', 'verify', 'unpack', 'runner'."""
     progress = progress or (lambda *_: None)
+
+    def retry():
+        progress("retry", 0, 0)
+
     py_src = os.path.join(root, "python")
     if need_python and not os.path.exists(os.path.join(py_src, "pythonw.exe")):
         raise UpdateError("This folder has no python\\pythonw.exe, so the launcher cannot update itself "
@@ -686,10 +741,10 @@ def prepare_update(release, root=ROOT, opener=None, progress=None, cancel=None, 
         dl = os.path.join(sroot, "download")
         os.makedirs(dl)
         sums_path = os.path.join(dl, "SHA256SUMS")
-        download(release["sums"]["url"], sums_path, opener, max_bytes=MAX_SUMS, cancel=cancel)
+        download(release["sums"]["url"], sums_path, opener, max_bytes=MAX_SUMS, cancel=cancel, retry=retry)
         with open(sums_path, "rb") as f:
             sums_bytes = f.read()
-        check_signature(release, sums_bytes, dl, opener=opener, cancel=cancel)
+        check_signature(release, sums_bytes, dl, opener=opener, cancel=cancel, retry=retry)
         want = parse_sums(sums_bytes.decode("utf-8", "replace"), z["name"])
         if not want:
             raise UpdateError(f"SHA256SUMS of release {release['version']} has no line for {z['name']}. "
@@ -698,7 +753,7 @@ def prepare_update(release, root=ROOT, opener=None, progress=None, cancel=None, 
             raise UpdateError("SHA256SUMS and GitHub disagree about the download's checksum. Nothing was changed.")
         zpath = os.path.join(dl, z["name"])
         got = download(z["url"], zpath, opener, expect_size=z.get("size") or None, cancel=cancel,
-                       progress=lambda n, t: progress("download", n, t))
+                       progress=lambda n, t: progress("download", n, t), retry=retry)
         progress("verify", 0, 0)
         if got != want:
             raise UpdateError(f"The download is damaged or not the published file: its SHA-256 is {got[:16]}..., "
@@ -1483,7 +1538,9 @@ class Updater:
     def _progress(self, stage, n, total):
         if self.win is None:
             return
-        if stage == "download":
+        if stage == "retry":
+            self.msg.set(t("Connection problem, trying again..."))
+        elif stage == "download":
             self.progress["value"] = int(700 * n / total) if total else 0
             self.msg.set(t("Downloading… {done} of {total}", done=_mb(n), total=_mb(total)) if total
                          else t("Downloading… {done}", done=_mb(n)))

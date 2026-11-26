@@ -215,6 +215,17 @@ class CatalogTests(Base):
             with self.subTest(lang=lang):
                 self.assertEqual(list(i18n.catalog(lang)), list(i18n_de.MESSAGES), "same keys, same order")
 
+    def test_download_recovery_names_the_retry_button_in_every_language(self):
+        import updater
+        self.addCleanup(i18n.set_language, i18n.language())
+        i18n.set_language("en")
+        guidance = updater.download_network_error(TimeoutError())
+        self.assertIn("Try again", guidance)
+        for lang in i18n.CATALOGS:
+            with self.subTest(lang=lang):
+                catalog = i18n.catalog(lang)
+                self.assertIn(catalog["Try again"], catalog[guidance])
+
     def test_every_translation_formats_and_keeps_its_shape(self):
         for lang in x.LANGS:
             for en, tr in i18n.catalog(lang).items():
@@ -1653,6 +1664,10 @@ class ReportAndUpdateTests(German):
                                        "Ordner, frei sind 12 MB.")
         up._progress("download", 5_000_000, 92_300_000)
         self.assertEqual(up.msg.get(), "Lade herunter… 5,0 MB von 92,3 MB")
+        progress_before_retry = up.progress["value"]
+        up._progress("retry", 0, 0)
+        self.assertEqual(up.msg.get(), "Verbindungsproblem, neuer Versuch...")
+        self.assertEqual(up.progress["value"], progress_before_retry)
         self.assertEqual(i18n.missing(), [])
         up.win.destroy()
 

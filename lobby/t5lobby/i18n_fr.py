@@ -908,6 +908,12 @@ MESSAGES = {
     "The game closed.": "Le jeu s'est fermé.",
     "A build is running. Stop it and quit?": "Une compilation est en cours. L'arrêter et quitter ?",
     # ---- launcher/updater.py
+    "The download timed out or the connection was interrupted. The file is not damaged. "
+    "Check your internet connection, VPN, or a firewall that may block the launcher, then press 'Try again'.":
+        "Le téléchargement a pris trop de temps ou la connexion a été interrompue. Le fichier n'est pas endommagé. "
+        "Vérifie ta connexion Internet, ton VPN ou un pare-feu qui pourrait bloquer le lanceur, puis clique "
+        "sur 'Réessayer'.",
+    "Connection problem, trying again...": "Problème de connexion, nouvel essai...",
     "Check for updates": "Rechercher des mises à jour",
     "Could not open a browser. The address: {url}": "Impossible d'ouvrir un navigateur. L'adresse : {url}",
     "Updated from {old} to {new}.": "Mis à jour de {old} vers {new}.",

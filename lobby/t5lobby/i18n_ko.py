@@ -878,6 +878,11 @@ MESSAGES = {
     "The game closed.": "게임이 종료되었습니다.",
     "A build is running. Stop it and quit?": "빌드가 진행 중입니다. 중지하고 종료할까요?",
     # ---- launcher/updater.py
+    "The download timed out or the connection was interrupted. The file is not damaged. "
+    "Check your internet connection, VPN, or a firewall that may block the launcher, then press 'Try again'.":
+        "다운로드 시간이 초과되었거나 연결이 끊어졌습니다. 파일이 손상된 것은 아닙니다. "
+        "인터넷 연결, VPN 또는 런처를 차단할 수 있는 방화벽을 확인한 후 '다시 시도'를 누르세요.",
+    "Connection problem, trying again...": "연결 문제로 다시 시도하는 중...",
     "Check for updates": "업데이트 확인",
     "Could not open a browser. The address: {url}": "브라우저를 열 수 없습니다. 주소: {url}",
     "Updated from {old} to {new}.": "{old}에서 {new}(으)로 업데이트했습니다.",

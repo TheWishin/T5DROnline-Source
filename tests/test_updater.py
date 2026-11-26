@@ -8,9 +8,11 @@ import io
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -657,6 +659,260 @@ class Check(unittest.TestCase):
 
 # --------------------------------------------------------------------------- download, check, unpack
 
+class DownloadRetry(unittest.TestCase):
+    """Retry network failures without installing partial bytes or ignoring cancel."""
+
+    URL = "https://github.com/TheWishin/T5DROnline/releases/download/v1.0.1/T5DR-Online-1.0.1.zip"
+
+    def setUp(self):
+        scratch = os.path.join(ROOT, "build")
+        os.makedirs(scratch, exist_ok=True)
+        self.tmp = tempfile.TemporaryDirectory(dir=scratch, prefix="updater-retry-")
+        self.addCleanup(self.tmp.cleanup)
+        self.dest = os.path.join(self.tmp.name, "download.zip")
+        self.body = b"complete release bytes"
+        self.wait_patch = mock.patch.object(updater, "wait_download_retry")
+        self.wait = self.wait_patch.start()
+        self.addCleanup(self.wait_patch.stop)
+
+    def timeout(self):
+        # errno is sufficient on every platform; Windows may instead expose winerror.
+        return urllib.error.URLError(OSError(10060, "connection attempt timed out"))
+
+    def test_winerror_10060_once_then_success_preserves_progress(self):
+        calls, progress = [], []
+
+        def opener(*args, **kwargs):
+            calls.append(args[0])
+            if len(calls) == 1:
+                raise self.timeout()
+            return FakeResponse(self.body, {"Content-Length": str(len(self.body))})
+
+        digest = updater.download(self.URL, self.dest, opener=opener,
+                                  expect_size=len(self.body), progress=lambda *p: progress.append(p))
+        self.assertEqual(calls, [self.URL, self.URL])
+        self.wait.assert_called_once_with(2, None)
+        self.assertEqual(digest, hashlib.sha256(self.body).hexdigest())
+        self.assertEqual(tree(self.tmp.name), {"download.zip": self.body})
+        self.assertEqual(progress[-1], (len(self.body), len(self.body)))
+
+    def test_winerror_10060_gives_up_after_three_attempts_with_guidance(self):
+        opener = mock.Mock(side_effect=self.timeout())
+        # Existing installed bytes must survive even when a destination is present.
+        write(self.dest, b"installed launcher")
+        with self.assertRaises(updater.UpdateError) as caught:
+            updater.download(self.URL, self.dest, opener=opener)
+        self.assertEqual(opener.call_count, 3)
+        self.assertEqual(self.wait.call_args_list, [mock.call(2, None), mock.call(5, None)])
+        message = str(caught.exception).lower()
+        for phrase in ("timed out", "not damaged", "connection", "vpn", "firewall", "press 'try again'"):
+            self.assertIn(phrase, message)
+        self.assertEqual(tree(self.tmp.name), {"download.zip": b"installed launcher"})
+
+    def test_404_is_not_retried(self):
+        error = urllib.error.HTTPError(self.URL, 404, "not found", {}, io.BytesIO())
+        opener = mock.Mock(side_effect=error)
+        with self.assertRaises(urllib.error.HTTPError):
+            updater.download(self.URL, self.dest, opener=opener)
+        self.assertEqual(opener.call_count, 1)
+        self.wait.assert_not_called()
+        self.assertEqual(tree(self.tmp.name), {})
+
+    def test_transient_error_variants_are_retried(self):
+        winerror = OSError("Windows connection timed out")
+        winerror.winerror = 10060
+        for error in (socket.timeout("timed out"), TimeoutError(), ConnectionResetError(),
+                      OSError(10054, "reset"), OSError(10053, "aborted"), winerror,
+                      urllib.error.URLError(ConnectionResetError())):
+            with self.subTest(error=repr(error)):
+                self.wait.reset_mock()
+                opener = mock.Mock(side_effect=[error, FakeResponse(self.body)])
+                updater.download(self.URL, self.dest, opener=opener)
+                self.assertEqual(opener.call_count, 2)
+                self.wait.assert_called_once_with(2, None)
+
+    def test_clean_short_read_once_then_success(self):
+        for expect_size, headers in ((None, {"Content-Length": str(len(self.body))}),
+                                     (len(self.body), {})):
+            with self.subTest(expect_size=expect_size):
+                self.wait.reset_mock()
+                opener = mock.Mock(side_effect=[FakeResponse(self.body[:4], headers),
+                                                FakeResponse(self.body, headers)])
+                digest = updater.download(self.URL, self.dest, opener=opener,
+                                          expect_size=expect_size)
+                self.assertEqual(opener.call_count, 2)
+                self.wait.assert_called_once_with(2, None)
+                self.assertEqual(digest, hashlib.sha256(self.body).hexdigest())
+                self.assertEqual(tree(self.tmp.name), {"download.zip": self.body})
+
+    def test_clean_short_reads_give_up_without_replacing_installed_launcher(self):
+        for expect_size, headers in ((None, {"Content-Length": str(len(self.body))}),
+                                     (len(self.body), {})):
+            with self.subTest(expect_size=expect_size):
+                self.wait.reset_mock()
+                write(self.dest, b"installed launcher")
+                opener = mock.Mock(side_effect=lambda *a, **k: FakeResponse(self.body[:4], headers))
+                with self.assertRaises(updater.UpdateError):
+                    updater.download(self.URL, self.dest, opener=opener, expect_size=expect_size)
+                self.assertEqual(opener.call_count, 3)
+                self.assertEqual(self.wait.call_args_list, [mock.call(2, None), mock.call(5, None)])
+                self.assertEqual(tree(self.tmp.name), {"download.zip": b"installed launcher"})
+
+    def test_excess_expected_size_is_not_retried(self):
+        opener = mock.Mock(return_value=FakeResponse(self.body))
+        write(self.dest, b"installed launcher")
+        with self.assertRaises(updater.UpdateError) as caught:
+            updater.download(self.URL, self.dest, opener=opener, expect_size=len(self.body) - 1)
+        message = str(caught.exception)
+        self.assertIn("bigger", message)
+        self.assertNotIn("stopped early", message)
+        self.assertNotIn("timed out", message)
+        self.assertEqual(opener.call_count, 1)
+        self.wait.assert_not_called()
+        self.assertEqual(tree(self.tmp.name), {"download.zip": b"installed launcher"})
+
+    def test_oversized_downloads_are_not_retried_or_reported_as_short(self):
+        for headers, limits in (({}, {"max_bytes": 2}),
+                                ({"Content-Length": str(len(self.body))}, {"max_bytes": 2}),
+                                ({"Content-Length": "2"}, {})):
+            with self.subTest(headers=headers, limits=limits):
+                opener = mock.Mock(return_value=FakeResponse(self.body, headers))
+                write(self.dest, b"installed launcher")
+                with self.assertRaises(updater.UpdateError) as caught:
+                    updater.download(self.URL, self.dest, opener=opener, **limits)
+                message = str(caught.exception)
+                self.assertIn("bigger", message)
+                self.assertNotIn("stopped early", message)
+                self.assertNotIn("timed out", message)
+                self.assertEqual(opener.call_count, 1)
+                self.wait.assert_not_called()
+                self.assertEqual(tree(self.tmp.name), {"download.zip": b"installed launcher"})
+
+    def test_retry_feedback_precedes_each_wait(self):
+        events = []
+        self.wait.side_effect = lambda delay, cancel: events.append(("wait", delay))
+        opener = mock.Mock(side_effect=self.timeout())
+        with self.assertRaises(updater.UpdateError):
+            updater.download(self.URL, self.dest, opener=opener,
+                             retry=lambda: events.append(("retry",)))
+        self.assertEqual(events, [("retry",), ("wait", 2), ("retry",), ("wait", 5)])
+        self.assertEqual(opener.call_count, 3)
+        self.assertEqual(tree(self.tmp.name), {})
+
+    def test_retry_feedback_keeps_displayed_progress(self):
+        up = object.__new__(updater.Updater)
+        up.win = object()
+        up.progress = {"value": 350}
+        up.msg = mock.Mock()
+        up._progress("retry", 0, 0)
+        up.msg.set.assert_called_once_with("Connection problem, trying again...")
+        self.assertEqual(up.progress["value"], 350)
+
+    def test_progress_never_decreases_across_retry(self):
+        class Chunked(FakeResponse):
+            def read(response, size=-1):
+                return super(Chunked, response).read(min(size, 3))
+
+        headers = {"Content-Length": str(len(self.body))}
+        opener = mock.Mock(side_effect=[FakeResponse(self.body[:8], headers),
+                                        Chunked(self.body, headers)])
+        progress = []
+        updater.download(self.URL, self.dest, opener=opener,
+                         progress=lambda n, total: progress.append((n, total)))
+        self.assertEqual(opener.call_count, 2)
+        self.wait.assert_called_once_with(2, None)
+        self.assertEqual(progress[0], (8, len(self.body)))
+        self.assertEqual(progress[-1], (len(self.body), len(self.body)))
+        self.assertEqual([n for n, _ in progress], sorted(n for n, _ in progress))
+        self.assertTrue(all(total == len(self.body) for _, total in progress))
+
+    def test_partial_attempt_restarts_with_fresh_bytes_and_hash(self):
+        class Interrupted(FakeResponse):
+            def read(response, size=-1):
+                if response.tell():
+                    raise self.timeout()
+                return super(Interrupted, response).read(4)
+
+        opener = mock.Mock(side_effect=[Interrupted(b"bad first bytes"), FakeResponse(self.body)])
+        digest = updater.download(self.URL, self.dest, opener=opener)
+        self.assertEqual(opener.call_count, 2)
+        self.assertEqual(digest, hashlib.sha256(self.body).hexdigest())
+        self.assertEqual(tree(self.tmp.name), {"download.zip": self.body})
+
+    def test_partial_failures_leave_install_and_staging_unchanged(self):
+        install = os.path.join(self.tmp.name, "install")
+        make_install(install)
+        before = tree(install)
+        data, files = release("1.0.1", make_zip())
+        gh = FakeGitHub(files)
+        attempts = []
+
+        class Interrupted(FakeResponse):
+            def read(response, size=-1):
+                if response.tell():
+                    raise self.timeout()
+                return super(Interrupted, response).read(4)
+
+        def opener(url, *args, **kwargs):
+            if url == self.URL:
+                attempts.append(url)
+                return Interrupted(files[url])
+            return gh(url, *args, **kwargs)
+
+        with mock.patch.object(updater, "RELEASE_PUBLIC_KEYS", ()):
+            with self.assertRaisesRegex(updater.UpdateError, "timed out"):
+                updater.prepare_update(updater.parse_release(data), install, opener=opener)
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(tree(install), before)
+        for stage in updater.stage_roots(install):
+            self.assertFalse(os.path.exists(stage), stage)
+
+    def test_cancel_before_open_never_connects(self):
+        cancel = threading.Event()
+        cancel.set()
+        opener = mock.Mock(side_effect=AssertionError("connected after cancel"))
+        with self.assertRaises(updater.Cancelled):
+            updater.download(self.URL, self.dest, opener=opener, cancel=cancel)
+        opener.assert_not_called()
+        self.assertEqual(tree(self.tmp.name), {})
+
+    def test_cancel_during_retry_wait_does_not_open_again(self):
+        self.wait_patch.stop()  # Exercise the real cancellation-aware wait without sleeping.
+        cancel = mock.Mock()
+        cancel.is_set.return_value = False
+        cancel.wait.return_value = True
+        opener = mock.Mock(side_effect=self.timeout())
+        with self.assertRaises(updater.Cancelled):
+            updater.download(self.URL, self.dest, opener=opener, cancel=cancel)
+        self.assertEqual(opener.call_count, 1)
+        cancel.wait.assert_called_once_with(2)
+        self.assertEqual(tree(self.tmp.name), {})
+
+    def test_progress_can_cancel_without_publishing_download(self):
+        cancel = threading.Event()
+        opener = mock.Mock(return_value=FakeResponse(self.body))
+        with self.assertRaises(updater.Cancelled):
+            updater.download(self.URL, self.dest, opener=opener, cancel=cancel,
+                             progress=lambda *_: cancel.set())
+        self.assertEqual(opener.call_count, 1)
+        self.wait.assert_not_called()
+        self.assertEqual(tree(self.tmp.name), {})
+
+    def test_validation_failures_are_not_retried(self):
+        for error in (updater.UpdateError("refused redirect"), OSError(13, "permission denied")):
+            with self.subTest(error=repr(error)):
+                opener = mock.Mock(side_effect=error)
+                with self.assertRaises(type(error)):
+                    updater.download(self.URL, self.dest, opener=opener)
+                self.assertEqual(opener.call_count, 1)
+        opener = mock.Mock(return_value=FakeResponse(self.body))
+        with self.assertRaises(updater.UpdateError):
+            updater.download(self.URL, self.dest, opener=opener, max_bytes=2)
+        self.assertEqual(opener.call_count, 1)
+        self.wait.assert_not_called()
+        self.assertEqual(tree(self.tmp.name), {})
+
+
 class Prepare(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -704,6 +960,33 @@ class Prepare(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(staged["sroot"], "download", "T5DR-Online-1.0.1.zip")))
         self.assertEqual(tree(self.install), self.before)
 
+    def test_retry_wait_is_reported_for_each_download(self):
+        data, files = release("1.0.1", make_zip(), sig=self.seed)
+        for failed_url in files:
+            with self.subTest(url=failed_url):
+                gh = FakeGitHub(files)
+                stages, waits = [], []
+                failed = False
+
+                def opener(url, *args, **kwargs):
+                    nonlocal failed
+                    if url == failed_url and not failed:
+                        failed = True
+                        raise TimeoutError()
+                    return gh(url, *args, **kwargs)
+
+                def wait(delay, cancel):
+                    self.assertEqual(stages[-1], ("retry", 0, 0))
+                    waits.append(delay)
+
+                with mock.patch.object(updater, "wait_download_retry", side_effect=wait):
+                    staged = updater.prepare_update(updater.parse_release(data), self.install, opener=opener,
+                                                    progress=lambda *args: stages.append(args))
+                self.assertEqual(waits, [2])
+                self.assertEqual(stages.count(("retry", 0, 0)), 1)
+                self.assertEqual(tree(self.install), self.before)
+                shutil.rmtree(staged["sroot"])
+
     def test_checksum_mismatch_is_refused(self):
         z = make_zip("1.0.1")
         data, files = release("1.0.1", z, api_digest=None)
@@ -729,8 +1012,9 @@ class Prepare(unittest.TestCase):
         z = make_zip("1.0.1")
         data, files = release("1.0.1", z)
         files[data["assets"][1]["browser_download_url"]] = z[:1000]
-        with self.assertRaises(updater.UpdateError):
+        with mock.patch.object(updater, "wait_download_retry") as wait, self.assertRaises(updater.UpdateError):
             self.prepare(data, files)
+        self.assertEqual(wait.call_args_list, [mock.call(2, None), mock.call(5, None)])
         self.assert_nothing_changed()
 
     def test_bad_archives(self):

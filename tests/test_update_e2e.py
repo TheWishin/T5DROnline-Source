@@ -210,7 +210,15 @@ class OneClickUpdate(unittest.TestCase):
         data, files = release("1.1.5", z, sig=self.seed)
         url = next(u for u in files if u.endswith(".zip"))
         files[url] = z[: len(z) // 2]                                            # cut off on the way
-        self.check_refused(FakeGitHub(files, api=data), "stopped early")
+        gh = FakeGitHub(files, api=data)
+        with mock.patch.object(updater, "wait_download_retry") as wait:
+            # check_refused also proves no swap, no staging files and an unchanged installed launcher.
+            self.check_refused(gh, "The download timed out or the connection was interrupted. "
+                               "The file is not damaged. Check your internet connection, VPN, or a firewall "
+                               "that may block the launcher, then press 'Try again'.")
+        self.assertEqual([u for u, _h in gh.calls if u == url], [url] * 3)
+        self.assertEqual(wait.call_args_list, [mock.call(2, mock.ANY), mock.call(5, mock.ANY)])
+        self.assertFalse(any(name.endswith(".part") for name in tree(self.tmp)))
 
     def test_an_unsigned_release_is_refused(self):
         z = make_zip("1.1.5")

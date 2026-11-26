@@ -487,6 +487,7 @@ class ChatInputTest(TkBase):
             tab.chat_var.set("hello from the tab")
             send[0].invoke()
             ev = expect(other, "chat", timeout=10)
+            self.pump(lambda: tab.chat_var.get() == "", timeout=10)
             self.assertEqual(ev["text"], "hello from the tab")
             self.assertEqual(tab.chat_var.get(), "")
         finally:

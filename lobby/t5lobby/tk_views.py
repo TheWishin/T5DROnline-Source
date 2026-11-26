@@ -983,7 +983,7 @@ class OnlineView:
         row = self.body(cc)
         row.grid(row=2, column=0, sticky="we", pady=(px(8), 0))
         row.columnconfigure(0, weight=1)
-        ce = ttk.Entry(row, textvariable=tab.chat_var, style="Card.TEntry", width=1)    # (it grows with the card)
+        ce = tab.chat_entry = ttk.Entry(row, textvariable=tab.chat_var, style="Card.TEntry", width=1)
         ce.grid(row=0, column=0, sticky="we")
         ce.bind("<Return>", lambda _e: tab.do_chat())
         ce.bind("<Tab>", tab.complete_mention)

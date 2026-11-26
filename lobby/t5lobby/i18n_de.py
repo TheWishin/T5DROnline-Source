@@ -2357,6 +2357,7 @@ MESSAGES = {
     "Leave room": "Raum verlassen",
     "Chat": "Chat",
     "Send": "Senden",
+    "Still sending the last message...": "Die letzte Nachricht wird noch gesendet...",
     "Refresh": "Aktualisieren",
     "Order: rating minus twice its uncertainty (a few matches are needed to climb). '?' "
     "= provisional.":

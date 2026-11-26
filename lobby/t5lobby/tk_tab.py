@@ -255,6 +255,7 @@ class OnlineTab:
         self._closed = False
         self._after = None
         self.client = None
+        self._chat_pending = None
         self.driver = None
         self.coexist = detector if detector is not None else coexist.Detector()
         self._outside_unqueue = None
@@ -987,6 +988,7 @@ class OnlineTab:
             self._relogin_at = None
             w, me = r
             self.client = client
+            self._chat_pending = None
             self._cfg_removed = False                # (a login after "Remove my data": online.json again)
             # Later account actions must still refer to the server that accepted this login.
             self.server_var.set(server)
@@ -1195,6 +1197,7 @@ class OnlineTab:
         self._set_actions()
 
     def _reset_lobby_view(self):
+        self._chat_pending = None
         self.private_chat.reset()
         self._mention_completion = chat.Completion()
         self.view.mention_hint.configure(text="")
@@ -1657,11 +1660,43 @@ class OnlineTab:
         self.call(self.client.block, name, then=done)
 
     def do_chat(self):
-        text = self.chat_var.get().strip()
-        if text and self.client:
-            self.chat_var.set("")
+        draft = self.chat_var.get()
+        text = draft.strip()
+        pending = getattr(self, "_chat_pending", None)
+        if pending is not None and pending[0] is not self.client:
+            pending = None
+            self._chat_pending = None
+        if text and self.client and pending is None:
+            client = self.client
+            pending = (client, draft)
+            self._chat_pending = pending
+
+            def finished():
+                if self._chat_pending is pending:
+                    self._chat_pending = None
+
+            def sent(_reply):
+                if self._chat_pending is not pending:
+                    return
+                finished()
+                if self.client is client:
+                    current = self.chat_var.get()
+                    remaining = chat.draft_after_send(current, draft)
+                    if remaining != current:
+                        self.chat_var.set(remaining)
+
             # (a request: a line the server refuses -- chat filter, admin mute -- says why on the status line)
-            self.call(self.client.chat_checked, text)
+            try:
+                self.call(client.chat_checked, text, then=sent, fail=finished)
+            except Exception:
+                finished()
+                raise
+        elif text and pending is not None and draft != pending[1]:
+            self.chat_line(t("Still sending the last message..."))
+        # A mouse click focuses Send. Restore the entry now, not on a delayed
+        # reply, which could steal focus after the player has moved elsewhere.
+        self.chat_entry.focus_set()
+        return "break"
 
     def complete_mention(self, event):
         c = self.client
@@ -3125,6 +3160,7 @@ class OnlineTab:
         if self._closed:
             return
         self._closed = True
+        self._chat_pending = None
         self.private_chat.reset()
         if self._after is not None:
             try:

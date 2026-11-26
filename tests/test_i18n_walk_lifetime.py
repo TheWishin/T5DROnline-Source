@@ -135,8 +135,8 @@ class WalkLifetime(unittest.TestCase):
             import tkinter  # noqa: F401
         except ImportError:
             self.skipTest("no tkinter")
-        scope = ROOT / "_ci_scope_temp"
-        scope.mkdir(exist_ok=True)
+        scope = ROOT / "build" / "_ci_scope_temp"
+        scope.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="walk_lifetime_", dir=scope) as folder:
             env = dict(os.environ, TMP=folder, TEMP=folder, TMPDIR=folder,
                        T5_ONLINE_DIR=str(Path(folder) / "online"), T5_PAD_NAV="0", T5_NOTIFY="0",

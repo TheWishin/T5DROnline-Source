@@ -18,7 +18,7 @@ import problem_report as report
 
 class ReplayFolderReports(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(dir=ROOT, prefix="test-report-folder-")
+        self.temp = tempfile.TemporaryDirectory(dir=os.path.join(ROOT, "build"), prefix="test-report-folder-")
         self.addCleanup(self.temp.cleanup)
         self.root = self.temp.name
         self.out = os.path.join(self.root, "native")

@@ -1,7 +1,7 @@
 """One-click problem report: ONE zip on the Desktop with the logs and settings that help to find a
 problem, made safe to send.
 
-Nothing here imports tkinter or the launcher, so it runs (and is tested) from a console:
+Nothing here imports tkinter or the launcher UI, so it runs (and is tested) from a console:
 
     python launcher/problem_report.py --out <native folder> [--dest-dir DIR] [--note "what happened"]
 
@@ -66,7 +66,7 @@ try:
 except ImportError:          # a copy without it: no replay in the report
     replays = None
 
-TOOL_VERSION = 1
+TOOL_VERSION = 2
 DEFAULT_CAP = 20 * 1024 * 1024
 HEAD_SHARE = 0.25            # of a shortened file: this much from the start, the rest from the end
 MIN_USEFUL = 8 * 1024        # a file that would get less than this room is left out instead
@@ -924,13 +924,76 @@ def speed_diagnosis(run_lines, facts, screens=()):
     return out
 
 
+def package_lines(ctx):
+    """Identity read from the chosen package, never its file name or location.
+
+    The launcher supplies its current choice; console callers can use the saved settings.
+    Reuse the launcher's cached peek so this does not unpack or download a package.
+    """
+    lines = ["== Game package =="]
+    path = ctx.package_path
+    if path is None:
+        st = read_json(os.path.join(ctx.root, "launcher.json")) if ctx.root else None
+        path = st.get("pkg") if isinstance(st, dict) else None
+    if not isinstance(path, str) or not path.strip():
+        return lines + ["not chosen", ""]
+    if ctx.root and not os.path.isabs(path) and not ntpath.isabs(path):
+        path = os.path.join(ctx.root, path)
+
+    def value(v):
+        # Package metadata is untrusted text too. Do not let it introduce lines or
+        # smuggle a file name/path into this identity-only block. The normal zip
+        # Scrubber still removes user names, secrets, addresses and other private data.
+        v = " ".join(str(v or "?").split())
+        name = ntpath.basename(path).casefold()
+        if "/" in v or "\\" in v or ".pkg" in v.casefold() or (name and name in v.casefold()):
+            return P_REMOVED
+        return v
+
+    try:
+        from core import _package_facts, build_game, cloud_only, peek_keys_path
+        if cloud_only(path):
+            return lines + ["could not be read", ""]
+        facts = _package_facts(path, peek_keys_path(ctx.out_dir))
+        try:
+            cid = build_game.pkg_content_id(path)
+        except (OSError, ValueError):
+            cid = None
+        if not isinstance(facts, dict):
+            if cid:
+                lines.append(f"Content ID: {value(cid)}")
+            return lines + ["could not be read", ""]
+        sfo = facts.get("sfo")
+        version = build_game.sfo_version_text(sfo) if isinstance(sfo, dict) else facts.get("version")
+        program = facts.get("program")
+        lines += [f"Title: {value(facts.get('title'))}",
+                  f"Title ID: {value(facts.get('title_id'))}",
+                  f"PARAM.SFO version: {value(version)}",
+                  f"Content ID: {value(cid or program)}"]
+        if program and cid and program != cid:
+            lines.append(f"Program content ID: {value(program)}")
+        want = build_game.program_of(content_id=program or cid, title_id=facts.get("title_id"))
+        if not version or version == "?" or not (program or cid):
+            status = "could not be read"
+        else:
+            supported = bool(want and facts.get("title_id") == want["title_id"]
+                             and (program or cid) in want["content_ids"])
+            if supported:
+                supported = (build_game.sfo_matches(sfo, want) if isinstance(sfo, dict)
+                             else facts.get("version") == want["version"])
+            status = "supported" if supported else "not supported"
+        return lines + [status, ""]
+    except (Exception, SystemExit):   # noqa: BLE001 -- diagnostics must survive a broken package
+        return lines + ["could not be read", ""]
+
+
 def system_text(ctx, now=None, game_log=None):
     """The text of system.txt (not yet scrubbed)."""
-    now = now or datetime.datetime.now()
+    now = (now or datetime.datetime.now()).astimezone()
     rel = ctx.release or {}
     bi = ctx.build_info or {}
     L = ["T5DR Online problem report -- system information",
-         f"Made: {now:%Y-%m-%d %H:%M:%S} (this PC's time), report tool {TOOL_VERSION}", ""]
+         f"Made: {now.isoformat(sep=' ', timespec='seconds')} (this PC's time), report tool {TOOL_VERSION}", ""]
     L += ["== Program ==",
           f"Release: {rel.get('version', '?')} ({rel.get('name', '?')})",
           f"Build id: {bi.get('build_id') or '?'}   (players only meet with the same build id)",
@@ -940,6 +1003,7 @@ def system_text(ctx, now=None, game_log=None):
           f"Prebuilt runtime: {rel.get('prebuilt_host', '?')}",
           f"Source commit: {rel.get('commit') or '?'}   ps3recomp: {rel.get('ps3recomp', '?')}",
           f"Launcher Python: {platform.python_version()} ({platform.architecture()[0]})", ""]
+    L += package_lines(ctx)
     L += ["== This PC ==", f"Windows: {windows_version()}", f"Processor: {cpu_info()}", f"Memory: {memory_info()}",
           f"Windows graphics settings: {graphics_settings_info()}"]
     wine = wine_text()
@@ -1089,7 +1153,7 @@ class Context:
 
     def __init__(self, out_dir, root=None, launcher_log=None, settings_lines=(), release=None, build_info=None,
                  online_dir=None, online_info=None, build_problem=None, extra_secrets=(), user_names=None,
-                 pc_names=None, game_logs=2, player_names=(), replay_dir=None):
+                 pc_names=None, game_logs=2, player_names=(), replay_dir=None, package_path=None):
         self.out_dir = os.path.abspath(out_dir)
         self.replay_dir = os.path.abspath(replay_dir) if replay_dir else os.path.join(self.out_dir, "replays")
         self.root = root
@@ -1105,6 +1169,7 @@ class Context:
         self.pc_names = pc_names
         self.game_logs = game_logs
         self.extra_player_names = list(player_names)
+        self.package_path = package_path
 
     def replay_paths(self):
         """Known replay folder spellings to keep out of report text, including an unavailable choice."""

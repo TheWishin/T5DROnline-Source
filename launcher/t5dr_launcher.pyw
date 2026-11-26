@@ -2268,6 +2268,7 @@ class App(tk.Tk):
             pass
         out = self.settings.out_dir
         replay_dir = self.settings.replay_dir
+        package_path = self.pkg_var.get().strip().strip('"')
         labels = {"display": dict(core.DISPLAY_MODES), "internal_res": core.INTERNAL_RES_LABELS,
                   "picture": core.PICTURE_FORMATS, "vsync": core.VSYNC_MODES, "stage_blur": core.STAGE_BLUR_MODES,
                   "input_delay": core.INPUT_DELAYS, "power_saving": core.POWER_SAVING,
@@ -2285,7 +2286,7 @@ class App(tk.Tk):
             return report.Context(out, root=core.ROOT, launcher_log=core.LAUNCHER_LOG, settings_lines=lines,
                                   release=info, build_info=lambda: report.build_info_for(out, info, core.ROOT),
                                   online_dir=online_dir, online_info=online_info, build_problem=build_problem,
-                                  replay_dir=replay_dir)
+                                  replay_dir=replay_dir, package_path=package_path)
         try:        # "Send to the developer": the project's lobby server (report_send.py); None -> Save only
             name, kind = self.online.report_identity()
         except Exception:      # noqa: BLE001 -- an older Online tab, or none: sent without a name

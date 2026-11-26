@@ -516,6 +516,8 @@ MESSAGES = {
         "Isto cria um arquivo zip na sua Área de Trabalho com os logs e configurações que ajudam a achar o problema. "
         "Mande o zip para a pessoa que te passou o jogo, ou anexe-o a uma issue.",
     "What happened? (optional)": "O que aconteceu? (opcional)",
+    "Include the date and time, online or offline, fighter and stage, what you expected, and what happened instead.":
+        "Inclua a data e a hora, se jogava online ou offline, o personagem e o cenário, o que você esperava e o que aconteceu no lugar.",
     "What goes into the zip": "O que vai no zip",
     "Nothing found yet: no game log, no build log.":
         "Nada encontrado ainda: nenhum log do jogo, nenhum log de compilação.",

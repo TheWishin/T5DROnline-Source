@@ -542,6 +542,8 @@ MESSAGES = {
         "helfen, das Problem zu finden. Schicke die Zip-Datei an die Person, von der du das "
         "Spiel hast, oder hänge sie an ein Issue.",
     "What happened? (optional)": "Was ist passiert? (freiwillig)",
+    "Include the date and time, online or offline, fighter and stage, what you expected, and what happened instead.":
+        "Nenne Datum und Uhrzeit, ob du online oder offline gespielt hast, Kämpfer und Stage, was du erwartet hast und was stattdessen passiert ist.",
     "What goes into the zip": "Was in die Zip-Datei kommt",
     "Nothing found yet: no game log, no build log.": "Noch nichts gefunden: kein Spiel-Log, kein Build-Log.",
     "Could not look at the files: {error}": "Die Dateien lassen sich nicht ansehen: {error}",

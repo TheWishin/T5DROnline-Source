@@ -521,6 +521,8 @@ MESSAGES = {
         "Esto crea un archivo zip en tu Escritorio con los logs y ajustes que ayudan a encontrar el problema. Envía "
         "el zip a la persona que te dio el juego, o adjúntalo a un issue.",
     "What happened? (optional)": "¿Qué pasó? (opcional)",
+    "Include the date and time, online or offline, fighter and stage, what you expected, and what happened instead.":
+        "Incluye la fecha y hora, si jugabas online u offline, el personaje y el escenario, qué esperabas y qué pasó en su lugar.",
     "What goes into the zip": "Qué va en el zip",
     "Nothing found yet: no game log, no build log.": "Aún no se encontró nada: ni log del juego ni log de compilación.",
     "Could not look at the files: {error}": "No se pudieron revisar los archivos: {error}",

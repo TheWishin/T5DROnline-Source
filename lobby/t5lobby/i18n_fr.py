@@ -522,6 +522,8 @@ MESSAGES = {
         "Cela crée un fichier zip sur ton Bureau avec les journaux et réglages qui aident à trouver le problème. "
         "Envoie le zip à la personne qui t'a donné le jeu, ou joins-le à une issue.",
     "What happened? (optional)": "Que s'est-il passé ? (facultatif)",
+    "Include the date and time, online or offline, fighter and stage, what you expected, and what happened instead.":
+        "Indique la date et l’heure, si tu jouais en ligne ou hors ligne, le personnage et le stage, ce que tu attendais et ce qui s’est passé à la place.",
     "What goes into the zip": "Ce qui va dans le zip",
     "Nothing found yet: no game log, no build log.":
         "Rien trouvé pour l'instant : aucun journal du jeu, aucun journal de compilation.",

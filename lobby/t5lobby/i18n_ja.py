@@ -2232,6 +2232,7 @@ MESSAGES = {
     "Leave room": "ルームから出る",
     "Chat": "チャット",
     "Send": "送信",
+    "Still sending the last message...": "前のメッセージを送信中です...",
     "Refresh": "更新",
     "Order: rating minus twice its uncertainty (a few matches are needed to climb). '?' "
     "= provisional.":

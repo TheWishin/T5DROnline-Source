@@ -2206,6 +2206,7 @@ MESSAGES = {
     "Leave room": "방 나가기",
     "Chat": "채팅",
     "Send": "보내기",
+    "Still sending the last message...": "아직 이전 메시지를 보내는 중입니다...",
     "Refresh": "새로고침",
     "Order: rating minus twice its uncertainty (a few matches are needed to climb). '?' "
     "= provisional.":

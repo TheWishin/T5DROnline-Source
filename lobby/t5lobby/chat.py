@@ -8,6 +8,11 @@ from . import proto
 from .i18n import t
 
 
+def draft_after_send(current, submitted):
+    """An accepted send clears its own draft, preserving edits made while waiting."""
+    return "" if current == submitted else current
+
+
 def dev_badge(player):
     return isinstance(player, dict) and player.get("badge") == "dev"
 

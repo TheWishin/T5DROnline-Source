@@ -973,7 +973,7 @@ def package_lines(ctx):
         if program and cid and program != cid:
             lines.append(f"Program content ID: {value(program)}")
         want = build_game.program_of(content_id=program or cid, title_id=facts.get("title_id"))
-        if not version or version == "?" or not (program or cid):
+        if not version or version == "?" or not program:   # no EBOOT.BIN content ID: the build would refuse it too
             status = "could not be read"
         else:
             supported = bool(want and facts.get("title_id") == want["title_id"]

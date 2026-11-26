@@ -801,6 +801,13 @@ class ReportMetadata(unittest.TestCase):
         self.assertNotIn(self.pkg, block)
         self.assertNotIn("my-selected-game.pkg", block)
 
+    def test_package_without_readable_eboot_does_not_claim_support(self):
+        # A readable header and PARAM.SFO but no EBOOT.BIN content ID: the build refuses such a package.
+        block = self.block(self.package_text(self.facts(program=None)))
+        self.assertIn("could not be read", block.splitlines())
+        self.assertNotIn("supported", block.splitlines())
+        self.assertNotIn("not supported", block.splitlines())
+
     def test_missing_sfo_version_does_not_claim_support(self):
         facts = self.facts("?", sfo={"TITLE_ID": "NPUB30009"})
         block = self.block(self.package_text(facts))

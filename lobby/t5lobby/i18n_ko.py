@@ -2214,6 +2214,7 @@ MESSAGES = {
     "Chat": "채팅",
     "Send": "보내기",
     "Still sending the last message...": "아직 이전 메시지를 보내는 중입니다...",
+    "Not confirmed: the line may already be in the chat. Send it again only if it is missing.": "확인되지 않음: 이 줄은 이미 채팅에 올라갔을 수 있습니다. 보이지 않을 때만 다시 보내세요.",
     "Refresh": "새로고침",
     "Order: rating minus twice its uncertainty (a few matches are needed to climb). '?' "
     "= provisional.":

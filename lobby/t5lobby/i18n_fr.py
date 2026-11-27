@@ -2282,6 +2282,7 @@ MESSAGES = {
     "Chat": "Chat",
     "Send": "Envoyer",
     "Still sending the last message...": "Envoi du dernier message en cours...",
+    "Not confirmed: the line may already be in the chat. Send it again only if it is missing.": "Non confirmé : la ligne est peut-être déjà dans le chat. Renvoyez-la seulement si elle manque.",
     "Refresh": "Actualiser",
     "Order: rating minus twice its uncertainty (a few matches are needed to climb). '?' "
     "= provisional.":

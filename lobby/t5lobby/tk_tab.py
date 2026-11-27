@@ -648,6 +648,7 @@ class OnlineTab:
                     if then:
                         then(value)
                 else:
+                    self._last_call_error = value     # a failure callback may ask which error it was
                     self.status(value, error=True)
                     if fail:
                         fail()
@@ -1685,9 +1686,18 @@ class OnlineTab:
                     if remaining != current:
                         self.chat_var.set(remaining)
 
+            def failed():
+                # A lost answer (timeout, dropped connection) does not say whether the server took the line:
+                # the draft stays, and a note says it may already be in the chat. A refusal says why on the
+                # status line instead (chat filter, admin mute).
+                err = getattr(self, "_last_call_error", None)
+                finished()
+                if getattr(err, "code", None) in ("timeout", "disconnected"):
+                    self.chat_line(t("Not confirmed: the line may already be in the chat. Send it again only if it is missing."))
+
             # (a request: a line the server refuses -- chat filter, admin mute -- says why on the status line)
             try:
-                self.call(client.chat_checked, text, then=sent, fail=finished)
+                self.call(client.chat_checked, text, then=sent, fail=failed)
             except Exception:
                 finished()
                 raise

@@ -2241,6 +2241,7 @@ MESSAGES = {
     "Chat": "チャット",
     "Send": "送信",
     "Still sending the last message...": "前のメッセージを送信中です...",
+    "Not confirmed: the line may already be in the chat. Send it again only if it is missing.": "未確認: この行はすでにチャットに届いている可能性があります。見当たらない場合だけ送り直してください。",
     "Refresh": "更新",
     "Order: rating minus twice its uncertainty (a few matches are needed to climb). '?' "
     "= provisional.":

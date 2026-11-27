@@ -75,6 +75,20 @@ class ChatSendWithoutTk(unittest.TestCase):
         self.assertEqual(self.tab.call.call_count, 2)
         self.assertEqual(self.draft, "  hello @Rival  ")
 
+    def test_lost_answer_keeps_draft_and_says_it_may_already_be_in_chat(self):
+        note = i18n.t("Not confirmed: the line may already be in the chat. Send it again only if it is missing.")
+        for code, shows_note in (("timeout", True), ("disconnected", True), ("refused", False)):
+            with self.subTest(code=code):
+                self.tab.chat_line = Mock()
+                self.tab.do_chat()
+                fail = self.tab.call.call_args.kwargs["fail"]
+                self.tab._last_call_error = LobbyError(code, "test")
+                fail()
+                self.assertEqual(self.draft, "  hello @Rival  ")
+                said = [c.args[0] for c in self.tab.chat_line.call_args_list]
+                self.assertEqual(note in said, shows_note)
+                self.assertIsNone(self.tab._chat_pending)
+
     def test_obsolete_callbacks_cannot_unlock_replacement_send(self):
         self.tab.do_chat()
         old = self.tab.call.call_args.kwargs

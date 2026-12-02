@@ -206,6 +206,7 @@ class RematchRuleTest(unittest.IsolatedAsyncioTestCase):
         s = Server(casual_rematch_policy="auto_unless_declined")
         m, a, _ = match(s)
         m.ranked = True
+        m.requested_ranked = True          # as the server sets it for every rated set game (lobby.py create_match)
         m.set = NS(tour=None, rated=True, automatic=False, state="finished")
         s._rematch_ui_open(m)
         self.assertEqual(s._rematch_ui_result(m)["rematch_ui"]["policy"], "both_confirm")   # never automatic

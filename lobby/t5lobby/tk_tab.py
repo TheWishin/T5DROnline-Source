@@ -163,12 +163,20 @@ def lobby_error_text(e):
     return t("Lobby: {message}", message=message)
 
 
+class _ErrText(str):
+    """A failure's text (what the status line shows) that also carries the LobbyError code, so a failure callback
+    can tell a lost answer (timeout, disconnected) from a refusal."""
+    code = None
+
+
 def _work(results, key, fn, args):
     """Worker thread body for OnlineTab.call (a module function: it must not reference the tab)."""
     try:
         results.put((key, True, fn(*args)))
     except LobbyError as e:
-        results.put((key, False, lobby_error_text(e)))
+        text = _ErrText(lobby_error_text(e))
+        text.code = e.code
+        results.put((key, False, text))
     except Exception as e:   # noqa: BLE001 -- shown to the player, not swallowed
         results.put((key, False, t("Lobby error: {error}", error=e)))
 

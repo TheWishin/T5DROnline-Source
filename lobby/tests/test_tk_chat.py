@@ -89,6 +89,23 @@ class ChatSendWithoutTk(unittest.TestCase):
                 self.assertEqual(note in said, shows_note)
                 self.assertIsNone(self.tab._chat_pending)
 
+    def test_real_worker_failure_carries_the_code_the_note_needs(self):
+        # The note reads the error code from the worker's real failure value (not a hand-made exception).
+        import queue
+        from t5lobby import tk_tab as tab_module
+        for code in ("timeout", "disconnected", "refused"):
+            with self.subTest(code=code):
+                results = queue.Queue()
+
+                def boom(code=code):
+                    raise LobbyError(code, "test")
+
+                tab_module._work(results, "k", boom, ())
+                key, ok, value = results.get_nowait()
+                self.assertFalse(ok)
+                self.assertIsInstance(value, str)
+                self.assertEqual(value.code, code)
+
     def test_obsolete_callbacks_cannot_unlock_replacement_send(self):
         self.tab.do_chat()
         old = self.tab.call.call_args.kwargs

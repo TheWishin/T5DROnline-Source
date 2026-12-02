@@ -47,7 +47,10 @@ class RematchMixin:
         return CAP in getattr(getattr(p, "conn", None), "caps", ())
 
     def _rematch_ui_eligible(self, m):
-        if (not self._rematch_enabled() or getattr(m, "requested_ranked", False)
+        # A ranked request that was downgraded to casual gets no question; a real ranked match does (its set is
+        # checked below: a game of a running set gets none, a finished set's match gets both_confirm).
+        downgraded = getattr(m, "requested_ranked", False) and not getattr(m, "ranked", False)
+        if (not self._rematch_enabled() or downgraded
                 or getattr(m, "training", False)        # (a training room goes back to the select by itself)
                 or getattr(m, "origin", None) == "tournament" or getattr(m, "tournament_origin", False)):
             return False

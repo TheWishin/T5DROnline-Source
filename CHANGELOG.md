@@ -46,8 +46,8 @@ part is in the README's status table.
   running set gets no question: its next game starts by itself. Needs the new lobby server.
 - **Lobby chat keeps its focus.** After a send the text box keeps the cursor, so you can type the next line without
   clicking it. Enter or Send with the same text again while the first one is still on its way is ignored, so a line
-  is never posted twice. Text typed meanwhile stays in the box; a note tells you that the last message is still being
-  sent.
+  is never posted twice. Text typed meanwhile stays in the box. If a send times out or the connection drops, a note
+  says the line may already be in the chat: send it again only if it is missing.
 
 ### Problem reports
 - **More detail when the graphics card stops responding** (integrated graphics that hung at the start of a fight

@@ -8,7 +8,7 @@ English: [../README.md](../README.md)
 
 <!-- RELEASE LINE: the version and date in the next two lines change with every release, when it is tagged
 (docs/RELEASING.md "Cutting a release", step 2); the same lines are in README.md. -->
-**Release 1.2.4 (2026-11-18).** Lade
+**Release 1.2.4 (2026-12-03).** Lade
 `T5DR-Online-1.2.4.zip` von https://github.com/TheWishin/T5DROnline/releases
 
 **Community-Discord:** https://discord.gg/4DwDHAkk2x -- Fragen, Matches, Feedback.

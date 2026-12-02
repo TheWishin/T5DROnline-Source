@@ -6,7 +6,7 @@ launcher's own lobby, like Tekken 6 Native Online.
 
 <!-- RELEASE LINE: the version and date in the next two lines change with every release, when it is tagged
 (docs/RELEASING.md "Cutting a release", step 2); the same lines are in docs/README.de.md. -->
-**Release 1.2.4 (2026-11-18).** Download
+**Release 1.2.4 (2026-12-03).** Download
 `T5DR-Online-1.2.4.zip` from https://github.com/TheWishin/T5DROnline/releases
 
 **Community Discord:** https://discord.gg/4DwDHAkk2x -- questions, matches, feedback.

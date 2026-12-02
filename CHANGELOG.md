@@ -3,7 +3,7 @@
 All notable changes, newest first. The project is a test release. Short commit hashes are in parentheses. The state of each
 part is in the README's status table.
 
-## v1.2.4 (2026-11-18)
+## v1.2.4 (2026-12-03)
 
 ### Offline
 - **Practice: the dummy guards and techs** (player request: "block after the first hit and tech roll, I can only

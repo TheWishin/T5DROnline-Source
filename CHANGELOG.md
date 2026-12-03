@@ -52,7 +52,8 @@ part is in the README's status table.
 ### Problem reports
 - **More detail when the graphics card stops responding** (integrated graphics that hung at the start of a fight
   in 1.1.x): the game log now tells whether the card stopped while it showed a finished picture or while it drew
-  the next one. Nothing changes in the game; the line helps us find the cause from your log.
+  the next one. The game state does not change; the game signals one extra fence per frame for this, and the
+  line is printed only when a stop is seen, so it helps us find the cause from your log.
 - **Report a problem asks what happened.** An optional note asks when it happened, online or offline, the fighter and
   the stage, what you expected and what happened. The report names the game package (title, title ID, version,
   content ID) and says whether that package is supported. Its time now carries the UTC offset.

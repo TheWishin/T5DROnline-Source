@@ -3011,3 +3011,51 @@ MESSAGES.update({
     "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
         '슬롯 {n}의 의상을 지금의 오프라인 의상으로 바꿀까요? 슬롯의 이전 의상은 먼저 save-backups에 백업됩니다.',
 })
+
+# Play by IP (lobby/t5lobby/tk_direct.py, tk_views.py guest pane)
+MESSAGES.update({
+    "Cannot listen on TCP port {port}: {error}":
+        "TCP 포트 {port}을(를) 열 수 없습니다: {error}",
+    "Connecting to {ip}...":
+        "{ip}에 연결하는 중...",
+    "Could not reach the host. Check the IP address and that the host is hosting.":
+        "호스트에 연결할 수 없습니다. IP 주소와 호스트가 호스팅 중인지 확인하세요.",
+    "Game started. You play as {role}, casual, input delay {delay} frames.":
+        "게임이 시작되었습니다. 역할: {role}, 캐주얼, 입력 지연 {delay} 프레임.",
+    "Host":
+        "호스트",
+    "Host's IP address:":
+        "호스트의 IP 주소:",
+    "Hosting stopped.":
+        "호스팅이 중지되었습니다.",
+    "Join":
+        "참가",
+    "No answer from the other PC. Check the IP address and that the host's ports are open.":
+        "상대 PC에서 응답이 없습니다. IP 주소와 호스트의 포트가 열려 있는지 확인하세요.",
+    "Play a friend directly by IP address. No account and no lobby server: a casual match, not reported anywhere. One of you hosts, the other types the host's IP address. The host's router must forward TCP 7810 and UDP 7811.":
+        "친구와 IP 주소로 직접 대전합니다. 계정과 로비 서버가 필요 없는 캐주얼 대전이며 어디에도 기록되지 않습니다. 한 명이 호스트하고 다른 한 명이 호스트의 IP 주소를 입력합니다. 호스트의 라우터에서 TCP 7810과 UDP 7811을 포워딩해야 합니다.",
+    "Play by IP":
+        "IP로 플레이",
+    "Play by IP failed: {error}":
+        "IP로 플레이 실패: {error}",
+    "Start hosting":
+        "호스팅 시작",
+    "The game did not start. See the launcher's status line.":
+        "게임이 시작되지 않았습니다. 런처의 상태 줄을 확인하세요.",
+    "Type the host's IP address first.":
+        "먼저 호스트의 IP 주소를 입력하세요.",
+    "Waiting for your friend. Your address on this network: {ip}. Give your friend your public IP address if you are not on the same network.":
+        "친구를 기다리는 중입니다. 이 네트워크에서의 내 주소: {ip}. 같은 네트워크가 아니라면 친구에게 공인 IP 주소를 알려 주세요.",
+    "Waiting for your friend...":
+        "친구를 기다리는 중...",
+    "Your address on this network: {ip}":
+        "이 네트워크에서의 내 주소: {ip}",
+    "Your friend has another build of the game. Both need the same version.":
+        "친구의 게임 빌드가 다릅니다. 둘 다 같은 버전이어야 합니다.",
+    "Your friend's launcher is too old or too new for Play by IP.":
+        "친구의 런처 버전이 IP로 플레이하기에 너무 낮거나 높습니다.",
+    "host":
+        "호스트",
+    "A game is already running in this launcher. Close it first.":
+        "이 런처에서 이미 게임이 실행 중입니다. 먼저 닫으세요.",
+})

@@ -3044,3 +3044,51 @@ MESSAGES.update({
     "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
         'スロット{n}の衣装を今のオフライン衣装で置き換えますか？スロットの古い衣装は先に save-backups に保存されます。',
 })
+
+# Play by IP (lobby/t5lobby/tk_direct.py, tk_views.py guest pane)
+MESSAGES.update({
+    "Cannot listen on TCP port {port}: {error}":
+        "TCPポート {port} で待ち受けできません: {error}",
+    "Connecting to {ip}...":
+        "{ip} に接続中...",
+    "Could not reach the host. Check the IP address and that the host is hosting.":
+        "相手に接続できません。IPアドレスと、相手がホスト中かを確認してください。",
+    "Game started. You play as {role}, casual, input delay {delay} frames.":
+        "ゲームを開始しました。{role}としてプレイします。カジュアル、入力遅延 {delay} フレーム。",
+    "Host":
+        "ホスト",
+    "Host's IP address:":
+        "ホストのIPアドレス:",
+    "Hosting stopped.":
+        "ホストを停止しました。",
+    "Join":
+        "参加",
+    "No answer from the other PC. Check the IP address and that the host's ports are open.":
+        "相手のPCから応答がありません。IPアドレスと、ホストのポートが開いているかを確認してください。",
+    "Play a friend directly by IP address. No account and no lobby server: a casual match, not reported anywhere. One of you hosts, the other types the host's IP address. The host's router must forward TCP 7810 and UDP 7811.":
+        "友達とIPアドレスで直接対戦します。アカウントもロビーサーバーも不要で、カジュアルマッチとして扱われ、どこにも報告されません。一方がホストし、もう一方がホストのIPアドレスを入力します。ホスト側のルーターで TCP 7810 と UDP 7811 を転送する必要があります。",
+    "Play by IP":
+        "IPで対戦",
+    "Play by IP failed: {error}":
+        "IPで対戦に失敗しました: {error}",
+    "Start hosting":
+        "ホストを開始",
+    "The game did not start. See the launcher's status line.":
+        "ゲームを起動できませんでした。ランチャーの状態行を確認してください。",
+    "Type the host's IP address first.":
+        "先にホストのIPアドレスを入力してください。",
+    "Waiting for your friend. Your address on this network: {ip}. Give your friend your public IP address if you are not on the same network.":
+        "友達を待っています。このネットワーク上のあなたのアドレス: {ip}。同じネットワークでない場合は、友達に公開IPアドレスを伝えてください。",
+    "Waiting for your friend...":
+        "友達を待っています...",
+    "Your address on this network: {ip}":
+        "このネットワーク上のあなたのアドレス: {ip}",
+    "Your friend has another build of the game. Both need the same version.":
+        "友達は別のビルドのゲームを使っています。両方とも同じバージョンが必要です。",
+    "Your friend's launcher is too old or too new for Play by IP.":
+        "友達のランチャーが古すぎるか新しすぎるため、IPで対戦できません。",
+    "host":
+        "ホスト",
+    "A game is already running in this launcher. Close it first.":
+        "このランチャーでは既にゲームが実行中です。先に閉じてください。",
+})

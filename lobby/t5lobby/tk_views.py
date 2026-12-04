@@ -33,6 +33,7 @@ from .lag import describe_event as describe_lag, lagged
 from .rank_art import ART
 from .theme import C
 from . import tk_search
+from . import tk_direct
 
 FOLD = ("▲", "▼")        # the fold button: up (fold the cards away), down (bring them back)
 
@@ -494,6 +495,8 @@ class OnlineView:
         tab.b_guest = ttk.Button(pg, text=t("Play as guest"), style="Card.Accent.TButton",
                                  command=lambda: tab.do_login("guest"))
         tab.b_guest.grid(row=1, column=0, sticky="e", pady=(px(12), 0))
+        tab.b_direct = ttk.Button(pg, text=t("Play by IP"), command=lambda: tk_direct.open_window(tab))
+        tab.b_direct.grid(row=2, column=0, sticky="e", pady=(px(8), 0))
         self.wrap(ttk.Label(card, style="Card.Faint.TLabel", justify="left", text=t(
             "Passwords are only sent to servers on this PC / your network, or over an encrypted (TLS) connection.")),
                   card, 40).grid(row=6, column=0, sticky="w", pady=(px(14), 0))

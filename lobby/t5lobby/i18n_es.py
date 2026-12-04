@@ -3081,3 +3081,51 @@ MESSAGES.update({
     "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
         '¿Reemplazar los trajes del slot {n} por tus trajes sin conexión actuales? Los trajes anteriores del slot se guardan antes en save-backups.',
 })
+
+# Play by IP (lobby/t5lobby/tk_direct.py, tk_views.py guest pane)
+MESSAGES.update({
+    "Cannot listen on TCP port {port}: {error}":
+        "No se puede abrir el puerto TCP {port}: {error}",
+    "Connecting to {ip}...":
+        "Conectando con {ip}...",
+    "Could not reach the host. Check the IP address and that the host is hosting.":
+        "No se puede llegar al anfitrión. Comprueba la dirección IP y que el anfitrión esté alojando la partida.",
+    "Game started. You play as {role}, casual, input delay {delay} frames.":
+        "Juego iniciado. Juegas como {role}, casual, retraso de entrada de {delay} fotogramas.",
+    "Host":
+        "Anfitrión",
+    "Host's IP address:":
+        "Dirección IP del anfitrión:",
+    "Hosting stopped.":
+        "Alojamiento detenido.",
+    "Join":
+        "Unirse",
+    "No answer from the other PC. Check the IP address and that the host's ports are open.":
+        "Sin respuesta del otro PC. Comprueba la dirección IP y que los puertos del anfitrión estén abiertos.",
+    "Play a friend directly by IP address. No account and no lobby server: a casual match, not reported anywhere. One of you hosts, the other types the host's IP address. The host's router must forward TCP 7810 and UDP 7811.":
+        "Juega directamente con un amigo por su dirección IP. Sin cuenta y sin servidor de lobby: una partida casual que no se informa a ningún sitio. Uno de vosotros aloja y el otro escribe la dirección IP del anfitrión. El router del anfitrión debe reenviar TCP 7810 y UDP 7811.",
+    "Play by IP":
+        "Jugar por IP",
+    "Play by IP failed: {error}":
+        "Jugar por IP falló: {error}",
+    "Start hosting":
+        "Alojar partida",
+    "The game did not start. See the launcher's status line.":
+        "El juego no se inició. Mira la barra de estado del launcher.",
+    "Type the host's IP address first.":
+        "Escribe primero la dirección IP del anfitrión.",
+    "Waiting for your friend. Your address on this network: {ip}. Give your friend your public IP address if you are not on the same network.":
+        "Esperando a tu amigo. Tu dirección en esta red: {ip}. Si no estáis en la misma red, dale a tu amigo tu dirección IP pública.",
+    "Waiting for your friend...":
+        "Esperando a tu amigo...",
+    "Your address on this network: {ip}":
+        "Tu dirección en esta red: {ip}",
+    "Your friend has another build of the game. Both need the same version.":
+        "Tu amigo tiene otra versión del juego. Ambos necesitan la misma versión.",
+    "Your friend's launcher is too old or too new for Play by IP.":
+        "La versión del launcher de tu amigo es demasiado antigua o demasiado nueva para Jugar por IP.",
+    "host":
+        "anfitrión",
+    "A game is already running in this launcher. Close it first.":
+        "Ya hay un juego en marcha en este launcher. Ciérralo primero.",
+})

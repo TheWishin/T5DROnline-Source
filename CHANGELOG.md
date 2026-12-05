@@ -37,6 +37,14 @@ part is in the README's status table.
   - compiler headers for processors other than x86-64 (ARM, PowerPC, RISC-V and others).
   After an update by the launcher the old files are gone. In a folder that was unzipped over an older one by hand
   they stay and are never read.
+- **ps3recomp's unused EDAT / SDAT file support is no longer built or shipped.** Tekken 5 DR's data files are plain
+  archives and never needed it. The game plays exactly as before, online included.
+- The release checks now also look for the upstream library's key data before a zip is published; the build stops
+  if any is found.
+- Technical: ps3recomp patch 0129 (a stub in place of `edat.c`; plain-file opens unchanged, an EDAT / SDAT file is
+  not decrypted and one log line says so), the release stage leaves out the unused upstream files, and the release
+  scan, CI and the preflight check the pinned ps3recomp's constants, derived at run time. A new build id (new
+  patch); game state and CODE_VERSION (13) unchanged.
 
 ## v1.2.4 (2026-12-03)
 

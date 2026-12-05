@@ -10,8 +10,12 @@ here first (0.1.5-preview's first run stopped at the binary check). Steps, in or
   1. CHANGELOG.md has a section for the version (tools/release_notes.py --check)
   2. nothing game-derived in the index or the commits since the last tag (check_no_game_data.py)
   3. ps3recomp at the pin + the patch series, into a fresh folder (prepare_ps3recomp.py)
+  3b. no key constant of the pinned ps3recomp in the index or the commits since the last tag
+     (check_no_game_data.py --upstream <step 3's tree>; derived at run time, never stored or printed)
   4. the player zip, exactly as the workflow builds it (package_release.py --release), which also
      runs tools/check_binaries.py and the zip scan
+  4b. the zip scanned once more, as the workflow's last guard step does (package_release.py --scan-only
+     <zip> --ps3recomp <step 3's tree>)
   5. the zip's smoke test with a bare PATH, the launcher started with a package chosen (smoke_release.py)
   6. the repo's unit tests (python -m unittest discover -s tests), PS3RECOMP_DIR = step 3's tree
   7. ready for players: the changelog section has a release date in its heading and no HTML comments
@@ -81,6 +85,27 @@ def readme_leftovers(ver, root=ROOT):
     return out
 
 
+def upstream_guard_steps(py, ps3, last):
+    """Step 3b: the guard with the key constants of the pinned ps3recomp (derived at run time from `ps3`, step
+    3's tree; never stored or printed), on the index and on the commits since the last release tag `last` (the
+    whole history when there is none). The workflows run the same right after their prepare step: ci.yml on
+    the tracked files and the pushed commits, release.yml on the tracked files."""
+    rng = f"{last}..HEAD" if last else "HEAD"
+    return [("3b. guard: upstream key constants, index",
+             [py, "tools/check_no_game_data.py", "--upstream", ps3]),
+            ("3b. guard: upstream key constants, commits since " + (last or "the start"),
+             [py, "tools/check_no_game_data.py", "--upstream", ps3, "--history", rng])]
+
+
+def zip_scan_cmd(py, zipf, ps3, keys=None):
+    """Step 4b: the zip scanned once more as release.yml's last guard step does, with step 3's tree as the
+    source of the upstream key constants (--scan-only fails without one) and the local keys file when given."""
+    cmd = [py, "tools/package_release.py", "--scan-only", zipf, "--ps3recomp", ps3]
+    if keys:
+        cmd += ["--keys", os.path.abspath(keys)]
+    return cmd
+
+
 def step(title, cmd, **kw):
     print(f"\n== {title}\n   > {' '.join(cmd) if isinstance(cmd, list) else cmd}", flush=True)
     r = subprocess.run(cmd, cwd=ROOT, **kw)
@@ -134,6 +159,9 @@ def main():
     if a.ps3recomp_source:
         prepare += ["--source", os.path.abspath(a.ps3recomp_source)]
     step("3. ps3recomp + patch series", prepare)
+    # Steps 2a / 2b match names; these match the values of the pinned ps3recomp's key constants.
+    for title, cmd in upstream_guard_steps(py, ps3, last):
+        step(title, cmd)
     dist = os.path.join(work, "dist")
     pkg = [py, "tools/package_release.py", "--release", "--version", ver, "--llvm", llvm, "--ps3recomp", ps3,
            "--out", dist]
@@ -147,6 +175,7 @@ def main():
         step("4. player zip (package_release --release, inside vcvars64)",
              f'cmd /c ""{VCVARS}" >nul 2>&1 && {subprocess.list2cmdline(pkg)}"', shell=True)
     zipf = os.path.join(dist, f"T5DR-Online-{ver}.zip")
+    step("4b. guard on the zip (package_release --scan-only)", zip_scan_cmd(py, zipf, ps3, a.keys))
     smoke = [py, "tools/smoke_release.py", zipf, "--version", ver, "--work", os.path.join(work, "smoke")]
     if a.keys:
         smoke += ["--keys", os.path.abspath(a.keys)]

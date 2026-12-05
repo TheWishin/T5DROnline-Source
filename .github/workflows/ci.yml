@@ -69,6 +69,7 @@ jobs:
             range="$AFTER"                               # new branch or forced push: all of its history
           fi
           echo "checking $range"
+          echo "GUARD_RANGE=$range" >> "$GITHUB_ENV"     # the key-constant check below reads the same commits
           python tools/check_no_game_data.py --history "$range"
 
       - name: Python syntax (every tracked .py/.pyw -- tools, tests, launcher, lobby)
@@ -79,6 +80,18 @@ jobs:
       # compare against, and fails early (naming the patch) if the series broke.
       - name: ps3recomp at the pin + patch series
         run: python tools/prepare_ps3recomp.py --dest deps/ps3recomp
+
+      # The key constants of the pinned ps3recomp (EDAT / SDAT, package keys), derived at run time from the
+      # clone the step above made (tools/upstream_keys.py: never stored, never printed). The guard steps above
+      # run before the clone exists, so this one searches the tracked files and the same commits again by
+      # value. bash, as the range step: under the default PowerShell "$GUARD_RANGE" would be an unset
+      # PowerShell variable, and the guard would get an empty range.
+      - name: Guard -- upstream key constants (tracked files + new commits)
+        shell: bash
+        run: |
+          python tools/check_no_game_data.py --upstream deps/ps3recomp
+          if [ -z "$GUARD_RANGE" ]; then echo "::error::no commit range from the step 'Guard -- new commits'"; exit 1; fi
+          python tools/check_no_game_data.py --upstream deps/ps3recomp --history "$GUARD_RANGE"
 
       # The runner image ships LLVM 20 at C:\Program Files\LLVM; the VS 18 STL
       # used here refuses anything older than Clang 22 (STL1000), so every C

@@ -1,7 +1,6 @@
 # Releasing T5DR Online
 
-How a player gets from a downloaded zip to a running game, modelled on
-[Tekken 6 Native Online](https://github.com/Ekspym/Tekken6-native-online):
+How a player gets from a downloaded zip to a running game:
 download a zip with no game content, start the launcher, pick your own `.pkg`
 and `.rap`, click **BUILD GAME**, wait, play. The launcher will also host the
 online lobby (see "Online" below).
@@ -226,7 +225,8 @@ LLVM 23.1.3, or use `tools/fetch_llvm.py` to get exactly that.)
 Contents (recommended layout): `T5DR Online.exe` (124 KB starter, our C, built with
 MSVC or clang-cl, kernel32/user32 only; icon, version info, manifest), `launcher/`, `tools/`, `patches/`,
 `CMakeLists.txt`, `deps/ps3recomp/` (MIT; pinned commit + our patches; only
-`include libs runtime third_party`, top-level `tools/*.py|json`,
+`include libs runtime third_party`, of its top-level `tools/` only the 15
+files the build uses (`PS3_TOOLS_KEEP` in `tools/package_release.py`),
 `CMakeLists.txt`, `LICENSE`), `python/`, `toolchain/llvm/`,
 `runtime/t5dr.exe + t5dr.lib`, `lobby/t5lobby/` (the lobby client), player
 docs (`CHANGELOG.md`, `docs/TROUBLESHOOTING.md`, `docs/README.de.md`,
@@ -236,6 +236,37 @@ LLVM text comes from `tools/licenses/` because the LLVM installer ships none;
 the 0.1.0-rc1 zip lacked it and the pycryptodome one), `README.txt` (the
 players' section of README.md), `release.json` (version, code ID, commit, LLVM
 and Python versions).
+
+**Left out by the trim step** (`trim_stage` in `tools/package_release.py`; it
+runs after the build and copy steps and removes the staged files that no
+launcher, BUILD GAME, update or game run reads; `trim_reason` names the rule
+for each path; how to change or drop a rule: [RELEASING.md](RELEASING.md#the-zip-trim)).
+Counts measured on the 1.2.4 zip (2,213 files; 1,815 after the trim):
+
+- `ps3-jobmods` (`TRIM_ALWAYS`, never switched off):
+  `deps/ps3recomp/tools/extract_jobmods.py` and `lift_jobmods.py`, a
+  job-module extractor and the lifter for its output. Nothing in the zip runs
+  or imports them. 2 files, 20,611 bytes.
+- `ps3-tests`: every file below a `tests` folder of `deps/ps3recomp/`
+  (ps3recomp's test programs) except `runtime/ppu/tests/boot_main.cpp` (named
+  by `CMakeLists.txt`) and `runtime/spu/tests/spu_selfcheck.h` (included by
+  `spu_helpers.h` under `SPU_SELFCHECK`). 92 files, 658,511 bytes.
+- `ps3-tools`: the files directly in `deps/ps3recomp/tools/` that are not in
+  `PS3_TOOLS_KEEP`: developer scripts the build never runs or imports (an
+  fSELF unpacker, firmware lifters, Ghidra / IDA helpers, another game's
+  helper, the tools' own `test_*.py`). 74 files (72 scripts, 2 JSON),
+  710,209 bytes.
+- `tk-demos`: `python/tcl/tk*/demos/`, Tk's demo programs; tkinter never
+  loads them. 86 files, 759,092 bytes.
+- `clang-foreign`: below `toolchain/llvm/lib/clang/<version>/include/`, the
+  headers for other processors and tools (CUDA, HIP, GPU, SPIR-V, OpenMP,
+  ARM, RISC-V, PowerPC, ...: the folders `CLANG_FOREIGN_DIRS` and the name
+  patterns `CLANG_FOREIGN_FILES`). The 178 x86 and C headers,
+  `module.modulemap` and `profile/` stay. 144 files, 12,546,589 bytes.
+
+Together 398 files: 14.7 MB of the unpacked folder, 1.7 MB of the download.
+A build from a trimmed 1.2.4 folder (lift, SPU, compile) gave byte-identical
+lifted sources and the same code ID as an untrimmed one.
 
 **Kept out on purpose, and checked:**
 

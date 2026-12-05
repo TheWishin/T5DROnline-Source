@@ -746,6 +746,76 @@ After a vendor answers, open the VirusTotal page of the zip and press **Reanalyz
 their detections on their own schedule. Do not publish the release while a scanner still flags it
 (the owner's rule); fix, report, and scan again.
 
+## The zip trim
+
+`tools/package_release.py` stages the release folder, runs its build and copy steps, and then takes out the
+files that no launcher, BUILD GAME, update or game run reads (`trim_stage`, right after `add_docs`). What leaves
+and how much, rule by rule: [RELEASE.md](RELEASE.md#the-release-zip), "Left out by the trim step".
+
+**Where the rules live** (all in `tools/package_release.py`, block `# ---- the trim`):
+
+- `trim_reason(rel, rules=TRIM_RULES)` names the rule that removes a path, or `None`. Everything else (the trim
+  step, the packaging check, the smoke checks, the tests) asks it, so there is one definition of "what leaves".
+- `TRIM_RULES` holds the rules that can be switched off: `ps3-tests`, `ps3-tools`, `tk-demos`, `clang-foreign`.
+- `TRIM_ALWAYS` holds `ps3-jobmods`, which matches whatever `rules` says and is never switched off.
+- The lists the rules read: `PS3_TOOLS_KEEP` (the 15 ps3recomp tools that ship), `PS3_TESTS_KEEP` (the 2 files
+  below a `tests` folder that ship), `PS3_JOBMODS`, `CLANG_FOREIGN_DIRS`, `CLANG_FOREIGN_FILES`, and
+  `TOOL_IMPORTS_OK` (what a kept tool may import besides the standard library and its neighbours: `Crypto`).
+- `trim_stage` refuses a folder without `deps/ps3recomp/.t5dr-vendored.json` or with a `.git` folder, so it
+  never deletes from a checkout.
+
+**Three guards** keep the keep list complete when the patch series changes:
+
+1. `tests/test_zip_trim.py`, group 3 (`ImportClosure`): on a patched ps3recomp tree (`PS3RECOMP_DIR`, else
+   `deps/ps3recomp`) the import closure of the tools our build names (`tools/build_game.py`,
+   `tools/lift_spu_jobs.py`, `tools/build_game_dll.py`, `CMakeLists.txt`) must equal `PS3_TOOLS_KEEP`, and the
+   kept tools must import nothing the folder lacks. CI prepares `deps/ps3recomp` and sets `PS3RECOMP_DIR`
+   before the unit tests; `tools/release_preflight.py` step 6 sets it to step 3's tree. Without a tree the
+   group is skipped with a message.
+2. `check_trimmed` at packaging time (in `check_stage`, so also in the `--sign-stage finish` half): the run
+   fails on a staged file that still has a trim reason, a missing `PS3_TOOLS_KEEP` / `PS3_TESTS_KEEP` file,
+   or a kept tool that imports a module the zip does not ship.
+3. `tools/smoke_release.py` on the unpacked zip (preflight step 5, the release workflow):
+   `layout: build inputs`, `layout: nothing the trim removes`, `layout: build tools import only what ships`.
+
+**A guard fails after a patch added an import to a build tool** (the message names the tool and the module):
+
+- The module is another file of `deps/ps3recomp/tools/`: add its name to `PS3_TOOLS_KEEP` (it must ship, or
+  the tool stops with an ImportError on a player's PC), then run `tests/test_zip_trim.py` with
+  `PS3RECOMP_DIR` set to a tree prepared with the new series. Correct the count in RELEASE.md ("only the 15
+  files the build uses") and `test_keep_lists_have_the_designed_size`.
+- A new tool our build runs (a new name in one of the four files above) is found the same way: add it too.
+- A third-party module: it goes into `TOOL_IMPORTS_OK` only if the zip ships it (as pycryptodome's
+  `Crypto`); otherwise the patch must not need it.
+- "kept but not needed" (group 3): a tool fell out of the closure; take it out of `PS3_TOOLS_KEEP`.
+
+**Dropping a rule** (when a build or a check from a trimmed zip fails and there is no time to find out why):
+delete the rule's id from `TRIM_RULES` (one line). `trim_stage`, `check_trimmed` and the smoke checks follow,
+because they ask `trim_reason`. `ps3-jobmods` is not in `TRIM_RULES`, so no step below brings its two scripts
+back.
+
+| What failed | Drop |
+|---|---|
+| a compile, on a missing header | `clang-foreign` |
+| the lift or SPU step, a kept tool that does not import, an import gap, lifted sources that differ from an untrimmed build | `ps3-tools` |
+| the smoke GUI check or a tkinter check, naming Tk files | `tk-demos` |
+| packaging or a build, on a `tests/` path | `ps3-tests` |
+| no build from a trimmed folder could be run before the release | all but `tk-demos` (`TRIM_RULES = ("tk-demos",)`) |
+| anything unclear | all (`TRIM_RULES = ()`) |
+
+In the same commit: take the rule's line out of RELEASE.md "Left out by the trim step" and out of the
+CHANGELOG. `tests/test_zip_trim.py` was written with all four rules in force, and several of its tests expect
+every rule's sample paths to leave under the default rules (with `clang-foreign` dropped:
+`test_each_rule_takes_its_files`, `test_trim_leftovers`, `test_trim_removes_files_and_empty_folders`; with
+`TRIM_RULES = ()` more): change them to the rules in force and run the module before the commit.
+
+**What proves what.** `tools/update_drill.py` proves the update: the old launcher's updater swaps the
+top-level folders whole (`PROGRAM_ITEMS`), so the removed files are gone afterwards. It never runs BUILD GAME,
+so it does not prove that a player can still build from the trimmed zip. That takes its own run: unpack the
+candidate zip into an empty folder and run its own `python\python.exe tools\build_game.py --out
+<folder>\native --pkg <pkg> --rap <rap>`; it must end with `built ... t5dr_game.dll`, and the `code_id` in
+`native\build\t5dr_build.json` must equal the one in the zip's `release.json`.
+
 ## Local build
 
 The same commands the workflow runs; output under your own folder. Use

@@ -1,269 +1,578 @@
-"""Play by IP window (lobby/t5lobby/tk_direct.py): the window's logic without a display.
-
-DirectPlay.__init__ needs a Tk root, so these tests build the object with __new__ and give it fakes for the
-widgets (a StringVar stand-in, buttons that record their state, a window that records `after`). What they cover:
-the failure texts for each setup reason, the poll loop (errors and game starts from the queue, rescheduling), the
-game environment the start hands to the launcher (start_game), the "no game may be running" guard in front of the
-host and join buttons, and the button the Online tab's guest pane gives the window (tk_views.py).
-"""
+"""The Play by IP window (tk_direct.py) on a real Online tab, with a fake controller in place of
+direct_play.DirectPlay (DESIGN_P1 3.2): the card on the login view opens it; every status, reason and port key
+renders a sentence; the guards (not built, logged in, a game running, busy); double clicks; Enter / Escape; close
+in every state (the controller is closed, the timer is gone, the tab forgets the window); the firewall line; the
+remembered address (a damaged value is ignored); the other PC's address never reaches the tab's status line; a
+login while a session runs is refused."""
+import json
 import os
-import queue
+import re
 import unittest
 
-import util  # noqa: F401 -- sys.path, test environment
-from t5lobby import direct_match, tk_direct
-from t5lobby.i18n import t
+import util
+from util import BUILD
+
+try:
+    import tkinter as tk
+    from t5lobby import fwcheck, tk_direct
+    from test_tk_tab import FakeGame, TkBase
+except ImportError:      # pragma: no cover
+    tk = None
+    TkBase = unittest.TestCase
 
 
-class Var:
-    def __init__(self, value=""):
-        self.value = value
-
-    def set(self, value):
-        self.value = value
-
-    def get(self):
-        return self.value
-
-
-class Btn:
-    def __init__(self):
-        self.state = "normal"
-
-    def configure(self, **kw):
-        if "state" in kw:
-            self.state = kw["state"]
+STATUS_PARAMS = {"name": "Mira", "ms": 41.5, "delay": 2, "mine": 3, "theirs": 1, "port": 7810}
+STATES_FOR = {"idle": "idle", "host_wait": "hosting", "host_candidate": "hosting", "join_connecting": "connecting",
+              "opening": "opening", "measuring": "opening", "starting": "starting", "playing": "playing",
+              "playing_nolink": "playing", "result_wait": "result", "result_won": "result", "result_lost": "result",
+              "result_draw": "result", "result_void": "result", "result_void_conn": "result",
+              "result_quit_them": "result", "result_quit_me": "result", "again_wait": "result",
+              "again_offer": "result"}
+REASONS = ("stopped", "host_timeout", "left_me", "left", "closed", "lost", "timeout", "restart", "unreachable",
+           "no_answer", "version", "build", "busy", "later", "udp", "udp_host", "bad_setup", "protocol",
+           "bad_address", "ipv6", "port_tcp_busy", "port_udp_busy", "game_failed")
+PORT_KEYS = ("working", "open", "open_noaddr", "partial", "none", "off", "shared")
 
 
-class Win:
-    def __init__(self):
-        self.after_calls = []
+def fire(widget, sequence):
+    """Run the widget's own binding for `sequence` (a withdrawn window never has the keyboard focus, so a
+    generated key event would not reach it)."""
+    script = widget.bind(sequence)
+    m = re.search(r"\[(\S+) ((?:%\S ?)+)\]", script)
+    assert m, script
+    args = [str(widget) if tok == "%W" else "0" for tok in m.group(2).split()]
+    return widget.tk.call(m.group(1), *args)
 
-    def winfo_exists(self):
+
+class FakePlay:
+    """The controller's interface (DESIGN_P1 3.2) with state set by the test."""
+    made = []
+
+    def __init__(self, **kw):
+        self.kw = kw
+        self.state = "idle"
+        self.status = ("idle", {})
+        self.info = {}
+        self.driver = None
+        self.calls = []
+        self.changed = False
+        self.host_result = True
+        self.join_result = True
+        FakePlay.made.append(self)
+
+    @property
+    def busy(self):
+        return self.state not in ("idle", "ended")
+
+    def set(self, state, key, params=None, **info):
+        self.state, self.status = state, (key, dict(params or {}))
+        self.info.update(info)
+        self.changed = True
+
+    def host(self):
+        self.calls.append("host")
+        if not self.host_result:
+            self.set("idle", "port_tcp_busy", {"port": 7810})
+            return False
+        self.set("hosting", "host_wait", lan_ip="192.168.1.20", tcp=7810, udp=7811, ports="working")
         return True
 
-    def after(self, ms, fn):
-        self.after_calls.append((ms, fn))
-        return len(self.after_calls)
+    def join(self, address):
+        self.calls.append(("join", address))
+        if not self.join_result:
+            self.set("ended", "bad_address")
+            return False
+        self.set("connecting", "join_connecting")
+        return True
+
+    def stop(self):
+        self.calls.append("stop")
+        self.set("ended", "stopped" if self.state == "hosting" else "left_me")
+
+    def play_again(self):
+        self.calls.append("play_again")
+
+    def tick(self):
+        c, self.changed = self.changed, False
+        return c
+
+    def close(self, wait=3.0):
+        self.calls.append("close")
+        self.state = "ended"
 
 
-class FakeGame:
-    def __init__(self, running):
-        self._running = running
+@unittest.skipIf(tk is None, "no tkinter")
+class TkDirectTest(TkBase):
+    def setUp(self):
+        super().setUp()
+        FakePlay.made = []
+        self.tab.direct_play_factory = FakePlay
+        self.fw_calls = []
+        self.tab.check_firewall = lambda force=False: self.fw_calls.append(force)
 
-    def running(self):
-        return self._running
+    def open(self):
+        self.tab.b_direct.invoke()
+        w = self.tab.direct
+        self.assertIsNotNone(w)
+        return w
 
+    def hosting(self):
+        w = self.open()
+        w.host_button.invoke()
+        play = w.play
+        self.assertEqual(play.calls, ["host"])
+        w._tick()
+        return w, play
 
-class FakeApp:
-    """The launcher's part the window uses: start_game(env) -> GameRun or None, and the `game` attribute."""
+    # ------------------------------------------------------------------ the card and the window
+    def test_card_opens_one_hidden_window(self):
+        tab = self.tab
+        self.assertEqual(str(tab.b_direct.cget("style")), "Card.TButton")
+        self.assertTrue(tab.b_direct.winfo_ismapped() or tab.b_direct.winfo_manager() == "grid")
+        # the card is in the side column, outside the guest pane: there in every login mode
+        for mode in ("login", "register", "guest"):
+            tab.view.mode_var.set(mode)
+            tab.view._mode_changed(save=False)
+            self.assertEqual(tab.b_direct.winfo_manager(), "grid")
+        w = self.open()
+        self.assertEqual(w.window.state(), "withdrawn")       # (the test's hidden window)
+        self.assertIs(self.open(), w)                          # a second click: the same window
+        self.assertEqual(FakePlay.made, [])                    # no controller before Host / Join
+        self.assertEqual(w.status_var.get(), tk_direct.status_text("idle"))
+        for b in (w.stop_button, w.leave_button, w.again_button):
+            self.assertTrue(b.instate(["disabled"]))
+        for b in (w.host_button, w.join_button):
+            self.assertFalse(b.instate(["disabled"]))
 
-    def __init__(self, game=None, returns="game"):
-        self.game = game
-        self.returns = returns
-        self.envs = []
+    def test_controller_gets_the_tab_hooks(self):
+        hook, inbound = object(), object()
+        self.tab.direct_driver_hook = hook
+        self.tab.direct_test_inbound = inbound
+        w, play = self.hosting()
+        kw = play.kw
+        self.assertIs(kw["build"], BUILD)
+        self.assertIs(kw["driver_hook"], hook)
+        self.assertIs(kw["test_inbound"], inbound)
+        self.assertIs(kw["table"], self.tab.table)
+        self.assertIs(kw["settings"], self.app.settings)
+        self.assertEqual(kw["workdir"], os.path.join(self.dir, "logs", "direct"))
+        self.assertEqual(kw["name"], "TabUser")
+        self.assertTrue(callable(kw["launch"]) and callable(kw["always_left"]) and callable(kw["screen_side"]))
+        self.assertIsInstance(kw["ingame_labels"], dict)
+        for k in ("char", "caps", "mode", "game_files", "ingame_rematch"):
+            self.assertIn(k, kw)
+        # launch starts the game through the app
+        g = kw["launch"]({"T5_NET_MODE": "host"})
+        self.assertIs(g, self.app.games[-1])
 
-    def start_game(self, env=None):
-        self.envs.append(env)
-        if self.returns == "game":
-            return FakeGame(True)
-        return None
+    def test_no_factory_and_no_direct_play_module_shows_a_sentence(self):
+        import importlib.util
+        if importlib.util.find_spec("t5lobby.direct_play") is not None:
+            self.skipTest("direct_play exists now")
+        self.tab.direct_play_factory = None
+        w = self.open()
+        w.host_button.invoke()
+        self.assertIsNone(w.play)
+        self.assertEqual(w.status_var.get(), "Play by IP is not available in this launcher.")
 
+    # ------------------------------------------------------------------ every key renders a sentence
+    def test_every_key_renders_a_sentence(self):
+        w, play = self.hosting()
+        keys = list(STATES_FOR) + ["ended"] + list(REASONS)
+        seen = set()
+        for key in keys:
+            state = STATES_FOR.get(key, "ended")
+            for params in (STATUS_PARAMS, {}):
+                play.set(state, key, params)
+                w._tick()
+                text = w.status_var.get()
+                self.assertTrue(text and "{" not in text and "}" not in text, (key, params, text))
+                self.assertNotEqual(text, tk_direct.UNKNOWN(None), key)
+                self.assertEqual(text, tk_direct.status_text(key, params, w._peer_fallback()))
+            seen.add(w.status_var.get())
+        self.assertIn("Mira", tk_direct.status_text("starting", STATUS_PARAMS))
+        self.assertIn("42 ms", tk_direct.status_text("starting", STATUS_PARAMS))
+        self.assertIn("3-1", tk_direct.status_text("result_won", STATUS_PARAMS))
+        # reasons that mean an error are shown in the error colour
+        play.set("ended", "unreachable", {"port": 7810})
+        w._tick()
+        self.assertEqual(str(w.status_label.cget("style")), "Card.error.TLabel")
+        play.set("hosting", "host_wait")
+        w._tick()
+        self.assertEqual(str(w.status_label.cget("style")), "Card.TLabel")
+        # an unknown key: a sentence, never the key
+        play.set("ended", "no_such_key_xyz")
+        w._tick()
+        self.assertEqual(w.status_var.get(), tk_direct.UNKNOWN(None))
+        self.assertNotIn("no_such_key_xyz", w.status_var.get())
 
-class FakeTab:
-    def __init__(self, build=("abc123", None)):
-        self._build = build
-        self.name_var = Var("Tester")
-        self.table = None
+    def test_port_lines(self):
+        w, play = self.hosting()
+        info = {"lan_ip": "192.168.1.20", "public_ip": "203.0.113.5", "tcp": 7810, "udp": 7811}
+        for key in PORT_KEYS:
+            for extra in (info, {}):
+                text = tk_direct.ports_text(dict(extra, ports=key))
+                self.assertTrue(text and "{" not in text, (key, extra))
+        self.assertEqual(tk_direct.ports_text({}), "")
+        self.assertIn("203.0.113.5", tk_direct.ports_text(dict(info, ports="open")))
+        self.assertIn("203.0.113.5:8810", tk_direct.ports_text(dict(info, ports="open", tcp=8810)))
+        self.assertIn("router's status page", tk_direct.ports_text(dict(info, ports="open", public_ip=None)))
+        self.assertIn("192.168.1.20", tk_direct.ports_text(dict(info, ports="off")))
+        # in the window: the home network line and the port line while hosting
+        play.set("hosting", "host_wait", ports="open", public_ip="203.0.113.5")
+        w._tick()
+        self.assertEqual(w.own_addr_var.get(), "In the same home network your friend types: 192.168.1.20")
+        self.assertIn("Your friend types: 203.0.113.5", w.ports_var.get())
+        play.set("hosting", "host_wait", strangers=3)
+        w._tick()
+        self.assertIn("3", w.strangers_var.get())
+        # garbage from the controller is never shown
+        play.set("hosting", "host_wait", lan_ip="evil{name}", public_ip="1.2.3.4; rm", tcp="x", udp=True,
+                 strangers=float("nan"))
+        w._tick()
+        self.assertEqual(w.own_addr_var.get(), "")
+        self.assertNotIn("evil", w.ports_var.get() + w.strangers_var.get())
+        # a match: the host's lines go away
+        play.set("playing", "playing", {"name": "Mira"})
+        w._tick()
+        self.assertEqual((w.own_addr_var.get(), w.ports_var.get()), ("", ""))
 
-    def _build_info(self):
-        if self._build[0] is None:
-            return None, self._build[1]
+    def test_only_a_valid_name_is_shown(self):
+        w, play = self.hosting()
+        for bad in ("{0}", "A" * 40, "x\ny", " lead", 5, None):
+            play.set("playing", "playing", {"name": bad})
+            w._tick()
+            self.assertEqual(w.status_var.get(), "Playing against Player 2.")
+        play.set("playing", "playing", {"name": "Mira", "ms": "41", "delay": float("inf")})
+        w._tick()
+        self.assertEqual(w.status_var.get(), "Playing against Mira.")
+        play.set("starting", "starting", {"name": "Mira", "ms": "41", "delay": 2})
+        w._tick()
+        self.assertEqual(w.status_var.get(), "Starting the match against Mira...")
 
-        class Info:
-            build_id = self._build[0]
-        return Info(), None
+    # ------------------------------------------------------------------ guards
+    def test_guard_not_built(self):
+        self.tab._build_info = lambda: (None, "The game is not built.")
+        w = self.open()
+        w.host_button.invoke()
+        self.assertEqual(FakePlay.made, [])
+        self.assertEqual(w.status_var.get(), "The game is not built.")
+        w.addr_var.set("203.0.113.5")
+        w.join_button.invoke()
+        self.assertEqual(FakePlay.made, [])
 
-
-def make_window(app=None, tab=None):
-    """A DirectPlay without Tk: the attributes __init__ sets, with fakes."""
-    dp = object.__new__(tk_direct.DirectPlay)
-    dp.tab = tab or FakeTab()
-    dp.app = app or FakeApp()
-    dp.q = queue.Queue()
-    dp.server = None
-    dp.busy = False
-    dp.win = Win()
-    dp.host_btn = Btn()
-    dp.join_btn = Btn()
-    dp.status = Var("")
-    dp.host_info = Var("")
-    dp.ip_var = Var("")
-    return dp
-
-
-def setup_line(role_port=7811):
-    return {"t": "setup", "seed": 12345, "delay": 2, "rounds": 3, "udp": role_port, "name": "Friend",
-            "fight": None, "start_time": 1700000000, "rtt_ms": 18.5, "peer": ("203.0.113.7", role_port)}
-
-
-class ConstantsTest(unittest.TestCase):
-    def test_ports_match_the_documented_ones(self):
-        # The window's text names these ports: the host's setup port and game port must be forwarded, the
-        # joiner's game port must differ from the host's.
-        self.assertEqual(tk_direct.HOST_PORT, 7810)
-        self.assertEqual(tk_direct.HOST_PORT, direct_match.DEFAULT_PORT)
-        self.assertEqual(tk_direct.HOST_UDP, 7811)
-        self.assertEqual(tk_direct.JOIN_UDP, 7812)
-        self.assertNotEqual(tk_direct.HOST_UDP, tk_direct.JOIN_UDP)
-
-    def test_failure_texts_are_translated_lookups(self):
-        # _failed picks its text from a map keyed by the setup reason; each reason must name a known catalog key.
-        dp = make_window()
-        for reason in ("build_mismatch", "version", "timeout", "unreachable", "closed"):
-            dp._failed(reason, "")
-            self.assertTrue(dp.status.get(), reason)
-            self.assertNotIn("{", dp.status.get(), reason)     # no placeholder left unfilled
-
-
-class FailedTest(unittest.TestCase):
-    def test_each_reason_has_its_own_text(self):
-        expect = {
-            "build_mismatch": "Your friend has another build of the game. Both need the same version.",
-            "version": "Your friend's launcher is too old or too new for Play by IP.",
-            "timeout": "No answer from the other PC. Check the IP address and that the host's ports are open.",
-            "unreachable": "Could not reach the host. Check the IP address and that the host is hosting.",
-            "closed": "Hosting stopped.",
-        }
-        for reason, english in expect.items():
-            dp = make_window()
-            dp._failed(reason, "detail text")
-            self.assertEqual(dp.status.get(), t(english), reason)
-
-    def test_unknown_reason_shows_the_detail(self):
-        dp = make_window()
-        dp._failed("protocol", "a setup line is too long")
-        self.assertEqual(dp.status.get(), t("Play by IP failed: {error}", error="a setup line is too long"))
-
-    def test_failure_frees_the_buttons_and_the_server(self):
-        dp = make_window()
-        dp.busy = True
-        dp.host_btn.state = dp.join_btn.state = "disabled"
-        closed = []
-
-        class Srv:
+    def test_guard_logged_in(self):
+        class Client:
             def close(self):
-                closed.append(True)
-        dp.server = Srv()
-        dp._failed("timeout", "")
-        self.assertFalse(dp.busy)
-        self.assertEqual((dp.host_btn.state, dp.join_btn.state), ("normal", "normal"))
-        self.assertIsNone(dp.server)
-        self.assertEqual(closed, [True])
+                pass
+        w = self.open()
+        self.tab.client = Client()
+        try:
+            w.host_button.invoke()
+            self.assertEqual(FakePlay.made, [])
+            self.assertIn("Log out of the lobby first", w.status_var.get())
+        finally:
+            self.tab.client = None
+
+    def test_guard_game_running(self):
+        self.app.game = FakeGame({})
+        w = self.open()
+        w.addr_var.set("203.0.113.5")
+        w.join_button.invoke()
+        self.assertEqual(FakePlay.made, [])
+        self.assertEqual(w.status_var.get(), "A game is already running. Close it first.")
+        self.app.game.stop()
+        w.join_button.invoke()
+        self.assertEqual(len(FakePlay.made), 1)
+
+    def test_empty_address_and_refused_address(self):
+        w = self.open()
+        w.addr_var.set("   ")
+        w.join_button.invoke()
+        self.assertEqual(FakePlay.made, [])
+        self.assertEqual(w.status_var.get(), tk_direct.status_text("bad_address"))
+        w.addr_var.set("host.example")
+
+        def factory(**kw):
+            p = FakePlay(**kw)
+            p.join_result = False
+            return p
+        self.tab.direct_play_factory = factory
+        w.join_button.invoke()
+        play = w.play
+        self.assertEqual(play.calls, [("join", "host.example")])    # (the controller parses the address)
+        w._tick()
+        self.assertEqual(w.status_var.get(), tk_direct.status_text("bad_address"))
+        self.assertFalse(w.join_button.instate(["disabled"]))    # (ended: try again)
+
+    def test_host_port_taken(self):
+        w = self.open()
+
+        def factory(**kw):
+            p = FakePlay(**kw)
+            p.host_result = False
+            return p
+        self.tab.direct_play_factory = factory
+        w.host_button.invoke()
+        w._tick()
+        self.assertIn("TCP port 7810 is in use", w.status_var.get())
+        self.assertFalse(w.host_button.instate(["disabled"]))
+
+    # ------------------------------------------------------------------ double clicks
+    def test_double_clicks(self):
+        w, play = self.hosting()
+        self.assertTrue(w.host_button.instate(["disabled"]) and w.join_button.instate(["disabled"]))
+        w.do_host()
+        w.do_join()
+        w.host_button.invoke()
+        self.assertEqual(play.calls, ["host"])
+        self.assertEqual(len(FakePlay.made), 1)
+        # Stop twice: once
+        self.assertEqual(str(w.stop_button.cget("text")), "Stop hosting")
+        w.stop_button.invoke()
+        w.stop_button.invoke()
+        w.do_stop()
+        self.assertEqual(play.calls, ["host", "stop"])
+        w._tick()
+        self.assertEqual(w.status_var.get(), "Hosting stopped.")
+        # Play again twice: one vote
+        w.host_button.invoke()
+        play2 = w.play
+        self.assertIsNot(play2, play)
+        self.assertIn("close", play.calls)                     # the ended controller was closed first
+        play2.set("result", "result_won", {"name": "Mira", "mine": 2, "theirs": 0})
+        w._tick()
+        self.assertFalse(w.again_button.instate(["disabled"]))
+        w.again_button.invoke()
+        w.again_button.invoke()
+        w.do_again()
+        self.assertEqual(play2.calls.count("play_again"), 1)
+        self.assertTrue(w.again_button.instate(["disabled"]))
+        # the next match's result can be voted on again
+        play2.set("playing", "playing", {"name": "Mira"})
+        w._tick()
+        play2.set("result", "result_lost", {"name": "Mira", "mine": 1, "theirs": 2})
+        w._tick()
+        w.again_button.invoke()
+        self.assertEqual(play2.calls.count("play_again"), 2)
+
+    def test_again_not_offered_after_a_void_result(self):
+        w, play = self.hosting()
+        play.set("result", "result_void", {"name": "Mira"})
+        w._tick()
+        self.assertTrue(w.again_button.instate(["disabled"]))
+        play.set("result", "result_won", {"name": "Mira"}, again=False)
+        w._tick()
+        self.assertTrue(w.again_button.instate(["disabled"]))
+        play.set("result", "again_offer", {"name": "Mira"}, again=True)
+        w._tick()
+        self.assertFalse(w.again_button.instate(["disabled"]))
+        self.assertFalse(w.leave_button.instate(["disabled"]))
+        w.leave_button.invoke()
+        self.assertEqual(play.calls[-1], "stop")
+
+    # ------------------------------------------------------------------ keyboard
+    def test_enter_joins_and_escape_closes(self):
+        w = self.open()
+        w.addr_var.set("203.0.113.5:7810")
+        fire(w.addr_entry, "<Return>")
+        self.assertEqual(len(FakePlay.made), 1)
+        play = w.play
+        self.assertEqual(play.calls, [("join", "203.0.113.5:7810")])
+        fire(w.addr_entry, "<Return>")                        # busy: a second Enter does nothing
+        self.assertEqual(play.calls, [("join", "203.0.113.5:7810")])
+        # Escape while connecting: closes without a question
+        asked = []
+        self.tab.ask_yes_no = lambda *a, **k: asked.append(a) or False
+        fire(w.window, "<Escape>")
+        self.assertEqual(asked, [])
+        self.assertFalse(w.alive())
+        self.assertIn("close", play.calls)
+        self.assertIsNone(self.tab.direct)
+
+    def test_escape_in_a_match_asks_first(self):
+        w, play = self.hosting()
+        play.set("playing", "playing", {"name": "Mira"})
+        w._tick()
+        answers = [False, True]
+        asked = []
+        self.tab.ask_yes_no = lambda *a, **k: asked.append(a) or answers.pop(0)
+        w.request_close()
+        self.assertTrue(w.alive())
+        self.assertNotIn("close", play.calls)
+        w.request_close()
+        self.assertFalse(w.alive())
+        self.assertEqual(play.calls.count("close"), 1)
+        self.assertEqual(len(asked), 2)
+
+    # ------------------------------------------------------------------ closing
+    def test_close_in_every_state(self):
+        states = sorted(set(STATES_FOR.values()) | {"ended"})
+        for state in states:
+            with self.subTest(state=state):
+                w, play = self.hosting()
+                play.set(state, "idle" if state == "idle" else "playing", {"name": "Mira"})
+                w._tick()
+                self.assertIsNotNone(w._after)
+                w.close()
+                w.close()                                     # twice: nothing more
+                self.assertEqual(play.calls.count("close"), 1)
+                self.assertFalse(w.alive())
+                self.assertIsNone(w._after)
+                self.assertIsNone(self.tab.direct)
+                self.root.update()                            # no timer left that touches the window
+                w._tick()
+                w.repaint(force=True)
+        # a window that was never used
+        w = self.open()
+        w.close()
+        self.assertIsNone(self.tab.direct)
+
+    def test_window_destroyed_from_outside_closes_the_controller(self):
+        w, play = self.hosting()
+        w.window.destroy()
+        self.root.update()
+        self.assertEqual(play.calls.count("close"), 1)
+        self.assertIsNone(self.tab.direct)
+
+    def test_tab_close_closes_the_window(self):
+        w, play = self.hosting()
+        play.set("playing", "playing", {"name": "Mira"})
+        self.tab.on_close()
+        self.assertEqual(play.calls.count("close"), 1)
+        self.assertFalse(w.alive())
+        self.assertIsNone(self.tab.direct)
+
+    def test_controller_errors_never_stop_the_window(self):
+        w, play = self.hosting()
+
+        def boom():
+            raise RuntimeError("tick")
+        play.tick = boom
+        w._tick()
+        self.assertIsNotNone(w._after)
+        play.status = "not a tuple"
+        play.info = ["not a dict"]
+        w._tick()
+        self.assertTrue(w.status_var.get())
+
+        def boom_close(wait=3.0):
+            raise RuntimeError("close")
+        play.close = boom_close
+        w.close()
+        self.assertFalse(w.alive())
+
+    # ------------------------------------------------------------------ firewall line
+    def test_firewall_line(self):
+        w = self.open()
+        self.tab.fw_status = fwcheck.Status("blocked", ["game"])
+        w._tick()
+        self.assertEqual(w.fw_var.get(), "")                   # not hosting: no line
+        w.host_button.invoke()
+        self.assertEqual(self.fw_calls, [True])                # Host asks for a fresh check
+        w._tick()
+        self.assertEqual(w.fw_var.get(), "Windows Firewall blocks t5dr.exe. Your friend cannot connect until you "
+                                          "allow it for this network.")
+        self.tab.fw_status = fwcheck.Status("ask", [], programs={"game": "ask", "launcher": "allowed"})
+        w._tick()
+        self.assertIn("will ask about t5dr.exe", w.fw_var.get())
+        self.tab.fw_status = fwcheck.Status("blocked", ["game", "launcher"],
+                                            paths={"launcher": r"C:\x\T5DR Online.exe"})
+        w._tick()
+        self.assertIn("t5dr.exe, T5DR Online.exe", w.fw_var.get())
+        for st in (fwcheck.Status("allowed"), fwcheck.Status("off"), fwcheck.Status("unknown"), None):
+            self.tab.fw_status = st
+            w._tick()
+            self.assertEqual(w.fw_var.get(), "")
+        # the joiner never sees it
+        self.tab.fw_status = fwcheck.Status("blocked", ["game"])
+        w.play.set("ended", "stopped")
+        w._tick()
+        w.addr_var.set("203.0.113.5")
+        w.join_button.invoke()
+        w._tick()
+        self.assertEqual(w.fw_var.get(), "")
+
+    # ------------------------------------------------------------------ the remembered address
+    def test_remembered_address(self):
+        w = self.open()
+        self.assertEqual(w.addr_var.get(), "")
+        w.addr_var.set(" 203.0.113.5 ")
+        w.join_button.invoke()
+        play = w.play
+        self.assertEqual(play.calls, [("join", "203.0.113.5")])
+        w._tick()
+        self.assertNotIn("direct_last", self.tab.cfg)          # not before the host answered
+        play.set("opening", "opening", {"name": "Mira"}, address="203.0.113.5:7810")
+        w._tick()
+        self.assertEqual(self.tab.cfg["direct_last"], "203.0.113.5:7810")
+        with open(self.tab.cfg_path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["direct_last"], "203.0.113.5:7810")
+        # never the address in the tab's status line
+        self.assertNotIn("203.0.113.5", self.tab.status_var.get())
+        w.close()
+        w2 = self.open()
+        self.assertEqual(w2.addr_var.get(), "203.0.113.5:7810")
+        w2.close()
+        for bad in ("evil; rm -rf", 12345, ["1.2.3.4"], "1" * 30, "1.2.3", "", None, "1.2.3.4\n"):
+            self.tab.cfg["direct_last"] = bad
+            w3 = self.open()
+            self.assertEqual(w3.addr_var.get(), "", repr(bad))
+            w3.close()
+        # a host's own window never remembers its own address
+        self.tab.cfg.pop("direct_last", None)
+        w4, play4 = self.hosting()
+        play4.set("hosting", "host_wait", address="192.168.1.20")
+        w4._tick()
+        self.assertNotIn("direct_last", self.tab.cfg)
+
+    def test_address_never_in_the_tab_status(self):
+        w, play = self.hosting()
+        play.set("hosting", "host_wait", lan_ip="192.168.1.20", public_ip="203.0.113.5", ports="open")
+        w._tick()
+        for key in list(STATES_FOR) + list(REASONS):
+            play.set(STATES_FOR.get(key, "ended"), key, STATUS_PARAMS)
+            w._tick()
+        text = self.tab.status_var.get()
+        self.assertNotIn("192.168.1.20", text)
+        self.assertNotIn("203.0.113.5", text)
+
+    # ------------------------------------------------------------------ the lobby login while a session runs
+    def test_login_refused_while_busy(self):
+        w, play = self.hosting()
+        self.tab.server_var.set(self.s.addr)
+        self.tab.do_login("guest")
+        self.root.update()
+        self.assertIsNone(self.tab.client)
+        self.assertEqual(self.tab.status_var.get(), "Play by IP is running. Leave it first, then log in.")
+        self.tab.do_login("session", session="x")             # the automatic login: refused without a word
+        self.assertIsNone(self.tab.client)
+        play.set("ended", "stopped")
+        w._tick()
+        self.tab.do_login("guest")
+        self.pump(lambda: self.tab.client is not None and self.tab.client.me is not None)
 
 
+@unittest.skipIf(tk is None, "no tkinter")
+class TextTablesTest(unittest.TestCase):
+    """The tables themselves, without a window."""
 
-class PollTest(unittest.TestCase):
-    def test_error_items_go_to_failed_and_the_poll_reschedules(self):
-        dp = make_window()
-        dp.busy = True
-        dp.q.put(("error", "unreachable", "x"))
-        dp._poll()
-        self.assertEqual(dp.status.get(), t("Could not reach the host. Check the IP address and that the host is hosting."))
-        self.assertFalse(dp.busy)
-        self.assertEqual(dp.win.after_calls[-1][0], tk_direct.POLL_MS)
+    def test_remembered(self):
+        self.assertEqual(tk_direct.remembered("203.0.113.5"), "203.0.113.5")
+        self.assertEqual(tk_direct.remembered("203.0.113.5:7810"), "203.0.113.5:7810")
+        for bad in ("a.b.c.d", "1.2.3", 7, None, "1.2.3.4 ", "1" * 22):
+            self.assertEqual(tk_direct.remembered(bad), "")
 
-    def test_start_items_go_to_start_game(self):
-        dp = make_window()
-        seen = []
-        dp._start_game = lambda role, setup, build: seen.append((role, setup["seed"], build))
-        dp.q.put(("start", "host", {"seed": 7}, "abc123"))
-        dp._poll()
-        self.assertEqual(seen, [("host", 7, "abc123")])
+    def test_address_text(self):
+        self.assertEqual(tk_direct.address_text("10.0.0.2", 7810), "10.0.0.2")
+        self.assertEqual(tk_direct.address_text("10.0.0.2", 9000), "10.0.0.2:9000")
+        self.assertEqual(tk_direct.address_text("10.0.0.2", None), "10.0.0.2")
+        for bad in ("::1", "host", "10.0.0.256", 5, None):
+            self.assertIsNone(tk_direct.address_text(bad, 7810))
 
-    def test_empty_queue_only_reschedules(self):
-        dp = make_window()
-        dp._poll()
-        self.assertEqual(len(dp.win.after_calls), 1)
-
-
-class StartGameTest(unittest.TestCase):
-    def test_joiner_environment_and_status(self):
-        app = FakeApp()
-        dp = make_window(app=app)
-        dp._set_busy(True)
-        dp._start_game("join", setup_line(), "abc123")
-        self.assertEqual(len(app.envs), 1)
-        env = app.envs[0]
-        self.assertEqual(env["T5_NET_MODE"], "join")
-        self.assertEqual(env["T5_NET_PORT"], str(tk_direct.JOIN_UDP))
-        self.assertEqual(env["T5_NET_PEER"], "203.0.113.7:7811")
-        self.assertEqual(env["T5_NET_BUILD"], "abc123")
-        self.assertFalse(dp.busy)
-        self.assertEqual(dp.status.get(), t("Game started. You play as {role}, casual, input delay {delay} frames.",
-                                            role=t("guest"), delay=2))
-
-    def test_host_uses_the_host_game_port(self):
-        app = FakeApp()
-        dp = make_window(app=app)
-        dp._start_game("host", setup_line(), "abc123")
-        self.assertEqual(app.envs[0]["T5_NET_MODE"], "host")
-        self.assertEqual(app.envs[0]["T5_NET_PORT"], str(tk_direct.HOST_UDP))
-
-    def test_no_game_says_so(self):
-        dp = make_window(app=FakeApp(returns=None))
-        dp._start_game("join", setup_line(), "abc123")
-        self.assertEqual(dp.status.get(), t("The game did not start. See the launcher's status line."))
-
-
-class RunningGameGuardTest(unittest.TestCase):
-    """start_game hands back a game that is already running, so the window refuses before any setup."""
-
-    def test_join_refused_while_a_game_runs(self):
-        app = FakeApp(game=FakeGame(True))
-        dp = make_window(app=app)
-        dp.ip_var.set("203.0.113.7")
-        dp.start_join()
-        self.assertEqual(dp.status.get(), t("A game is already running in this launcher. Close it first."))
-        self.assertFalse(dp.busy)
-        self.assertEqual(app.envs, [])
-
-    def test_host_refused_while_a_game_runs(self):
-        app = FakeApp(game=FakeGame(True))
-        dp = make_window(app=app)
-        dp.start_host()
-        self.assertEqual(dp.status.get(), t("A game is already running in this launcher. Close it first."))
-        self.assertIsNone(dp.server)                            # no listening socket was opened
-        self.assertFalse(dp.busy)
-
-    def test_a_finished_game_does_not_block(self):
-        dp = make_window(app=FakeApp(game=FakeGame(False)), tab=FakeTab(build=(None, "The game is not built.")))
-        dp.ip_var.set("203.0.113.7")
-        dp.start_join()
-        self.assertEqual(dp.status.get(), "The game is not built.")   # the build check is next, not the guard
-
-    def test_no_game_attribute_does_not_block(self):
-        dp = make_window(app=object(), tab=FakeTab(build=(None, "The game is not built.")))
-        self.assertFalse(dp._game_running())
-
-    def test_empty_ip_is_asked_for_first(self):
-        dp = make_window(app=FakeApp(game=FakeGame(True)))
-        dp.start_join()
-        self.assertEqual(dp.status.get(), t("Type the host's IP address first."))
-
-
-class ButtonWiringTest(unittest.TestCase):
-    """The Online tab's guest pane opens the window (tk_views.py builds the widgets; a display is not needed to
-    check the source line that connects them)."""
-
-    def test_guest_pane_button_calls_open_window(self):
-        here = os.path.dirname(os.path.abspath(__file__))
-        path = os.path.join(here, os.pardir, "t5lobby", "tk_views.py")
-        with open(path, encoding="utf-8") as f:
-            src = f.read()
-        self.assertIn("from . import tk_direct", src)
-        self.assertIn('t("Play by IP")', src)
-        self.assertIn("tk_direct.open_window(tab)", src)
+    def test_every_reason_and_status_has_its_own_entry(self):
+        for key in list(STATES_FOR) + list(REASONS) + ["ended"]:
+            self.assertIn(key, tk_direct.STATUS)
 
 
 if __name__ == "__main__":

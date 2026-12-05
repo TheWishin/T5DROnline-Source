@@ -337,6 +337,12 @@ class OnlineTab:
         self.tours = tk_tour.TourController(self)    # tournaments: the page, the calls (docs/TOURNAMENTS.md)
         self.search = tk_search.SearchOptions(self)  # search options, area, language (docs/ONLINE.md)
         self.forget = tk_forget.ForgetUI(self)       # "Remove my data" (docs/ONLINE.md)
+        # Play by IP (tk_direct.py, docs/ONLINE.md "Play by IP"): its window, and hooks for tests / e2e / the layout
+        # walk (the controller factory, the MatchDriver hook, an inbound firewall stand-in for the UDP opening)
+        self.direct = None
+        self.direct_driver_hook = None
+        self.direct_play_factory = None
+        self.direct_test_inbound = None
         self._cfg_removed = False                     # online.json was removed there: not written again until a login
         self.fw_check = fwcheck.check    # the read-only firewall check (tests replace it)
         self.fw_status = None            # fwcheck.Status of the last check (None: not checked yet)
@@ -951,6 +957,12 @@ class OnlineTab:
 
     def do_login(self, mode, session=None):
         if self._login_busy or self.client is not None:
+            return
+        d = getattr(self, "direct", None)
+        if d is not None and d.busy:
+            # a Play by IP session drives its own game: two drivers must never share the launcher's game
+            if mode != "session":
+                self.status(t("Play by IP is running. Leave it first, then log in."), error=True)
             return
         if mode != "session":
             self._relogin_at = None                 # the player logs in by hand
@@ -3186,6 +3198,13 @@ class OnlineTab:
             except (tk.TclError, ValueError):
                 pass
             self._after = None
+        direct = getattr(self, "direct", None)
+        if direct is not None:               # Play by IP: hosting, its session, its game, the router ports
+            try:
+                direct.close()
+            except Exception:   # noqa: BLE001 -- closing the launcher must always finish
+                pass
+            self.direct = None
         self.spec.stop()
         self._stop_presence(wait=True)
         self.view.close()

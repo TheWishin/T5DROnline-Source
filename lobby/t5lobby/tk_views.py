@@ -495,8 +495,6 @@ class OnlineView:
         tab.b_guest = ttk.Button(pg, text=t("Play as guest"), style="Card.Accent.TButton",
                                  command=lambda: tab.do_login("guest"))
         tab.b_guest.grid(row=1, column=0, sticky="e", pady=(px(12), 0))
-        tab.b_direct = ttk.Button(pg, text=t("Play by IP"), command=lambda: tk_direct.open_window(tab))
-        tab.b_direct.grid(row=2, column=0, sticky="e", pady=(px(8), 0))
         self.wrap(ttk.Label(card, style="Card.Faint.TLabel", justify="left", text=t(
             "Passwords are only sent to servers on this PC / your network, or over an encrypted (TLS) connection.")),
                   card, 40).grid(row=6, column=0, sticky="w", pady=(px(14), 0))
@@ -523,8 +521,21 @@ class OnlineView:
         self.host_label = self.wrap(ttk.Label(hc, textvariable=self.host_var, style="Card.Accent.TLabel",
                                               justify="left"), hc, 36)
 
+        # Play by IP (docs/ONLINE.md "Play by IP"): two friends, no lobby server; visible in every login mode
+        dc = self.card(side, pad=16)
+        dc.grid(row=1, column=0, sticky="we", pady=(px(12), 0))
+        dc.columnconfigure(0, weight=1)
+        ttk.Label(dc, text=t("Play by IP").upper(), style="Card.Caps.TLabel").grid(row=0, column=0, sticky="w")
+        self.wrap(ttk.Label(dc, style="Card.Muted.TLabel", justify="left", text=t(
+            "Play a friend directly by address. No account and no lobby server.")),
+                  dc, 36).grid(row=1, column=0, sticky="w", pady=(px(4), px(8)))
+        tab.b_direct = ttk.Button(dc, text=t("Play by IP"), style="Card.TButton",
+                                  command=lambda: tk_direct.open_window(tab))
+        tab.b_direct.grid(row=2, column=0, sticky="w")
+        self.direct_card = dc
+
         how = self.card(side, pad=16)
-        how.grid(row=1, column=0, sticky="we", pady=(px(12), 0))
+        how.grid(row=2, column=0, sticky="we", pady=(px(12), 0))
         how.columnconfigure(1, weight=1)
         ttk.Label(how, text=t("How it works").upper(), style="Card.Caps.TLabel").grid(
             row=0, column=0, columnspan=2, sticky="w", pady=(0, px(6)))

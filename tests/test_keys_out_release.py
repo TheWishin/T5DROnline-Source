@@ -370,6 +370,13 @@ class FindOnEveryPath(Tmp):
         super().setUp()
         self.consts = synthetic_consts()
         self.m = uk.Matcher(self.consts)
+        # The zip trim's own guard (release-125's check_trimmed, run by check_stage) wants the kept build tools
+        # in the staged folder; these tests stage three files and count the matcher only. tests/test_zip_trim.py
+        # covers that guard. A no-op where the tool has no such guard.
+        if hasattr(pr, "check_trimmed"):
+            p = mock.patch.object(pr, "check_trimmed", lambda stage, *a, **k: None)
+            p.start()
+            self.addCleanup(p.stop)
 
     def source(self, stack):
         stack.enter_context(mock.patch.object(pr, "upstream_source", lambda a: self.tmp))

@@ -485,7 +485,10 @@ class DirectPlay:
         """One of the driver's "Result sent ... waiting for the lobby" lines (English or translated)."""
         try:
             from .i18n import t
-            forms = [t(_LOBBY_WAIT_TEXTS[0]), t(_LOBBY_WAIT_TEXTS[1], frames="\x00")]
+            # literal texts (the driver's own), so the catalog check sees no t(variable) here
+            forms = [t("Result sent; waiting for the lobby..."),
+                     t("Result sent (the games went out of sync on {frames} frames); waiting for the lobby...",
+                       frames="\x00")]
         except Exception:  # noqa: BLE001
             forms = []
         forms += [_LOBBY_WAIT_TEXTS[0], _LOBBY_WAIT_TEXTS[1].replace("{frames}", "\x00")]

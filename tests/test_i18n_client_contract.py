@@ -79,6 +79,8 @@ with mock.patch("socket.socket", side_effect=AssertionError("no networking")):
         if name == "online lobby":
             raise LobbyReached
     walk.screen = screen
+    # The Play by IP window between the two screens is a Tk window of its own (covered by the layout walk itself).
+    walk._direct = lambda tab: None
     with mock.patch.object(tk_tab.tklist, "sync", side_effect=record):
         try:
             walk._online()

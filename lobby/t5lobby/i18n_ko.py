@@ -3011,51 +3011,153 @@ MESSAGES.update({
     "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
         '슬롯 {n}의 의상을 지금의 오프라인 의상으로 바꿀까요? 슬롯의 이전 의상은 먼저 save-backups에 백업됩니다.',
 })
-
-# Play by IP (lobby/t5lobby/tk_direct.py, tk_views.py guest pane)
+# ---- Play by IP (lobby/t5lobby/tk_direct.py window, tk_views.py card in the login view's side column):
+#      two friends play with no lobby server; status / reason / port lines of DESIGN_P1 7
 MESSAGES.update({
-    "Cannot listen on TCP port {port}: {error}":
-        "TCP 포트 {port}을(를) 열 수 없습니다: {error}",
-    "Connecting to {ip}...":
-        "{ip}에 연결하는 중...",
-    "Could not reach the host. Check the IP address and that the host is hosting.":
-        "호스트에 연결할 수 없습니다. IP 주소와 호스트가 호스팅 중인지 확인하세요.",
-    "Game started. You play as {role}, casual, input delay {delay} frames.":
-        "게임이 시작되었습니다. 역할: {role}, 캐주얼, 입력 지연 {delay} 프레임.",
+    "A game is already running. Close it first.":
+        "이미 게임이 실행 중입니다. 먼저 닫으세요.",
+    "Asking your router to open the ports...":
+        "공유기에 포트를 열도록 요청하는 중...",
+    "Connected to {name}. Opening the game connection...":
+        "{name}님과 연결되었습니다. 게임 연결을 여는 중...",
+    "Connecting to the host...":
+        "호스트에 연결하는 중...",
+    "Could not reach the host. Check the address, and that the host pressed Host and opened TCP port {port}.":
+        "호스트에 연결할 수 없습니다. 주소를 확인하고, 호스트가 호스트 버튼을 눌러 TCP 포트 {port}을(를) 열었는지 확인하세요.",
+    "Draw against {name}.":
+        "{name}님과 무승부입니다.",
     "Host":
         "호스트",
-    "Host's IP address:":
-        "호스트의 IP 주소:",
+    "Host a match, or type your friend's address and press Join.":
+        "매치를 호스트하거나, 친구의 주소를 입력하고 참가를 누르세요.",
+    "Host's address:":
+        "호스트 주소:",
     "Hosting stopped.":
-        "호스팅이 중지되었습니다.",
+        "호스트를 중지했습니다.",
+    "IPv6 addresses do not work here. Ask the host for an IPv4 address.":
+        "IPv6 주소는 여기서 쓸 수 없습니다. 호스트에게 IPv4 주소를 물어보세요.",
+    "In the same home network your friend types: {lan}":
+        "같은 집 네트워크라면 친구는 이 주소를 입력합니다: {lan}",
     "Join":
         "참가",
-    "No answer from the other PC. Check the IP address and that the host's ports are open.":
-        "상대 PC에서 응답이 없습니다. IP 주소와 호스트의 포트가 열려 있는지 확인하세요.",
-    "Play a friend directly by IP address. No account and no lobby server: a casual match, not reported anywhere. One of you hosts, the other types the host's IP address. The host's router must forward TCP 7810 and UDP 7811.":
-        "친구와 IP 주소로 직접 대전합니다. 계정과 로비 서버가 필요 없는 캐주얼 대전이며 어디에도 기록되지 않습니다. 한 명이 호스트하고 다른 한 명이 호스트의 IP 주소를 입력합니다. 호스트의 라우터에서 TCP 7810과 UDP 7811을 포워딩해야 합니다.",
+    "Leave the match? Your game closes and the session ends for both of you.":
+        "매치를 나갈까요? 게임이 닫히고 두 사람 모두 세션이 끝납니다.",
+    "Log out of the lobby first. Play by IP works without a server.":
+        "먼저 로비에서 로그아웃하세요. IP로 대전은 서버 없이 작동합니다.",
+    "Match over. Waiting for the result...":
+        "매치가 끝났습니다. 결과를 기다리는 중...",
+    "Measuring the connection to {name}...":
+        "{name}님과의 연결을 측정하는 중...",
+    "Nobody joined for 30 minutes. Hosting stopped and the ports are closed again.":
+        "30분 동안 아무도 참가하지 않았습니다. 호스트를 중지하고 포트를 다시 닫았습니다.",
+    "Nobody pressed Play again. To play on, press Host and Join again.":
+        "아무도 다시 대전을 누르지 않았습니다. 계속하려면 호스트와 참가를 다시 누르세요.",
+    "Only the host needs open ports: TCP {tcp} and UDP {udp}. The launcher asks your router to open them when Settings allow it.":
+        "포트를 열어야 하는 것은 호스트뿐입니다: TCP {tcp}와 UDP {udp}. 설정에서 허용하면 런처가 공유기에 포트를 열도록 요청합니다.",
+    "Other connections turned away: {count}":
+        "거부한 다른 연결: {count}",
+    "Play a friend directly by address. No account and no lobby server.":
+        "친구와 주소로 직접 대전합니다. 계정도 로비 서버도 필요 없습니다.",
+    "Play a friend directly, with no account and no lobby server. Casual matches only; nothing is reported anywhere. One of you hosts, the other types the host's address.":
+        "친구와 직접 대전합니다. 계정도 로비 서버도 필요 없습니다. 일반 매치만 가능하며 어디에도 기록되지 않습니다. 한 명이 호스트하고, 다른 한 명이 호스트의 주소를 입력합니다.",
+    "Play again":
+        "다시 대전",
     "Play by IP":
-        "IP로 플레이",
-    "Play by IP failed: {error}":
-        "IP로 플레이 실패: {error}",
-    "Start hosting":
-        "호스팅 시작",
-    "The game did not start. See the launcher's status line.":
-        "게임이 시작되지 않았습니다. 런처의 상태 줄을 확인하세요.",
-    "Type the host's IP address first.":
-        "먼저 호스트의 IP 주소를 입력하세요.",
-    "Waiting for your friend. Your address on this network: {ip}. Give your friend your public IP address if you are not on the same network.":
-        "친구를 기다리는 중입니다. 이 네트워크에서의 내 주소: {ip}. 같은 네트워크가 아니라면 친구에게 공인 IP 주소를 알려 주세요.",
-    "Waiting for your friend...":
-        "친구를 기다리는 중...",
-    "Your address on this network: {ip}":
-        "이 네트워크에서의 내 주소: {ip}",
-    "Your friend has another build of the game. Both need the same version.":
-        "친구의 게임 빌드가 다릅니다. 둘 다 같은 버전이어야 합니다.",
-    "Your friend's launcher is too old or too new for Play by IP.":
-        "친구의 런처 버전이 IP로 플레이하기에 너무 낮거나 높습니다.",
-    "host":
-        "호스트",
-    "A game is already running in this launcher. Close it first.":
-        "이 런처에서 이미 게임이 실행 중입니다. 먼저 닫으세요.",
+        "IP로 대전",
+    "Play by IP is not available in this launcher.":
+        "이 런처에서는 IP로 대전을 쓸 수 없습니다.",
+    "Play by IP is running. Leave it first, then log in.":
+        "IP로 대전이 실행 중입니다. 먼저 끝낸 뒤 로그인하세요.",
+    "Play by IP stopped. Press Host or Join again.":
+        "IP로 대전이 중지되었습니다. 호스트 또는 참가를 다시 누르세요.",
+    "Playing against {name}.":
+        "{name}님과 대전 중입니다.",
+    "Playing against {name}. The launchers lost their connection: the match goes on, but Play again will not be offered.":
+        "{name}님과 대전 중입니다. 런처끼리의 연결이 끊겼습니다: 매치는 계속되지만 다시 대전은 제공되지 않습니다.",
+    "Router ports are turned off in Settings. Forward TCP {tcp} and UDP {udp} to this PC ({lan}) in the router.":
+        "설정에서 공유기 포트가 꺼져 있습니다. 공유기에서 TCP {tcp}와 UDP {udp}를 이 PC({lan})로 포워딩하세요.",
+    "Router ports are turned off in Settings. Forward TCP {tcp} and UDP {udp} to this PC in the router.":
+        "설정에서 공유기 포트가 꺼져 있습니다. 공유기에서 TCP {tcp}와 UDP {udp}를 이 PC로 포워딩하세요.",
+    "Starting the match against {name}...":
+        "{name}님과의 매치를 시작하는 중...",
+    "Starting the match against {name}: ping {ms} ms, input delay {delay} frames.":
+        "{name}님과의 매치를 시작하는 중: 핑 {ms}ms, 입력 지연 {delay}프레임.",
+    "TCP port {port} is in use on this PC. Close the other program and press Host again.":
+        "이 PC에서 TCP 포트 {port}을(를) 이미 사용 중입니다. 다른 프로그램을 닫고 호스트를 다시 누르세요.",
+    "The connection to the other PC was lost.":
+        "다른 PC와의 연결이 끊겼습니다.",
+    "The game cannot continue this session. To play on, press Host and Join again.":
+        "게임이 이 세션을 이어갈 수 없습니다. 계속하려면 호스트와 참가를 다시 누르세요.",
+    "The game did not start.":
+        "게임이 시작되지 않았습니다.",
+    "The host answered, but its UDP port {port} is not open. The host must open UDP {port} too.":
+        "호스트가 응답했지만 UDP 포트 {port}이(가) 열려 있지 않습니다. 호스트가 UDP {port}도 열어야 합니다.",
+    "The host could not connect to this PC twice. Wait a minute, then try again.":
+        "호스트가 이 PC에 두 번 연결하지 못했습니다. 1분 기다린 뒤 다시 시도하세요.",
+    "The host is busy with another player. Try again in a moment.":
+        "호스트가 다른 플레이어와 연결 중입니다. 잠시 후 다시 시도하세요.",
+    "The match against {name} did not count: the connection between the games failed.":
+        "{name}님과의 매치는 무효입니다: 게임 간 연결에 실패했습니다.",
+    "The match against {name} did not count: the two games did not agree.":
+        "{name}님과의 매치는 무효입니다: 두 게임의 상태가 일치하지 않았습니다.",
+    "The other PC answered, but not like a T5DR Online host.":
+        "다른 PC가 응답했지만 T5DR Online 호스트의 응답이 아니었습니다.",
+    "The other PC sent something this version does not understand. Both players need the same version.":
+        "다른 PC가 이 버전이 이해하지 못하는 내용을 보냈습니다. 두 플레이어 모두 같은 버전이어야 합니다.",
+    "The other launcher is a different version. Both players need the same version of T5DR Online.":
+        "상대 런처의 버전이 다릅니다. 두 플레이어 모두 같은 버전의 T5DR Online이 필요합니다.",
+    "The session is over.":
+        "세션이 끝났습니다.",
+    "The two game builds differ. Both players need the same version of T5DR Online and the same game.":
+        "두 게임의 빌드가 다릅니다. 두 플레이어 모두 같은 버전의 T5DR Online과 같은 게임이 필요합니다.",
+    "Type the host's address in numbers, like 203.0.113.5 or 203.0.113.5:7810.":
+        "호스트 주소를 숫자로 입력하세요. 예: 203.0.113.5 또는 203.0.113.5:7810.",
+    "UDP port {port} is in use on this PC. Close the other program and try again.":
+        "이 PC에서 UDP 포트 {port}을(를) 이미 사용 중입니다. 다른 프로그램을 닫고 다시 시도하세요.",
+    "Waiting for your friend. Tell them your address.":
+        "친구를 기다리는 중입니다. 친구에게 주소를 알려 주세요.",
+    "Waiting for {name} to play again...":
+        "{name}님이 다시 대전하기를 기다리는 중...",
+    "Windows Firewall blocks {program}. Your friend cannot connect until you allow it for this network.":
+        "Windows 방화벽이 {program}을(를) 차단하고 있습니다. 이 네트워크에서 허용하기 전에는 친구가 연결할 수 없습니다.",
+    "Windows Firewall will ask about {program}. Choose Allow, or your friend cannot connect.":
+        "Windows 방화벽이 {program}에 대해 물어봅니다. 액세스 허용을 선택하세요. 그렇지 않으면 친구가 연결할 수 없습니다.",
+    "You are joining (player 2).":
+        "참가하는 쪽입니다 (플레이어 2).",
+    "You are the host (player 1).":
+        "호스트입니다 (플레이어 1).",
+    "You left the match.":
+        "매치에서 나갔습니다.",
+    "You left. The session is over.":
+        "나갔습니다. 세션이 끝났습니다.",
+    "You lost against {name}.":
+        "{name}님에게 패배했습니다.",
+    "You lost {mine}-{theirs} against {name}.":
+        "{name}님에게 {mine}-{theirs}로 패배했습니다.",
+    "You won against {name}.":
+        "{name}님에게 승리했습니다.",
+    "You won {mine}-{theirs} against {name}.":
+        "{name}님에게 {mine}-{theirs}로 승리했습니다.",
+    "Your internet provider gives you no public IPv4 address of your own (DS-Lite or CGNAT). Friends outside your home probably cannot connect to this PC. Let your friend host.":
+        "인터넷 회사가 이 집만의 공인 IPv4 주소를 주지 않습니다 (DS-Lite 또는 CGNAT). 집 밖의 친구는 이 PC에 접속하지 못할 가능성이 큽니다. 친구가 호스트하게 하세요.",
+    "Your router did not open the ports. Forward TCP {tcp} and UDP {udp} to this PC ({lan}) in the router.":
+        "공유기가 포트를 열지 않았습니다. 공유기에서 TCP {tcp}와 UDP {udp}를 이 PC({lan})로 포워딩하세요.",
+    "Your router did not open the ports. Forward TCP {tcp} and UDP {udp} to this PC in the router.":
+        "공유기가 포트를 열지 않았습니다. 공유기에서 TCP {tcp}와 UDP {udp}를 이 PC로 포워딩하세요.",
+    "Your router opened the ports. Read your public address from the router's status page.":
+        "공유기가 포트를 열었습니다. 공인 주소는 공유기의 상태 페이지에서 확인하세요.",
+    "Your router opened the ports. Your friend types: {address}":
+        "공유기가 포트를 열었습니다. 친구가 입력할 주소: {address}",
+    "{name} closed the game. The session is over.":
+        "{name}님이 게임을 닫았습니다. 세션이 끝났습니다.",
+    "{name} is connecting...":
+        "{name}님이 연결하는 중...",
+    "{name} left the match.":
+        "{name}님이 매치에서 나갔습니다.",
+    "{name} left. The session is over.":
+        "{name}님이 나갔습니다. 세션이 끝났습니다.",
+    "{name} reached you, but UDP port {port} did not get through. Check that UDP {port} is forwarded to this PC.":
+        "{name}님이 연결해 왔지만 UDP 포트 {port}이(가) 통과하지 못했습니다. UDP {port}이(가) 이 PC로 포워딩되어 있는지 확인하세요.",
+    "{name} wants to play again.":
+        "{name}님이 다시 대전하고 싶어 합니다.",
 })

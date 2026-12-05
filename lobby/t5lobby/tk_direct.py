@@ -150,7 +150,7 @@ STATUS = {
     "restart": lambda p: t("The game cannot continue this session. To play on, press Host and Join again."),
     "unreachable": lambda p: t("Could not reach the host. Check the address, and that the host pressed Host and "
                                "opened TCP port {port}.", port=p.port or DEFAULT_TCP),
-    "no_answer": lambda p: t("The other PC did not answer like a T5DR Online host."),
+    "no_answer": lambda p: t("The other PC answered, but not like a T5DR Online host."),
     "version": lambda p: t("The other launcher is a different version. Both players need the same version of "
                            "T5DR Online."),
     "build": lambda p: t("The two game builds differ. Both players need the same version of T5DR Online and the "
@@ -212,7 +212,7 @@ def ports_text(info):
                  "router.", tcp=tcp, udp=udp)
     if key == "shared":
         return t("Your internet provider gives you no public IPv4 address of your own (DS-Lite or CGNAT). Friends "
-                 "outside your home probably cannot reach this PC. Let your friend host.")
+                 "outside your home probably cannot connect to this PC. Let your friend host.")
     return ""
 
 

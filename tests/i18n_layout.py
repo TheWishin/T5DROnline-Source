@@ -38,6 +38,7 @@ for sub in ("tools", "lobby", "launcher", "tests"):
 os.environ.setdefault("T5_PAD_NAV", "0")        # no controller thread in the Online tab
 os.environ["T5_NOTIFY"] = "0"                   # no chime, no taskbar flash on this PC
 os.environ.setdefault("T5_FW_CHECK", "0")       # the Online tab's firewall hint never reads this PC's firewall
+os.environ["T5_PORTMAP"] = "0"                  # Play by IP never asks this PC's router to open ports
 
 import tkinter as tk  # noqa: E402
 import tkinter.font as tkfont  # noqa: E402
@@ -421,6 +422,45 @@ MY_ROOM = {"id": "r5", "name": "Friday Night Community", "size": 8, "rotation": 
            "line": ["x0", "x1", "p1", "x2", "x3", "x4", "x5"], "playing": ["x0", "x1"], "next": None, "watch": True}
 
 
+class DirectPlay:
+    """A Play by IP controller (DESIGN_P1 3.2) that only holds the state the window shows: the walk sets state, status
+    and info itself (tab.direct_play_factory). Nothing listens, connects or asks a router."""
+
+    def __init__(self, **kw):
+        self.kw = kw
+        self.state, self.status, self.info, self.driver = "idle", ("idle", {}), {}, None
+
+    @property
+    def busy(self):
+        return self.state not in ("idle", "ended")
+
+    def host(self):
+        self.state, self.status = "hosting", ("host_wait", {})
+        return True
+
+    def join(self, address):
+        self.state, self.status = "connecting", ("join_connecting", {})
+        return True
+
+    def stop(self):
+        self.state, self.status = "ended", ("stopped", {})
+
+    def play_again(self):
+        self.status = ("again_wait", self.status[1])
+
+    def tick(self):
+        return False
+
+    def close(self, wait=3.0):
+        self.state = "ended"
+
+
+def hidden_window(parent):
+    w = tk.Toplevel(parent)
+    w.withdraw()
+    return w
+
+
 def tournament():
     """A running double-elimination tournament of four as the server shows it (the real bracket engine): a set
     decided, one being played, one called, a disqualification -- every word the Tournaments page draws."""
@@ -650,7 +690,8 @@ class Walk:
         app = self.app
         app.nb.select(app.tabs["online"])
         tab = app.online
-        self.screen("online login")
+        self.screen("online login")           # (with the Play by IP card in the side column)
+        self._direct(tab)
         tab.client = Client()
         tab.call = lambda fn, *a, then=None, fail=None: then(fn(*a)) if then else fn(*a)
         tab._set_account_view(True)
@@ -873,6 +914,84 @@ class Walk:
             tab.stats.mode_var.set(mode)
             tab.stats.fill()
             self.screen(f"online stats ({mode})")
+
+    def _direct(self, tab):
+        """The Play by IP window (tk_direct.py, withdrawn) through a fake controller: idle, the not-built guard,
+        hosting with the longest address, port, firewall and turned-away lines, a joining error, every status and
+        reason key, and a result with Play again and Leave."""
+        from t5lobby import tk_direct
+        saved = (tab.new_window, tab.direct_play_factory, tab._build_info, tab.fw_status)
+        name = _LONG[0]
+        launcher_exe = "C:\\Games\\T5DR Online\\T5DR Online.exe"
+        tab.new_window = hidden_window
+        tab.direct_play_factory = DirectPlay
+        w = None
+        try:
+            w = tk_direct.open_window(tab)
+            self.screen("play by IP window", w.window)
+            w.do_host()                         # the game is not built in the walk's folder: the tab's own sentence
+            self.screen("play by IP window, not built", w.window)
+            tab._build_info = lambda: (types.SimpleNamespace(build_id="b1"), None)
+            w.do_host()
+            play = w.play
+            # the host's lines with the longest values they can get: an address with a port, every port key, both
+            # programs behind the firewall, a six-digit count of strangers turned away
+            tab.fw_status = types.SimpleNamespace(state="blocked", blocked=("game", "launcher"), programs={},
+                                                  paths={"launcher": launcher_exe})
+            base = {"lan_ip": "192.168.100.200", "tcp": 65535, "udp": 65535, "strangers": 999999}
+            for ports, extra in (("off", {}), ("none", {}), ("open", {"public_ip": "203.255.255.255",
+                                                                       "tcp_ext": 65534}),
+                                 ("open_noaddr", {}), ("working", {}), ("shared", {})):
+                play.info = dict(base, ports=ports, **extra)
+                w.repaint(force=True)
+                self.screen(f"play by IP window, hosting (ports {ports})", w.window)
+            tab.fw_status = types.SimpleNamespace(state="ask", blocked=(), programs={"game": "ask", "launcher": "ask"},
+                                                  paths={"launcher": launcher_exe})
+            play.status = ("host_candidate", {"name": name})
+            w.repaint(force=True)
+            self.screen("play by IP window, hosting (firewall asks, a friend connecting)", w.window)
+            play.stop()
+            tab.fw_status = None
+            # joining: the remembered-address field with the longest address, then the host cannot be reached
+            w.addr_var.set("255.255.255.255:65535")
+            w.do_join()
+            play = w.play
+            self.screen("play by IP window, joining", w.window)
+            play.state, play.status = "ended", ("unreachable", {"port": 65535})
+            w.repaint(force=True)
+            self.screen("play by IP window, joining error", w.window)
+            # every status and reason key once, with the longest parameters
+            params = {"name": name, "ms": 9999, "delay": 99, "mine": 99, "theirs": 99, "port": 65535}
+            for key in tk_direct.STATUS:
+                if key.startswith("result") or key.startswith("again"):
+                    state = "result"
+                elif key in ("starting", "measuring", "opening"):
+                    state = "starting"
+                elif key.startswith("playing"):
+                    state = "playing"
+                elif key in ("host_wait", "host_candidate"):
+                    state = "hosting"
+                elif key == "join_connecting":
+                    state = "connecting"
+                else:
+                    state = "ended"
+                w.role = "host" if key in ("host_wait", "host_candidate", "udp_host", "stopped", "host_timeout",
+                                           "port_tcp_busy") else "join"
+                play.state, play.status, play.info = state, (key, dict(params)), {}
+                w.repaint(force=True)
+                self.screen(f"play by IP window, {key}", w.window)
+            # a result with both buttons (Play again and Leave) enabled
+            w.role = "join"
+            play.state, play.status, play.info = "result", ("result_won", dict(params)), {"again": True}
+            w._voted = False
+            w.repaint(force=True)
+            if "disabled" in w.again_button.state() or "disabled" in w.leave_button.state():
+                self.cut[("play by IP window, result", "buttons", str(w.again_button), "")] = (1, 0, "Play again")
+            self.screen("play by IP window, result", w.window)
+        finally:
+            if w is not None:
+                w.close()
+            tab.new_window, tab.direct_play_factory, tab._build_info, tab.fw_status = saved
 
     def _windows(self, d):
         """The Controls window (fake controllers), the problem report and the update offer: windows of their own,

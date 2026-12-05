@@ -3172,51 +3172,153 @@ MESSAGES.update({
     "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
         'Die Kostüme in Slot {n} durch deine aktuellen Offline-Kostüme ersetzen? Die alten Kostüme des Slots werden vorher in save-backups gesichert.',
 })
-
-# Play by IP (lobby/t5lobby/tk_direct.py, tk_views.py guest pane)
+# ---- Play by IP (lobby/t5lobby/tk_direct.py window, tk_views.py card in the login view's side column):
+#      two friends play with no lobby server; status / reason / port lines of DESIGN_P1 7
 MESSAGES.update({
-    "Cannot listen on TCP port {port}: {error}":
-        "Kann TCP-Port {port} nicht öffnen: {error}",
-    "Connecting to {ip}...":
-        "Verbinde mit {ip}...",
-    "Could not reach the host. Check the IP address and that the host is hosting.":
-        "Der Host ist nicht erreichbar. Prüfe die IP-Adresse und ob der Host gerade hostet.",
-    "Game started. You play as {role}, casual, input delay {delay} frames.":
-        "Spiel gestartet. Du spielst als {role}, Casual, Eingabeverzögerung {delay} Frames.",
+    "A game is already running. Close it first.":
+        "Es läuft schon ein Spiel. Schließe es zuerst.",
+    "Asking your router to open the ports...":
+        "Dein Router wird gebeten, die Ports zu öffnen...",
+    "Connected to {name}. Opening the game connection...":
+        "Mit {name} verbunden. Die Spielverbindung wird geöffnet...",
+    "Connecting to the host...":
+        "Verbinde mit dem Host...",
+    "Could not reach the host. Check the address, and that the host pressed Host and opened TCP port {port}.":
+        "Der Host ist nicht erreichbar. Prüfe die Adresse und ob der Host „Hosten“ gedrückt und TCP-Port {port} geöffnet hat.",
+    "Draw against {name}.":
+        "Unentschieden gegen {name}.",
     "Host":
-        "Host",
-    "Host's IP address:":
-        "IP-Adresse des Hosts:",
+        "Hosten",
+    "Host a match, or type your friend's address and press Join.":
+        "Hoste ein Match oder gib die Adresse deines Freundes ein und drücke „Beitreten“.",
+    "Host's address:":
+        "Adresse des Hosts:",
     "Hosting stopped.":
-        "Hosting beendet.",
+        "Hosten beendet.",
+    "IPv6 addresses do not work here. Ask the host for an IPv4 address.":
+        "IPv6-Adressen gehen hier nicht. Frag den Host nach einer IPv4-Adresse.",
+    "In the same home network your friend types: {lan}":
+        "Im selben Heimnetz gibt dein Freund ein: {lan}",
     "Join":
         "Beitreten",
-    "No answer from the other PC. Check the IP address and that the host's ports are open.":
-        "Keine Antwort vom anderen PC. Prüfe die IP-Adresse und ob die Ports des Hosts offen sind.",
-    "Play a friend directly by IP address. No account and no lobby server: a casual match, not reported anywhere. One of you hosts, the other types the host's IP address. The host's router must forward TCP 7810 and UDP 7811.":
-        "Spiele einen Freund direkt über seine IP-Adresse. Kein Konto und kein Lobby-Server: ein Casual-Match, das nirgends gemeldet wird. Einer von euch hostet, der andere gibt die IP-Adresse des Hosts ein. Der Router des Hosts muss TCP 7810 und UDP 7811 weiterleiten.",
+    "Leave the match? Your game closes and the session ends for both of you.":
+        "Das Match verlassen? Dein Spiel schließt sich und die Sitzung endet für euch beide.",
+    "Log out of the lobby first. Play by IP works without a server.":
+        "Melde dich zuerst von der Lobby ab. Per IP spielen geht ohne Server.",
+    "Match over. Waiting for the result...":
+        "Match vorbei. Warte auf das Ergebnis...",
+    "Measuring the connection to {name}...":
+        "Messe die Verbindung zu {name}...",
+    "Nobody joined for 30 minutes. Hosting stopped and the ports are closed again.":
+        "30 Minuten lang ist niemand beigetreten. Hosten beendet, die Ports sind wieder zu.",
+    "Nobody pressed Play again. To play on, press Host and Join again.":
+        "Niemand hat „Nochmal spielen“ gedrückt. Um weiterzuspielen, drückt wieder „Hosten“ und „Beitreten“.",
+    "Only the host needs open ports: TCP {tcp} and UDP {udp}. The launcher asks your router to open them when Settings allow it.":
+        "Nur der Host braucht offene Ports: TCP {tcp} und UDP {udp}. Der Launcher bittet deinen Router, sie zu öffnen, wenn die Einstellungen es erlauben.",
+    "Other connections turned away: {count}":
+        "Andere Verbindungen abgewiesen: {count}",
+    "Play a friend directly by address. No account and no lobby server.":
+        "Spiele direkt gegen einen Freund, nur mit seiner Adresse. Kein Konto und kein Lobby-Server.",
+    "Play a friend directly, with no account and no lobby server. Casual matches only; nothing is reported anywhere. One of you hosts, the other types the host's address.":
+        "Spiele direkt gegen einen Freund, ohne Konto und ohne Lobby-Server. Nur Casual-Matches; nichts wird irgendwo gemeldet. Einer von euch hostet, der andere gibt die Adresse des Hosts ein.",
+    "Play again":
+        "Nochmal spielen",
     "Play by IP":
-        "Nach IP spielen",
-    "Play by IP failed: {error}":
-        "Nach IP spielen fehlgeschlagen: {error}",
-    "Start hosting":
-        "Hosting starten",
-    "The game did not start. See the launcher's status line.":
-        "Das Spiel wurde nicht gestartet. Siehe die Statuszeile des Launchers.",
-    "Type the host's IP address first.":
-        "Gib zuerst die IP-Adresse des Hosts ein.",
-    "Waiting for your friend. Your address on this network: {ip}. Give your friend your public IP address if you are not on the same network.":
-        "Warte auf deinen Freund. Deine Adresse in diesem Netzwerk: {ip}. Gib deinem Freund deine öffentliche IP-Adresse, wenn ihr nicht im selben Netzwerk seid.",
-    "Waiting for your friend...":
-        "Warte auf deinen Freund...",
-    "Your address on this network: {ip}":
-        "Deine Adresse in diesem Netzwerk: {ip}",
-    "Your friend has another build of the game. Both need the same version.":
-        "Dein Freund hat einen anderen Build des Spiels. Beide brauchen dieselbe Version.",
-    "Your friend's launcher is too old or too new for Play by IP.":
-        "Die Launcher-Version deines Freundes ist für Nach IP spielen zu alt oder zu neu.",
-    "host":
-        "Host",
-    "A game is already running in this launcher. Close it first.":
-        "In diesem Launcher läuft schon ein Spiel. Schließe es zuerst.",
+        "Per IP spielen",
+    "Play by IP is not available in this launcher.":
+        "Per IP spielen gibt es in diesem Launcher nicht.",
+    "Play by IP is running. Leave it first, then log in.":
+        "Per IP spielen läuft. Beende es zuerst, dann melde dich an.",
+    "Play by IP stopped. Press Host or Join again.":
+        "Per IP spielen wurde beendet. Drücke wieder „Hosten“ oder „Beitreten“.",
+    "Playing against {name}.":
+        "Spiel gegen {name} läuft.",
+    "Playing against {name}. The launchers lost their connection: the match goes on, but Play again will not be offered.":
+        "Spiel gegen {name} läuft. Die Launcher haben ihre Verbindung verloren: Das Match geht weiter, aber „Nochmal spielen“ gibt es danach nicht.",
+    "Router ports are turned off in Settings. Forward TCP {tcp} and UDP {udp} to this PC ({lan}) in the router.":
+        "Router-Ports sind in den Einstellungen aus. Leite TCP {tcp} und UDP {udp} im Router an diesen PC ({lan}) weiter.",
+    "Router ports are turned off in Settings. Forward TCP {tcp} and UDP {udp} to this PC in the router.":
+        "Router-Ports sind in den Einstellungen aus. Leite TCP {tcp} und UDP {udp} im Router an diesen PC weiter.",
+    "Starting the match against {name}...":
+        "Starte das Match gegen {name}...",
+    "Starting the match against {name}: ping {ms} ms, input delay {delay} frames.":
+        "Starte das Match gegen {name}: Ping {ms} ms, Input-Delay {delay} Frames.",
+    "TCP port {port} is in use on this PC. Close the other program and press Host again.":
+        "TCP-Port {port} wird auf diesem PC schon benutzt. Schließe das andere Programm und drücke wieder „Hosten“.",
+    "The connection to the other PC was lost.":
+        "Die Verbindung zum anderen PC ist abgebrochen.",
+    "The game cannot continue this session. To play on, press Host and Join again.":
+        "Das Spiel kann diese Sitzung nicht fortsetzen. Um weiterzuspielen, drückt wieder „Hosten“ und „Beitreten“.",
+    "The game did not start.":
+        "Das Spiel ist nicht gestartet.",
+    "The host answered, but its UDP port {port} is not open. The host must open UDP {port} too.":
+        "Der Host hat geantwortet, aber sein UDP-Port {port} ist nicht offen. Der Host muss auch UDP {port} öffnen.",
+    "The host could not connect to this PC twice. Wait a minute, then try again.":
+        "Der Host hat diesen PC zweimal nicht erreicht. Warte eine Minute und versuche es dann noch einmal.",
+    "The host is busy with another player. Try again in a moment.":
+        "Der Host ist gerade mit einem anderen Spieler beschäftigt. Versuche es gleich noch einmal.",
+    "The match against {name} did not count: the connection between the games failed.":
+        "Das Match gegen {name} zählt nicht: Die Verbindung zwischen den Spielen ist gescheitert.",
+    "The match against {name} did not count: the two games did not agree.":
+        "Das Match gegen {name} zählt nicht: Die beiden Spiele liefen auseinander.",
+    "The other PC answered, but not like a T5DR Online host.":
+        "Der andere PC hat geantwortet, aber nicht wie ein T5DR-Online-Host.",
+    "The other PC sent something this version does not understand. Both players need the same version.":
+        "Der andere PC hat etwas geschickt, das diese Version nicht versteht. Beide Spieler brauchen dieselbe Version.",
+    "The other launcher is a different version. Both players need the same version of T5DR Online.":
+        "Der andere Launcher hat eine andere Version. Beide Spieler brauchen dieselbe Version von T5DR Online.",
+    "The session is over.":
+        "Die Sitzung ist vorbei.",
+    "The two game builds differ. Both players need the same version of T5DR Online and the same game.":
+        "Die beiden Spiel-Builds sind verschieden. Beide Spieler brauchen dieselbe Version von T5DR Online und dasselbe Spiel.",
+    "Type the host's address in numbers, like 203.0.113.5 or 203.0.113.5:7810.":
+        "Gib die Adresse des Hosts in Zahlen ein, etwa 203.0.113.5 oder 203.0.113.5:7810.",
+    "UDP port {port} is in use on this PC. Close the other program and try again.":
+        "UDP-Port {port} wird auf diesem PC schon benutzt. Schließe das andere Programm und versuche es noch einmal.",
+    "Waiting for your friend. Tell them your address.":
+        "Warte auf deinen Freund. Sag ihm deine Adresse.",
+    "Waiting for {name} to play again...":
+        "Warte, ob {name} nochmal spielen will...",
+    "Windows Firewall blocks {program}. Your friend cannot connect until you allow it for this network.":
+        "Die Windows-Firewall blockiert {program}. Dein Freund kann sich erst verbinden, wenn du es für dieses Netzwerk erlaubst.",
+    "Windows Firewall will ask about {program}. Choose Allow, or your friend cannot connect.":
+        "Die Windows-Firewall wird nach {program} fragen. Wähle „Zugriff zulassen“, sonst kann sich dein Freund nicht verbinden.",
+    "You are joining (player 2).":
+        "Du trittst bei (Spieler 2).",
+    "You are the host (player 1).":
+        "Du bist der Host (Spieler 1).",
+    "You left the match.":
+        "Du hast das Match verlassen.",
+    "You left. The session is over.":
+        "Du bist gegangen. Die Sitzung ist vorbei.",
+    "You lost against {name}.":
+        "Du hast gegen {name} verloren.",
+    "You lost {mine}-{theirs} against {name}.":
+        "Du hast {mine}-{theirs} gegen {name} verloren.",
+    "You won against {name}.":
+        "Du hast gegen {name} gewonnen.",
+    "You won {mine}-{theirs} against {name}.":
+        "Du hast {mine}-{theirs} gegen {name} gewonnen.",
+    "Your internet provider gives you no public IPv4 address of your own (DS-Lite or CGNAT). Friends outside your home probably cannot connect to this PC. Let your friend host.":
+        "Dein Internetanbieter gibt dir keine eigene öffentliche IPv4-Adresse (DS-Lite oder CGNAT). Freunde außerhalb deines Zuhauses können sich wahrscheinlich nicht mit diesem PC verbinden. Lass deinen Freund hosten.",
+    "Your router did not open the ports. Forward TCP {tcp} and UDP {udp} to this PC ({lan}) in the router.":
+        "Dein Router hat die Ports nicht geöffnet. Leite TCP {tcp} und UDP {udp} im Router an diesen PC ({lan}) weiter.",
+    "Your router did not open the ports. Forward TCP {tcp} and UDP {udp} to this PC in the router.":
+        "Dein Router hat die Ports nicht geöffnet. Leite TCP {tcp} und UDP {udp} im Router an diesen PC weiter.",
+    "Your router opened the ports. Read your public address from the router's status page.":
+        "Dein Router hat die Ports geöffnet. Deine öffentliche Adresse steht auf der Statusseite des Routers.",
+    "Your router opened the ports. Your friend types: {address}":
+        "Dein Router hat die Ports geöffnet. Dein Freund gibt ein: {address}",
+    "{name} closed the game. The session is over.":
+        "{name} hat das Spiel geschlossen. Die Sitzung ist vorbei.",
+    "{name} is connecting...":
+        "{name} verbindet sich...",
+    "{name} left the match.":
+        "{name} hat das Match verlassen.",
+    "{name} left. The session is over.":
+        "{name} ist gegangen. Die Sitzung ist vorbei.",
+    "{name} reached you, but UDP port {port} did not get through. Check that UDP {port} is forwarded to this PC.":
+        "{name} hat dich erreicht, aber UDP-Port {port} kam nicht durch. Prüfe, ob UDP {port} an diesen PC weitergeleitet wird.",
+    "{name} wants to play again.":
+        "{name} will nochmal spielen.",
 })

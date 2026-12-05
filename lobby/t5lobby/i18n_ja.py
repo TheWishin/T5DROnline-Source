@@ -3044,51 +3044,153 @@ MESSAGES.update({
     "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
         'スロット{n}の衣装を今のオフライン衣装で置き換えますか？スロットの古い衣装は先に save-backups に保存されます。',
 })
-
-# Play by IP (lobby/t5lobby/tk_direct.py, tk_views.py guest pane)
+# ---- Play by IP (lobby/t5lobby/tk_direct.py window, tk_views.py card in the login view's side column):
+#      two friends play with no lobby server; status / reason / port lines of DESIGN_P1 7
 MESSAGES.update({
-    "Cannot listen on TCP port {port}: {error}":
-        "TCPポート {port} で待ち受けできません: {error}",
-    "Connecting to {ip}...":
-        "{ip} に接続中...",
-    "Could not reach the host. Check the IP address and that the host is hosting.":
-        "相手に接続できません。IPアドレスと、相手がホスト中かを確認してください。",
-    "Game started. You play as {role}, casual, input delay {delay} frames.":
-        "ゲームを開始しました。{role}としてプレイします。カジュアル、入力遅延 {delay} フレーム。",
+    "A game is already running. Close it first.":
+        "すでにゲームが起動しています。先に閉じてください。",
+    "Asking your router to open the ports...":
+        "ルーターにポートを開くよう依頼しています...",
+    "Connected to {name}. Opening the game connection...":
+        "{name} さんと接続しました。ゲームの接続を開いています...",
+    "Connecting to the host...":
+        "ホストに接続しています...",
+    "Could not reach the host. Check the address, and that the host pressed Host and opened TCP port {port}.":
+        "ホストに接続できませんでした。アドレスと、ホストが「ホスト」を押して TCP ポート {port} を開いたかを確認してください。",
+    "Draw against {name}.":
+        "{name} さんと引き分けました。",
     "Host":
         "ホスト",
-    "Host's IP address:":
-        "ホストのIPアドレス:",
+    "Host a match, or type your friend's address and press Join.":
+        "対戦をホストするか、フレンドのアドレスを入力して「参加」を押してください。",
+    "Host's address:":
+        "ホストのアドレス：",
     "Hosting stopped.":
         "ホストを停止しました。",
+    "IPv6 addresses do not work here. Ask the host for an IPv4 address.":
+        "ここでは IPv6 アドレスは使えません。ホストに IPv4 アドレスを聞いてください。",
+    "In the same home network your friend types: {lan}":
+        "同じ家のネットワークなら、フレンドはこれを入力します：{lan}",
     "Join":
         "参加",
-    "No answer from the other PC. Check the IP address and that the host's ports are open.":
-        "相手のPCから応答がありません。IPアドレスと、ホストのポートが開いているかを確認してください。",
-    "Play a friend directly by IP address. No account and no lobby server: a casual match, not reported anywhere. One of you hosts, the other types the host's IP address. The host's router must forward TCP 7810 and UDP 7811.":
-        "友達とIPアドレスで直接対戦します。アカウントもロビーサーバーも不要で、カジュアルマッチとして扱われ、どこにも報告されません。一方がホストし、もう一方がホストのIPアドレスを入力します。ホスト側のルーターで TCP 7810 と UDP 7811 を転送する必要があります。",
+    "Leave the match? Your game closes and the session ends for both of you.":
+        "対戦を抜けますか？ゲームが閉じ、二人ともセッションが終わります。",
+    "Log out of the lobby first. Play by IP works without a server.":
+        "先にロビーからログアウトしてください。「IPで対戦」はサーバーなしで動きます。",
+    "Match over. Waiting for the result...":
+        "対戦終了。結果を待っています...",
+    "Measuring the connection to {name}...":
+        "{name} さんとの接続を測定しています...",
+    "Nobody joined for 30 minutes. Hosting stopped and the ports are closed again.":
+        "30分間だれも参加しませんでした。ホストを停止し、ポートを閉じました。",
+    "Nobody pressed Play again. To play on, press Host and Join again.":
+        "だれも「もう一度対戦」を押しませんでした。続けるには、もう一度「ホスト」と「参加」を押してください。",
+    "Only the host needs open ports: TCP {tcp} and UDP {udp}. The launcher asks your router to open them when Settings allow it.":
+        "ポートを開く必要があるのはホストだけです：TCP {tcp} と UDP {udp}。設定で許可されていれば、ランチャーがルーターにポートを開くよう依頼します。",
+    "Other connections turned away: {count}":
+        "断った他の接続：{count}",
+    "Play a friend directly by address. No account and no lobby server.":
+        "フレンドとアドレスで直接対戦します。アカウントもロビーサーバーも不要です。",
+    "Play a friend directly, with no account and no lobby server. Casual matches only; nothing is reported anywhere. One of you hosts, the other types the host's address.":
+        "フレンドと直接対戦します。アカウントもロビーサーバーも不要です。カジュアル対戦のみで、どこにも報告されません。一方がホストし、もう一方がホストのアドレスを入力します。",
+    "Play again":
+        "もう一度対戦",
     "Play by IP":
         "IPで対戦",
-    "Play by IP failed: {error}":
-        "IPで対戦に失敗しました: {error}",
-    "Start hosting":
-        "ホストを開始",
-    "The game did not start. See the launcher's status line.":
-        "ゲームを起動できませんでした。ランチャーの状態行を確認してください。",
-    "Type the host's IP address first.":
-        "先にホストのIPアドレスを入力してください。",
-    "Waiting for your friend. Your address on this network: {ip}. Give your friend your public IP address if you are not on the same network.":
-        "友達を待っています。このネットワーク上のあなたのアドレス: {ip}。同じネットワークでない場合は、友達に公開IPアドレスを伝えてください。",
-    "Waiting for your friend...":
-        "友達を待っています...",
-    "Your address on this network: {ip}":
-        "このネットワーク上のあなたのアドレス: {ip}",
-    "Your friend has another build of the game. Both need the same version.":
-        "友達は別のビルドのゲームを使っています。両方とも同じバージョンが必要です。",
-    "Your friend's launcher is too old or too new for Play by IP.":
-        "友達のランチャーが古すぎるか新しすぎるため、IPで対戦できません。",
-    "host":
-        "ホスト",
-    "A game is already running in this launcher. Close it first.":
-        "このランチャーでは既にゲームが実行中です。先に閉じてください。",
+    "Play by IP is not available in this launcher.":
+        "このランチャーでは「IPで対戦」は使えません。",
+    "Play by IP is running. Leave it first, then log in.":
+        "「IPで対戦」が動作中です。先に終了してからログインしてください。",
+    "Play by IP stopped. Press Host or Join again.":
+        "「IPで対戦」が停止しました。もう一度「ホスト」か「参加」を押してください。",
+    "Playing against {name}.":
+        "{name} さんと対戦中です。",
+    "Playing against {name}. The launchers lost their connection: the match goes on, but Play again will not be offered.":
+        "{name} さんと対戦中です。ランチャー同士の接続が切れました：対戦は続きますが、「もう一度対戦」は表示されません。",
+    "Router ports are turned off in Settings. Forward TCP {tcp} and UDP {udp} to this PC ({lan}) in the router.":
+        "設定でルーターのポートがオフになっています。ルーターで TCP {tcp} と UDP {udp} をこのPC（{lan}）に転送してください。",
+    "Router ports are turned off in Settings. Forward TCP {tcp} and UDP {udp} to this PC in the router.":
+        "設定でルーターのポートがオフになっています。ルーターで TCP {tcp} と UDP {udp} をこのPCに転送してください。",
+    "Starting the match against {name}...":
+        "{name} さんとの対戦を開始しています...",
+    "Starting the match against {name}: ping {ms} ms, input delay {delay} frames.":
+        "{name} さんとの対戦を開始しています：Ping {ms}ms、入力遅延 {delay} フレーム。",
+    "TCP port {port} is in use on this PC. Close the other program and press Host again.":
+        "このPCで TCP ポート {port} はすでに使われています。他のプログラムを閉じて、もう一度「ホスト」を押してください。",
+    "The connection to the other PC was lost.":
+        "相手のPCとの接続が切れました。",
+    "The game cannot continue this session. To play on, press Host and Join again.":
+        "ゲームはこのセッションを続けられません。続けるには、もう一度「ホスト」と「参加」を押してください。",
+    "The game did not start.":
+        "ゲームが起動しませんでした。",
+    "The host answered, but its UDP port {port} is not open. The host must open UDP {port} too.":
+        "ホストは応答しましたが、UDP ポート {port} が開いていません。ホストは UDP {port} も開く必要があります。",
+    "The host could not connect to this PC twice. Wait a minute, then try again.":
+        "ホストがこのPCに2回接続できませんでした。1分待ってから、もう一度試してください。",
+    "The host is busy with another player. Try again in a moment.":
+        "ホストは別のプレイヤーと接続中です。少ししてからもう一度試してください。",
+    "The match against {name} did not count: the connection between the games failed.":
+        "{name} さんとの対戦は無効になりました：ゲーム同士の接続に失敗しました。",
+    "The match against {name} did not count: the two games did not agree.":
+        "{name} さんとの対戦は無効になりました：二つのゲームの状態が一致しませんでした。",
+    "The other PC answered, but not like a T5DR Online host.":
+        "相手のPCは応答しましたが、T5DR Online のホストの応答ではありませんでした。",
+    "The other PC sent something this version does not understand. Both players need the same version.":
+        "相手のPCから、このバージョンでは理解できないデータが届きました。両方のプレイヤーに同じバージョンが必要です。",
+    "The other launcher is a different version. Both players need the same version of T5DR Online.":
+        "相手のランチャーはバージョンが違います。両方のプレイヤーに同じバージョンの T5DR Online が必要です。",
+    "The session is over.":
+        "セッションが終わりました。",
+    "The two game builds differ. Both players need the same version of T5DR Online and the same game.":
+        "二つのゲームのビルドが違います。両方のプレイヤーに同じバージョンの T5DR Online と同じゲームが必要です。",
+    "Type the host's address in numbers, like 203.0.113.5 or 203.0.113.5:7810.":
+        "ホストのアドレスを数字で入力してください。例：203.0.113.5 または 203.0.113.5:7810。",
+    "UDP port {port} is in use on this PC. Close the other program and try again.":
+        "このPCで UDP ポート {port} はすでに使われています。他のプログラムを閉じて、もう一度試してください。",
+    "Waiting for your friend. Tell them your address.":
+        "フレンドを待っています。フレンドにあなたのアドレスを伝えてください。",
+    "Waiting for {name} to play again...":
+        "{name} さんの「もう一度対戦」を待っています...",
+    "Windows Firewall blocks {program}. Your friend cannot connect until you allow it for this network.":
+        "Windows ファイアウォールが {program} をブロックしています。このネットワークで許可するまで、フレンドは接続できません。",
+    "Windows Firewall will ask about {program}. Choose Allow, or your friend cannot connect.":
+        "Windows ファイアウォールが {program} について確認します。「アクセスを許可する」を選ばないと、フレンドは接続できません。",
+    "You are joining (player 2).":
+        "あなたは参加側です（プレイヤー2）。",
+    "You are the host (player 1).":
+        "あなたはホストです（プレイヤー1）。",
+    "You left the match.":
+        "対戦を抜けました。",
+    "You left. The session is over.":
+        "抜けました。セッションが終わりました。",
+    "You lost against {name}.":
+        "{name} さんに負けました。",
+    "You lost {mine}-{theirs} against {name}.":
+        "{name} さんに {mine}-{theirs} で負けました。",
+    "You won against {name}.":
+        "{name} さんに勝ちました。",
+    "You won {mine}-{theirs} against {name}.":
+        "{name} さんに {mine}-{theirs} で勝ちました。",
+    "Your internet provider gives you no public IPv4 address of your own (DS-Lite or CGNAT). Friends outside your home probably cannot connect to this PC. Let your friend host.":
+        "プロバイダーから自分専用のグローバル IPv4 アドレスが割り当てられていません（DS-Lite または CGNAT）。家の外のフレンドはおそらくこのPCに接続できません。フレンドにホストしてもらってください。",
+    "Your router did not open the ports. Forward TCP {tcp} and UDP {udp} to this PC ({lan}) in the router.":
+        "ルーターがポートを開きませんでした。ルーターで TCP {tcp} と UDP {udp} をこのPC（{lan}）に転送してください。",
+    "Your router did not open the ports. Forward TCP {tcp} and UDP {udp} to this PC in the router.":
+        "ルーターがポートを開きませんでした。ルーターで TCP {tcp} と UDP {udp} をこのPCに転送してください。",
+    "Your router opened the ports. Read your public address from the router's status page.":
+        "ルーターがポートを開きました。グローバルアドレスはルーターの状態ページで確認してください。",
+    "Your router opened the ports. Your friend types: {address}":
+        "ルーターがポートを開きました。フレンドが入力するアドレス：{address}",
+    "{name} closed the game. The session is over.":
+        "{name} さんがゲームを閉じました。セッションが終わりました。",
+    "{name} is connecting...":
+        "{name} さんが接続しています...",
+    "{name} left the match.":
+        "{name} さんが対戦を抜けました。",
+    "{name} left. The session is over.":
+        "{name} さんが抜けました。セッションが終わりました。",
+    "{name} reached you, but UDP port {port} did not get through. Check that UDP {port} is forwarded to this PC.":
+        "{name} さんから接続がありましたが、UDP ポート {port} が通りませんでした。UDP {port} がこのPCに転送されているか確認してください。",
+    "{name} wants to play again.":
+        "{name} さんがもう一度対戦したがっています。",
 })

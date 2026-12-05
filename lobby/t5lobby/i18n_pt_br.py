@@ -3066,51 +3066,153 @@ MESSAGES.update({
     "Replace the costumes in slot {n} with your current offline costumes? The slot's old costumes are kept in save-backups first.":
         'Substituir os figurinos do slot {n} pelos seus figurinos offline atuais? Os antigos do slot são salvos antes em save-backups.',
 })
-
-# Play by IP (lobby/t5lobby/tk_direct.py, tk_views.py guest pane)
+# ---- Play by IP (lobby/t5lobby/tk_direct.py window, tk_views.py card in the login view's side column):
+#      two friends play with no lobby server; status / reason / port lines of DESIGN_P1 7
 MESSAGES.update({
-    "Cannot listen on TCP port {port}: {error}":
-        "Não foi possível abrir a porta TCP {port}: {error}",
-    "Connecting to {ip}...":
-        "Conectando a {ip}...",
-    "Could not reach the host. Check the IP address and that the host is hosting.":
-        "Não foi possível alcançar o anfitrião. Confira o endereço IP e se o anfitrião está hospedando.",
-    "Game started. You play as {role}, casual, input delay {delay} frames.":
-        "Jogo iniciado. Você joga como {role}, casual, atraso de entrada de {delay} quadros.",
+    "A game is already running. Close it first.":
+        "Já há um jogo rodando. Feche-o primeiro.",
+    "Asking your router to open the ports...":
+        "Pedindo ao seu roteador para abrir as portas...",
+    "Connected to {name}. Opening the game connection...":
+        "Conectado a {name}. Abrindo a conexão do jogo...",
+    "Connecting to the host...":
+        "Conectando ao anfitrião...",
+    "Could not reach the host. Check the address, and that the host pressed Host and opened TCP port {port}.":
+        "Não foi possível alcançar o anfitrião. Confira o endereço, e se o anfitrião apertou Hospedar e abriu a porta TCP {port}.",
+    "Draw against {name}.":
+        "Empate contra {name}.",
     "Host":
-        "Anfitrião",
-    "Host's IP address:":
-        "Endereço IP do anfitrião:",
+        "Hospedar",
+    "Host a match, or type your friend's address and press Join.":
+        "Hospede uma partida, ou digite o endereço do seu amigo e aperte Entrar.",
+    "Host's address:":
+        "Endereço do anfitrião:",
     "Hosting stopped.":
-        "Hospedagem parada.",
+        "Você parou de hospedar.",
+    "IPv6 addresses do not work here. Ask the host for an IPv4 address.":
+        "Endereços IPv6 não funcionam aqui. Peça ao anfitrião um endereço IPv4.",
+    "In the same home network your friend types: {lan}":
+        "Na mesma rede de casa, seu amigo digita: {lan}",
     "Join":
         "Entrar",
-    "No answer from the other PC. Check the IP address and that the host's ports are open.":
-        "Sem resposta do outro PC. Confira o endereço IP e se as portas do anfitrião estão abertas.",
-    "Play a friend directly by IP address. No account and no lobby server: a casual match, not reported anywhere. One of you hosts, the other types the host's IP address. The host's router must forward TCP 7810 and UDP 7811.":
-        "Jogue com um amigo diretamente pelo endereço IP. Sem conta e sem servidor de lobby: uma partida casual, não registrada em lugar nenhum. Um de vocês hospeda e o outro digita o endereço IP do anfitrião. O roteador do anfitrião precisa encaminhar TCP 7810 e UDP 7811.",
+    "Leave the match? Your game closes and the session ends for both of you.":
+        "Sair da partida? Seu jogo fecha e a sessão termina para os dois.",
+    "Log out of the lobby first. Play by IP works without a server.":
+        "Saia do lobby primeiro. Jogar por IP funciona sem servidor.",
+    "Match over. Waiting for the result...":
+        "Partida encerrada. Aguardando o resultado...",
+    "Measuring the connection to {name}...":
+        "Medindo a conexão com {name}...",
+    "Nobody joined for 30 minutes. Hosting stopped and the ports are closed again.":
+        "Ninguém entrou em 30 minutos. A hospedagem parou e as portas foram fechadas de novo.",
+    "Nobody pressed Play again. To play on, press Host and Join again.":
+        "Ninguém apertou Jogar de novo. Para continuar, apertem Hospedar e Entrar de novo.",
+    "Only the host needs open ports: TCP {tcp} and UDP {udp}. The launcher asks your router to open them when Settings allow it.":
+        "Só o anfitrião precisa de portas abertas: TCP {tcp} e UDP {udp}. O launcher pede ao seu roteador para abri-las quando as Configurações permitem.",
+    "Other connections turned away: {count}":
+        "Outras conexões recusadas: {count}",
+    "Play a friend directly by address. No account and no lobby server.":
+        "Jogue com um amigo diretamente pelo endereço. Sem conta e sem servidor de lobby.",
+    "Play a friend directly, with no account and no lobby server. Casual matches only; nothing is reported anywhere. One of you hosts, the other types the host's address.":
+        "Jogue com um amigo diretamente, sem conta e sem servidor de lobby. Só partidas casuais; nada é registrado em lugar nenhum. Um de vocês hospeda e o outro digita o endereço do anfitrião.",
+    "Play again":
+        "Jogar de novo",
     "Play by IP":
         "Jogar por IP",
-    "Play by IP failed: {error}":
-        "Falha ao jogar por IP: {error}",
-    "Start hosting":
-        "Iniciar hospedagem",
-    "The game did not start. See the launcher's status line.":
-        "O jogo não foi iniciado. Veja a linha de status do launcher.",
-    "Type the host's IP address first.":
-        "Digite primeiro o endereço IP do anfitrião.",
-    "Waiting for your friend. Your address on this network: {ip}. Give your friend your public IP address if you are not on the same network.":
-        "Aguardando seu amigo. Seu endereço nesta rede: {ip}. Se vocês não estiverem na mesma rede, passe ao seu amigo o seu endereço IP público.",
-    "Waiting for your friend...":
-        "Aguardando seu amigo...",
-    "Your address on this network: {ip}":
-        "Seu endereço nesta rede: {ip}",
-    "Your friend has another build of the game. Both need the same version.":
-        "Seu amigo tem outra versão do jogo. Os dois precisam da mesma versão.",
-    "Your friend's launcher is too old or too new for Play by IP.":
-        "A versão do launcher do seu amigo está antiga ou nova demais para Jogar por IP.",
-    "host":
-        "anfitrião",
-    "A game is already running in this launcher. Close it first.":
-        "Já há um jogo em execução neste launcher. Feche-o primeiro.",
+    "Play by IP is not available in this launcher.":
+        "Jogar por IP não está disponível neste launcher.",
+    "Play by IP is running. Leave it first, then log in.":
+        "Jogar por IP está ativo. Encerre-o primeiro e depois entre na conta.",
+    "Play by IP stopped. Press Host or Join again.":
+        "Jogar por IP parou. Aperte Hospedar ou Entrar de novo.",
+    "Playing against {name}.":
+        "Jogando contra {name}.",
+    "Playing against {name}. The launchers lost their connection: the match goes on, but Play again will not be offered.":
+        "Jogando contra {name}. Os launchers perderam a conexão entre eles: a partida continua, mas Jogar de novo não será oferecido.",
+    "Router ports are turned off in Settings. Forward TCP {tcp} and UDP {udp} to this PC ({lan}) in the router.":
+        "As portas do roteador estão desligadas nas Configurações. Redirecione TCP {tcp} e UDP {udp} para este PC ({lan}) no roteador.",
+    "Router ports are turned off in Settings. Forward TCP {tcp} and UDP {udp} to this PC in the router.":
+        "As portas do roteador estão desligadas nas Configurações. Redirecione TCP {tcp} e UDP {udp} para este PC no roteador.",
+    "Starting the match against {name}...":
+        "Iniciando a partida contra {name}...",
+    "Starting the match against {name}: ping {ms} ms, input delay {delay} frames.":
+        "Iniciando a partida contra {name}: ping {ms} ms, input delay de {delay} frames.",
+    "TCP port {port} is in use on this PC. Close the other program and press Host again.":
+        "A porta TCP {port} está em uso neste PC. Feche o outro programa e aperte Hospedar de novo.",
+    "The connection to the other PC was lost.":
+        "A conexão com o outro PC caiu.",
+    "The game cannot continue this session. To play on, press Host and Join again.":
+        "O jogo não pode continuar esta sessão. Para continuar, apertem Hospedar e Entrar de novo.",
+    "The game did not start.":
+        "O jogo não iniciou.",
+    "The host answered, but its UDP port {port} is not open. The host must open UDP {port} too.":
+        "O anfitrião respondeu, mas a porta UDP {port} dele não está aberta. O anfitrião também precisa abrir UDP {port}.",
+    "The host could not connect to this PC twice. Wait a minute, then try again.":
+        "O anfitrião não conseguiu alcançar este PC duas vezes. Espere um minuto e tente de novo.",
+    "The host is busy with another player. Try again in a moment.":
+        "O anfitrião está ocupado com outro jogador. Tente de novo daqui a pouco.",
+    "The match against {name} did not count: the connection between the games failed.":
+        "A partida contra {name} não contou: a conexão entre os jogos falhou.",
+    "The match against {name} did not count: the two games did not agree.":
+        "A partida contra {name} não contou: os dois jogos não ficaram iguais.",
+    "The other PC answered, but not like a T5DR Online host.":
+        "O outro PC respondeu, mas não como um anfitrião do T5DR Online.",
+    "The other PC sent something this version does not understand. Both players need the same version.":
+        "O outro PC enviou algo que esta versão não entende. Os dois jogadores precisam da mesma versão.",
+    "The other launcher is a different version. Both players need the same version of T5DR Online.":
+        "O outro launcher é de outra versão. Os dois jogadores precisam da mesma versão do T5DR Online.",
+    "The session is over.":
+        "A sessão acabou.",
+    "The two game builds differ. Both players need the same version of T5DR Online and the same game.":
+        "Os builds do jogo são diferentes. Os dois jogadores precisam da mesma versão do T5DR Online e do mesmo jogo.",
+    "Type the host's address in numbers, like 203.0.113.5 or 203.0.113.5:7810.":
+        "Digite o endereço do anfitrião em números, como 203.0.113.5 ou 203.0.113.5:7810.",
+    "UDP port {port} is in use on this PC. Close the other program and try again.":
+        "A porta UDP {port} está em uso neste PC. Feche o outro programa e tente de novo.",
+    "Waiting for your friend. Tell them your address.":
+        "Aguardando seu amigo. Passe seu endereço para ele.",
+    "Waiting for {name} to play again...":
+        "Esperando {name} querer jogar de novo...",
+    "Windows Firewall blocks {program}. Your friend cannot connect until you allow it for this network.":
+        "O firewall do Windows bloqueia o {program}. Seu amigo não consegue se conectar até você permitir nesta rede.",
+    "Windows Firewall will ask about {program}. Choose Allow, or your friend cannot connect.":
+        "O firewall do Windows vai perguntar sobre o {program}. Escolha Permitir acesso, senão seu amigo não consegue se conectar.",
+    "You are joining (player 2).":
+        "Você está entrando (jogador 2).",
+    "You are the host (player 1).":
+        "Você é o anfitrião (jogador 1).",
+    "You left the match.":
+        "Você saiu da partida.",
+    "You left. The session is over.":
+        "Você saiu. A sessão acabou.",
+    "You lost against {name}.":
+        "Você perdeu contra {name}.",
+    "You lost {mine}-{theirs} against {name}.":
+        "Você perdeu por {mine}-{theirs} contra {name}.",
+    "You won against {name}.":
+        "Você venceu contra {name}.",
+    "You won {mine}-{theirs} against {name}.":
+        "Você venceu por {mine}-{theirs} contra {name}.",
+    "Your internet provider gives you no public IPv4 address of your own (DS-Lite or CGNAT). Friends outside your home probably cannot connect to this PC. Let your friend host.":
+        "Seu provedor de internet não te dá um endereço IPv4 público próprio (DS-Lite ou CGNAT). Amigos fora da sua casa provavelmente não conseguem se conectar a este PC. Deixe seu amigo hospedar.",
+    "Your router did not open the ports. Forward TCP {tcp} and UDP {udp} to this PC ({lan}) in the router.":
+        "Seu roteador não abriu as portas. Redirecione TCP {tcp} e UDP {udp} para este PC ({lan}) no roteador.",
+    "Your router did not open the ports. Forward TCP {tcp} and UDP {udp} to this PC in the router.":
+        "Seu roteador não abriu as portas. Redirecione TCP {tcp} e UDP {udp} para este PC no roteador.",
+    "Your router opened the ports. Read your public address from the router's status page.":
+        "Seu roteador abriu as portas. Veja seu endereço público na página de status do roteador.",
+    "Your router opened the ports. Your friend types: {address}":
+        "Seu roteador abriu as portas. Seu amigo digita: {address}",
+    "{name} closed the game. The session is over.":
+        "{name} fechou o jogo. A sessão acabou.",
+    "{name} is connecting...":
+        "{name} está se conectando...",
+    "{name} left the match.":
+        "{name} saiu da partida.",
+    "{name} left. The session is over.":
+        "{name} saiu. A sessão acabou.",
+    "{name} reached you, but UDP port {port} did not get through. Check that UDP {port} is forwarded to this PC.":
+        "{name} alcançou você, mas a porta UDP {port} não passou. Confira se UDP {port} está redirecionada para este PC.",
+    "{name} wants to play again.":
+        "{name} quer jogar de novo.",
 })

@@ -53,9 +53,21 @@ os.environ["T5_PAD_NAV"] = "0"              # the tab never reads this PC's cont
 os.environ["T5_NOTIFY"] = "0"               # ... and never chimes or flashes the taskbar on it
 os.environ.setdefault("T5DR_NO_UPDATE_CHECK", "1")
 os.environ.setdefault("T5_COEXIST_CHECK", "0")   # (1.2.1) several launchers and their games on one PC: never "the game runs in another launcher"
+# (1.2.5, Play by IP) a run never asks this PC's router for a port forward (PCP / NAT-PMP / UPnP) and never reads the
+# firewall's rule store: both would reach outside the pair; the guard below makes a forgotten switch fail loudly
+os.environ["T5_PORTMAP"] = "0"
+os.environ["T5_FW_CHECK"] = "0"
 
 import core                                  # noqa: E402  launcher/core.py
 import build_game                            # noqa: E402
+from t5lobby import portmap as _portmap      # noqa: E402
+
+
+def _no_router(*_a, **_k):
+    raise RuntimeError("e2e guard: a run never talks to this PC's router (PortMapper.discover)")
+
+
+_portmap.PortMapper.discover = _no_router
 
 
 def _load(name, path):
@@ -819,6 +831,7 @@ class Player:
         self.notes = []           # (time, driver note)
         self.statuses = []        # (time, status text)
         self.matches = {}         # match id -> what this player saw of it
+        self.match_envs = {}      # (Play by IP) match id -> the env this player's driver gave its game
         self.app = E2EApp(self)
         # Windows Firewall blocking this player's game / launcher, emulated (T5_NET_TEST_INBOUND, set_firewall())
         self.fw_game = None
@@ -832,6 +845,10 @@ class Player:
         st["nickname"] = name
         st["background"] = True
         st["input_delay"] = input_delay
+        st["router_ports"] = False          # (Play by IP) the host never asks this PC's router for forwards
+        # Play by IP: the host sets the rounds itself (direct_match.rounds() reads it when a match is set up); the
+        # run's --rounds, like the lobby's T5L_ROUNDS for lobby matches
+        os.environ["T5_DIRECT_ROUNDS"] = str(max(1, min(5, int(ctx.run.rounds or 1))))
         lines = ["PS3_AUDIO_MUTE=1", "T5_NET_DESYNC_DUMP=1",
                  f"RSX_SHADER_CACHE_DIR={ctx.run.shader_cache}", f"PS3_TITLE=T5DR e2e {name}"]
         lines += ["PS3_PAD_DEVICES=1"] if devices else ["PAD_NO_KEYBOARD=1", "T5_NET_LOCALPAD=0"]
@@ -947,39 +964,68 @@ class Player:
 
         def make_driver():
             orig_make()
-            d = tab.driver
-            orig_d_event = d.on_event
-
-            def d_on_event(ev, *a, **kw):           # (the tab hands every event to its driver first)
-                me._force_stage(ev)
-                return orig_d_event(ev, *a, **kw)
-            d.on_event = d_on_event
-            orig_env = d.match_env
-
-            def match_env(ev, ticket):
-                env = orig_env(ev, ticket)
-                if me.kind == "real" and not me.bot and not me.devices and not ev.get("continue") and \
-                        "T5_NET_SCRIPT" not in (me.extra_env or {}):
-                    # every session its own presses (a session reads T5_NET_SCRIPT when it starts; the same
-                    # file every time would play the same match over and over)
-                    import fight_flow_test
-                    seed = (1000 + sum(map(ord, me.name)) + me.ctx.run.seed) * 7919 + sum(map(ord, ev.get("match", "")))
-                    kw = {"start_every": me.start_every} if me.start_every else {}
-                    if getattr(me, "give_up_every", 0):
-                        # a training room's fight ends when a player holds SELECT (match_rules.h): every N frames,
-                        # the players half a period apart (net_training)
-                        kw.update(select_every=me.give_up_every, select_at=me.give_up_at)
-                    env["T5_NET_SCRIPT"] = fight_flow_test.mash_script(
-                        os.path.join(me.dir, f"mash-{ev.get('match')}.txt"), seed, gap=me.mash_gap, **kw)
-                if me.fw_game:
-                    env["T5_NET_TEST_INBOUND"] = me.fw_game      # (a session without it: the firewall is off again)
-                if me.kind == "real" and os.environ.get("E2E_ALWAYS_LEFT") == "1" and not getattr(me.ctx, "own_always_left", False):
-                    # run.py with E2E_ALWAYS_LEFT=1: every match as a casual one with "Always see me on the left" on
-                    # both PCs -- the joiner (P2) plays every netcode case mirrored (docs/NETPLAY.md "Always left")
-                    env["T5_ALWAYS_LEFT"], env["T5_NET_CASUAL"] = "1", "1"
-                return me.ctx.shaper.rewrite(me, env)
-            d.match_env = match_env
+            me._wrap_driver(tab.driver)
         tab._make_driver = make_driver
+
+        def direct_driver_hook(d):
+            # Play by IP (tk_direct / direct_play): the window's controller makes its own MatchDriver per Host / Join
+            # and feeds it the direct session's events itself -- they never pass the tab's on_event / on_driver, so
+            # the same records are taken here (events, notes, the game's state) beside the lobby driver's wrapping
+            me._wrap_driver(d, direct=True)
+        tab.direct_driver_hook = direct_driver_hook
+
+    def _wrap_driver(self, d, direct=False):
+        """A match driver's events (the stage of run.py --stage), its match env (mash script per session, the
+        emulated firewall, Always left, the shaper) -- the lobby tab's driver and Play by IP's (direct=True: also
+        record the events, the driver's notes and each match's env, which no tab callback sees there)."""
+        me = self
+        orig_d_event = d.on_event
+
+        def d_on_event(ev, *a, **kw):           # (the tab hands every event to its driver first)
+            me._force_stage(ev)
+            if direct:
+                me._record(ev)
+            return orig_d_event(ev, *a, **kw)
+        d.on_event = d_on_event
+        if direct:
+            orig_poll = d.poll
+
+            def d_poll(*a, **kw):
+                notes = orig_poll(*a, **kw)
+                for n in notes or ():
+                    me.notes.append((time.time(), n))
+                    if n.get("kind") == "game_state":
+                        me._game_state(n, d)
+                return notes
+            d.poll = d_poll
+        orig_env = d.match_env
+
+        def match_env(ev, ticket):
+            env = orig_env(ev, ticket)
+            if me.kind == "real" and not me.bot and not me.devices and not ev.get("continue") and \
+                    "T5_NET_SCRIPT" not in (me.extra_env or {}):
+                # every session its own presses (a session reads T5_NET_SCRIPT when it starts; the same
+                # file every time would play the same match over and over)
+                import fight_flow_test
+                seed = (1000 + sum(map(ord, me.name)) + me.ctx.run.seed) * 7919 + sum(map(ord, ev.get("match", "")))
+                kw = {"start_every": me.start_every} if me.start_every else {}
+                if getattr(me, "give_up_every", 0):
+                    # a training room's fight ends when a player holds SELECT (match_rules.h): every N frames,
+                    # the players half a period apart (net_training)
+                    kw.update(select_every=me.give_up_every, select_at=me.give_up_at)
+                env["T5_NET_SCRIPT"] = fight_flow_test.mash_script(
+                    os.path.join(me.dir, f"mash-{ev.get('match')}.txt"), seed, gap=me.mash_gap, **kw)
+            if me.fw_game:
+                env["T5_NET_TEST_INBOUND"] = me.fw_game      # (a session without it: the firewall is off again)
+            if me.kind == "real" and os.environ.get("E2E_ALWAYS_LEFT") == "1" and not getattr(me.ctx, "own_always_left", False):
+                # run.py with E2E_ALWAYS_LEFT=1: every match as a casual one with "Always see me on the left" on
+                # both PCs -- the joiner (P2) plays every netcode case mirrored (docs/NETPLAY.md "Always left")
+                env["T5_ALWAYS_LEFT"], env["T5_NET_CASUAL"] = "1", "1"
+            env = me.ctx.shaper.rewrite(me, env)
+            if direct:
+                me.match_envs[ev.get("match")] = dict(env)    # (DESIGN 5: what this PC's game was given per match)
+            return env
+        d.match_env = match_env
 
     def _force_stage(self, ev):
         """run.py --stage: this launcher hands its game that stage instead of the lobby's pick -- the same rewrite
@@ -995,6 +1041,8 @@ class Player:
         self.fw_game, self.fw_launcher = game, launcher
         if self.tab.client is not None and hasattr(self.tab.client, "test_inbound"):
             self.tab.client.test_inbound = launcher or ""
+        # Play by IP: the window's controller takes the launcher's emulated firewall when it is made (Host / Join)
+        self.tab.direct_test_inbound = launcher or None
 
     def client_made(self, c):
         if self.fw_launcher is not None and hasattr(c, "test_inbound"):
@@ -1116,15 +1164,34 @@ class Player:
         except OSError:
             pass
 
-    def _game_state(self, n):
+    def _game_state(self, n, d=None):
         if n.get("state") == "fight":
-            d = self.tab.driver
+            d = d if d is not None else self.tab.driver
             t = d.ticket if d is not None else None
             mid = getattr(t, "match_id", None)
             if mid and mid in self.matches and "fight_at" not in self.matches[mid]:
                 self.matches[mid]["fight_at"] = time.time()
 
     # ------------------------------------------------------------------ what the player does
+    def direct(self):
+        """Open the Play by IP window (the Online tab's button, as a player does); returns tk_direct's DirectWindow."""
+        tab = self.tab
+        orig_new = tab.new_window
+
+        def hidden_window(*a, **kw):        # (out of the way on this PC: the window is made and drawn, never shown)
+            w = orig_new(*a, **kw)
+            w.withdraw()
+            return w
+        tab.new_window = hidden_window
+        try:
+            tab.b_direct.invoke()
+        finally:
+            tab.new_window = orig_new
+        w = getattr(self.tab, "direct", None)
+        if w is None:
+            raise RuntimeError(f"{self.name}: the Play by IP window did not open")
+        return w
+
     def login_guest(self):
         self.tab.pw_var.set("")
         self.tab.b_guest.invoke()
@@ -1241,18 +1308,21 @@ class Player:
     def result_file(self, mid):
         """The game's own result file for a match, as the driver archived it (results/<id>.json), or one the
         driver moved aside (unreported-*/stale-*: the lobby had settled the match first)."""
-        d = os.path.join(self.out, "logs", "online", "results")
-        r = read_json(os.path.join(d, f"{mid}.json"))
-        if r is not None:
-            return r
-        try:
-            names = sorted(os.listdir(d))
-        except OSError:
-            return None
-        for n in names:
-            r = read_json(os.path.join(d, n))
-            if isinstance(r, dict) and r.get("match") == mid:
-                return dict(r, moved_aside=n)
+        # (Play by IP: the window's driver works in logs/direct, so its results are in logs/direct/results)
+        dirs = [os.path.join(self.out, "logs", sub, "results") for sub in ("online", "direct")]
+        for d in dirs:
+            r = read_json(os.path.join(d, f"{mid}.json"))
+            if r is not None:
+                return r
+        for d in dirs:
+            try:
+                names = sorted(os.listdir(d))
+            except OSError:
+                continue
+            for n in names:
+                r = read_json(os.path.join(d, n))
+                if isinstance(r, dict) and r.get("match") == mid:
+                    return dict(r, moved_aside=n)
         return None
 
     def log_segment(self, mid, end_mark=None):

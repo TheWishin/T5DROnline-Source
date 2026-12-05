@@ -366,6 +366,22 @@ def status(env, state, match, last=None, chars=None):
         replace(path + ".tmp", path)
 
 
+def env_log(env, match=None, fight=None):
+    """T5_STUB_ENV_LOG=<file>: one JSON line per fight with the environment this game fought it with (every T5_* and
+    PS3_FIXED_TIME; fight = the fight line actually played, match = its id) -- e2e direct_ip compares the two games'
+    lines (docs DESIGN 5: what must be equal on both PCs). Appended; a write that fails is only logged."""
+    path = env.get("T5_STUB_ENV_LOG") or os.environ.get("T5_STUB_ENV_LOG")
+    if not path:
+        return
+    keep = {k: v for k, v in env.items() if k.startswith("T5_") or k == "PS3_FIXED_TIME"}
+    keep.pop("T5_STUB_ENV_LOG", None)
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"match": match, "fight": fight, "env": keep}, sort_keys=True) + "\n")
+    except OSError as e:
+        log(f"env log {path}: {e}")
+
+
 def run_env(env):
     s = Session(env)
     if s.mode not in ("host", "join"):
@@ -397,6 +413,7 @@ def run_env(env):
                             s.match_id = tok[6:]
                     replace(fight_file, fight_file + ".done")
             chars, pick = fight_chars(env, line)
+            env_log(env, getattr(s, "match_id", None) or env.get("T5_NET_MATCH"), line)
             if pick:
                 status(env, "pick", n - 1, chars=chars)
             status(env, "fight", n, chars=chars)
@@ -501,6 +518,7 @@ def persistent(ctl_dir):
                 s.mismatches = 0
                 state("fight", seen, match=cmd.get("match"))
                 chars, pick = fight_chars(env, env.get("T5_FIGHT", ""))
+                env_log(env, s.match_id, env.get("T5_FIGHT", ""))
                 if pick:
                     status(env, "pick", fights, chars=chars)
                 fights += 1

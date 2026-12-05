@@ -47,6 +47,13 @@ _LOBBY_WAIT_TEXTS = ("Result sent; waiting for the lobby...",
                      "Result sent (the games went out of sync on {frames} frames); waiting for the lobby...")
 
 
+def build_id(build):
+    """The build id the handshake compares: the window hands over the tab's BuildInfo (its build_id, as the lobby
+    sends it); a plain string is taken as it is; anything else is "" (the handshake then refuses to start)."""
+    b = getattr(build, "build_id", build)
+    return b if isinstance(b, str) else ""
+
+
 def _quiet(fn, *args, **kw):
     """Call fn; a failure is logged, never raised (close paths)."""
     try:
@@ -65,7 +72,7 @@ class DirectPlay:
         if table is None:
             from . import fighters
             table = fighters.table()
-        self.build = str(build or "")
+        self.build = build_id(build)
         self.name = dm._clean_name(name)
         self.char = char if isinstance(char, str) else "random"
         self.table = table

@@ -7,6 +7,7 @@ login while a session runs is refused."""
 import json
 import os
 import re
+import time
 import unittest
 
 import util
@@ -551,6 +552,132 @@ class TkDirectTest(TkBase):
         w._tick()
         self.tab.do_login("guest")
         self.pump(lambda: self.tab.client is not None and self.tab.client.me is not None)
+
+
+@unittest.skipIf(tk is None, "no tkinter")
+class TkDirectPairTest(TkBase):
+    """Two Online tabs on one root, each with its Play by IP window and the REAL controller (direct_play.DirectPlay:
+    listener, link, session, MatchDriver) on loopback; only the games are fakes. Hard imports: a missing module
+    fails here, never skips. Proves the wiring the fake-controller tests cannot: the tab's BuildInfo reaches the
+    handshake as its build id, the window's launch starts the game, the result reaches both windows, Leave ends both."""
+
+    def setUp(self):
+        super().setUp()
+        import tempfile
+        from unittest import mock
+        import test_direct_play                    # noqa: F401  (hard: t5direct_threads, the fake game below)
+        import test_direct_session
+        from t5lobby import direct_play            # noqa: F401  (hard: the window must find the real controller)
+        from t5lobby.tk_tab import OnlineTab
+        self.t5direct_threads = test_direct_play.t5direct_threads
+        tcp, udp = test_direct_play.free_tcp_port(), test_direct_play.free_udp_port()
+        patch = mock.patch.dict(os.environ, {"T5_DIRECT_TCP": str(tcp), "T5_DIRECT_UDP": str(udp),
+                                             "T5_PORTMAP": "0", "T5_FW_CHECK": "0"})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.tcp, self.udp = tcp, udp
+        fake_game = test_direct_session.FakeGame
+
+        class GameApp(type(self.app)):
+            """FakeApp whose games have a log and a process stand-in, as MatchDriver reads them."""
+
+            def __init__(self, d):
+                super().__init__(d)
+                self.settings["router_ports"] = False
+                self.log = os.path.join(d, "game.log")
+                open(self.log, "w").close()
+                self.game = None
+
+            def start_game(self, env):
+                g = fake_game(env, self.log)
+                self.games.append(g)
+                self.game = g
+                return g
+
+        self.tabs, self.drivers = [], {}
+        for k in range(2):
+            d = tempfile.mkdtemp(prefix="tkdpair")
+            self.addCleanup(__import__("shutil").rmtree, d, True)
+            os.environ["T5_ONLINE_DIR"] = os.path.join(d, "user")
+            app = GameApp(d)
+            tab = self.tab if k == 0 else OnlineTab(self.root, app)
+            if k == 0:
+                self.tab.app = app
+            tab._build_info = lambda: (BUILD, None)
+            tab.new_window = lambda parent: (lambda w: (w.withdraw(), w)[1])(tk.Toplevel(parent))
+            tab.ask_string = lambda *a, **k: None
+            tab.ask_yes_no = lambda *a, **k: False
+            tab.check_firewall = lambda force=False: None
+            tab.name_var.set(("Kai", "Mira")[k])
+            self.drivers[k] = []
+            tab.direct_driver_hook = self.drivers[k].append
+            self.tabs.append(tab)
+
+    def tearDown(self):
+        for tab in self.tabs[1:]:
+            tab.on_close()
+        super().tearDown()
+
+    def spin(self, cond, timeout=20.0, what="condition"):
+        t_end = time.monotonic() + timeout
+        while time.monotonic() < t_end:
+            self.root.update()
+            if cond():
+                return
+            time.sleep(0.02)
+        self.fail(f"timed out waiting for {what}: " + repr([(w.play and (w.play.state, w.play.status))
+                                                           for w in self.windows]))
+
+    def test_loopback_pair_host_join_result_leave(self):
+        th, tj = self.tabs
+        for tab in self.tabs:
+            tab.b_direct.invoke()
+        wh, wj = th.direct, tj.direct
+        self.windows = (wh, wj)
+        self.assertIsNotNone(wh)
+        self.assertIsNotNone(wj)
+        self.assertIsNot(wh, wj)
+        wh.host_button.invoke()
+        ph = wh.play
+        self.assertEqual(type(ph).__name__, "DirectPlay", "the window made the real controller")
+        self.assertEqual(ph.build, BUILD.build_id, "the tab's BuildInfo reaches the controller as its build id")
+        self.spin(lambda: ph.state == "hosting" and ph.info.get("tcp") == self.tcp, what="hosting")
+        wj.addr_var.set(f"127.0.0.1:{self.tcp}")
+        wj.join_button.invoke()
+        pj = wj.play
+        self.spin(lambda: ph.state == "playing" and pj.state == "playing" and th.app.games and tj.app.games
+                  and self.drivers[0] and self.drivers[1] and self.drivers[0][-1].ticket is not None
+                  and self.drivers[1][-1].ticket is not None, what="both playing")
+        dh, dj = self.drivers[0][-1], self.drivers[1][-1]
+        self.assertEqual(dh.ticket.match_id, dj.ticket.match_id)
+        self.assertEqual((dh.ticket.role, dj.ticket.role), ("host", "join"))
+        self.assertEqual(th.app.games[0].env["T5_NET_MODE"], "host")
+        self.assertEqual(tj.app.games[0].env["T5_NET_MODE"], "join")
+        self.assertEqual(th.app.games[0].env["T5_NET_BUILD"], tj.app.games[0].env["T5_NET_BUILD"])
+        mid = dh.ticket.match_id
+        for d in (dh, dj):
+            with open(d.result_path + ".tmp", "w") as f:
+                json.dump({"match": mid, "winner": 1, "score": [0, 1], "hash": "c0ffee", "frames": 3600,
+                           "desync": 0}, f)
+            os.replace(d.result_path + ".tmp", d.result_path)
+        self.spin(lambda: (ph.status[0], pj.status[0]) == ("result_lost", "result_won"), what="both results")
+        for w in (wh, wj):
+            self.assertEqual((w.play.info.get("outcome"), w.play.info.get("winner")), ("confirmed", 1))
+            self.assertTrue(w.status_var.get())
+        self.assertNotIn("127.0.0.1", th.status_var.get())
+        wj.leave_button.invoke()
+        self.spin(lambda: ph.state == "ended" and pj.state == "ended", what="both ended")
+        self.assertEqual((ph.info.get("ended"), pj.info.get("ended")), ("left", "left_me"))
+        self.assertEqual(tj.cfg.get("direct_last"), "127.0.0.1")
+        for w in (wh, wj):
+            w.close()
+        self.assertIsNone(th.direct)
+        self.assertIsNone(tj.direct)
+        end = time.monotonic() + 8.0
+        while self.t5direct_threads() and time.monotonic() < end:
+            self.root.update()
+            time.sleep(0.05)
+        self.assertEqual([t.name for t in self.t5direct_threads()], [], "t5direct threads left behind")
 
 
 @unittest.skipIf(tk is None, "no tkinter")

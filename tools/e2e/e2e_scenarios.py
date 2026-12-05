@@ -6287,3 +6287,273 @@ for _name, _desc in (
 scenario("ingame_rematch_pictures", "5 rematch", game=True, suites=("ingame_pics",),
          desc="1.2.0: pictures of the in-game question (Lowest in 1280x720, 4K in 1920x1080; every language)")(
     e2e_ingame.ingame_rematch_pictures)
+
+
+# ============================================================================== 16. Play by IP (1.2.5)
+# The Online tab's Play by IP window (tk_direct -> direct_play -> direct_session + MatchDriver), no lobby server:
+# one player hosts on a free local port pair (T5_DIRECT_TCP / T5_DIRECT_UDP), the other types 127.0.0.1:<tcp>.
+# Router port forwards are off for every e2e player (router_ports False, T5_PORTMAP=0, PortMapper guarded).
+DIRECT_ENV_PORTS = ("T5_DIRECT_TCP", "T5_DIRECT_UDP")
+# DESIGN_P1 section 5: what may differ between the two PCs' game environments (besides file and folder paths)
+DIRECT_MAY_DIFFER = {"T5_NET_MODE", "T5_NET_PORT", "T5_NET_PEER", "T5_NET_RESULT_FILE", "T5_ALWAYS_LEFT",
+                     "T5_SCREEN_SIDE", "T5_CTL_DIR", "T5_UI_GENERATION",
+                     # each PC's own files and folders
+                     "T5_FIGHT_FILE", "T5_DF_STATUS_FILE", "T5_UI_DIR", "T5_NET_SCRIPT", "T5_NET_PADFILE"}
+DIRECT_MUST_HAVE = ("T5_FIGHT", "PS3_FIXED_TIME", "T5_RB_NET_DELAY", "T5_NET_KEY", "T5_NET_SEED", "T5_NET_DELAY",
+                    "T5_NET_ROUNDS", "T5_NET_CASUAL", "T5_NET_UNLOCKS", "T5_HUD_NAMES")
+
+
+def _direct_must_equal(k):
+    """DESIGN_P1 section 5: every T5_NET_* but the four per-PC keys (and per-PC paths), T5_FIGHT, T5_NET_START,
+    PS3_FIXED_TIME, every T5_HUD_*, every T5_AUTO_SKIP_*, T5_RB_NET_DELAY."""
+    if k in DIRECT_MAY_DIFFER:
+        return False
+    return k.startswith(("T5_NET_", "T5_HUD_", "T5_AUTO_SKIP_")) or k in ("T5_FIGHT", "PS3_FIXED_TIME",
+                                                                          "T5_RB_NET_DELAY")
+
+
+def _is_path(v):
+    v = str(v or "")
+    return os.path.isabs(v) or "\\" in v or "/" in v
+
+
+def _direct_env_check(ctx, label, ea, eb, names):
+    """One match's two game environments (host ea, joiner eb) by DESIGN_P1 section 5."""
+    if not ea or not eb:
+        ctx.check(f"{label}: both games' environments recorded", False, f"{len(ea or {})} / {len(eb or {})} keys")
+        return
+    missing = [k for k in DIRECT_MUST_HAVE if k not in ea or k not in eb]
+    ctx.check(f"{label}: both environments carry the session keys", not missing, missing)
+    unequal = {k: (ea.get(k), eb.get(k)) for k in sorted(set(ea) | set(eb))
+               if _direct_must_equal(k) and ea.get(k) != eb.get(k)}
+    ctx.check(f"{label}: every key that must be equal is equal on both PCs (DESIGN 5)", not unequal, unequal)
+    other = {k: (ea.get(k), eb.get(k)) for k in sorted(set(ea) | set(eb))
+             if not _direct_must_equal(k) and k not in DIRECT_MAY_DIFFER and ea.get(k) != eb.get(k)
+             and not (_is_path(ea.get(k)) or _is_path(eb.get(k)))}
+    ctx.check(f"{label}: no other key differs (only ports, peer, paths, picture settings)", not other, other)
+    ctx.check(f"{label}: the host's game hosts, the joiner's joins",
+              (ea.get("T5_NET_MODE"), eb.get("T5_NET_MODE")) == ("host", "join"),
+              f"{ea.get('T5_NET_MODE')} / {eb.get('T5_NET_MODE')}")
+    ctx.note(f"{label}: env {names[0]} vs {names[1]}: {sum(1 for k in ea if _direct_must_equal(k))} keys equal, "
+             f"fight {ea.get('T5_FIGHT')!r}, delay {ea.get('T5_NET_DELAY')}/{ea.get('T5_RB_NET_DELAY')}")
+
+
+def _stub_env_lines(path):
+    out = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            for ln in f:
+                try:
+                    out.append(json.loads(ln))
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return out
+
+
+def _btn_on(b):
+    try:
+        return b.instate(["!disabled"])
+    except Exception:        # noqa: BLE001
+        return False
+
+
+def _direct_status(w):
+    play = getattr(w, "play", None)
+    st = getattr(play, "status", None)
+    return st[0] if isinstance(st, tuple) and st else None
+
+
+def _direct_result_checks(ctx, label, mid, a, b, wa, wb, real):
+    """One finished Play by IP match: the same result on both windows and both games."""
+    ma, mb = a.matches.get(mid, {}), b.matches.get(mid, {})
+    if real:
+        match_row(ctx, mid, (a, b), "confirmed", label)
+    else:
+        ctx.check(f"{label}: confirmed on both PCs", ma.get("status") == "confirmed" and mb.get("status") == "confirmed",
+                  f"{ma.get('status')} ({ma.get('reason')}) / {mb.get('status')} ({mb.get('reason')})")
+        ra, rb = a.result_file(mid) or {}, b.result_file(mid) or {}
+        ctx.check(f"{label}: both games wrote this match's result", ra.get("match") == mid and rb.get("match") == mid,
+                  f"{ra.get('match')} / {rb.get('match')}")
+        ctx.check(f"{label}: the same winner, score and state hash in both result files",
+                  ra.get("winner") == rb.get("winner") and ra.get("score") == rb.get("score") and
+                  ra.get("hash") == rb.get("hash"),
+                  f"winner {ra.get('winner')}/{rb.get('winner')}, score {ra.get('score')}/{rb.get('score')}")
+        ctx.check(f"{label}: 0 mismatching frames", not ra.get("desync") and not rb.get("desync"),
+                  f"{ra.get('desync')}/{rb.get('desync')}")
+        ctx.check(f"{label}: the session's winner is the games' winner", ma.get("winner") == ra.get("winner"),
+                  f"{ma.get('winner')} / {ra.get('winner')}")
+    ctx.check(f"{label}: both PCs saw the same winner and score", ma.get("winner") == mb.get("winner") and
+              ma.get("score") == mb.get("score"), f"{ma.get('winner')} {ma.get('score')} / {mb.get('winner')} "
+                                                  f"{mb.get('score')}")
+    w = ma.get("winner")
+    want = ("result_won", "result_lost") if w == 0 else ("result_lost", "result_won") if w == 1 else \
+        ("result_draw", "result_draw")
+    got = (_direct_status(wa), _direct_status(wb))
+    ctx.check(f"{label}: the windows say it (host {want[0]}, joiner {want[1]})", got == want, f"{got}")
+    ia, ib = (wa.play.info if wa.play else {}), (wb.play.info if wb.play else {})
+    ctx.check(f"{label}: the same outcome in both windows", ia.get("outcome") == ib.get("outcome") == "confirmed" and
+              ia.get("winner") == ib.get("winner") and ia.get("score") == ib.get("score"),
+              f"{ia.get('outcome')} {ia.get('winner')} {ia.get('score')} / {ib.get('outcome')} {ib.get('winner')} "
+              f"{ib.get('score')}")
+
+
+def _direct_flow(ctx, a, b, real):
+    """a hosts, b joins: match, results, Play again once (the continued match), b leaves. Returns the match ids."""
+    import e2e_harness as harness
+    from t5lobby import direct_link
+    tcp, udp = harness.free_port(), harness.free_port(socket.SOCK_DGRAM)
+    saved = {k: os.environ.get(k) for k in DIRECT_ENV_PORTS}
+    os.environ["T5_DIRECT_TCP"], os.environ["T5_DIRECT_UDP"] = str(tcp), str(udp)
+    match_s = MATCH_SECONDS_REAL if real else STUB_MATCH_SECONDS
+    mids = []
+    try:
+        wa, wb = a.direct(), b.direct()
+        ctx.check("both Play by IP windows open (the Online tab's button)", wa.alive() and wb.alive())
+        since = time.time()
+        wa.host_button.invoke()
+        ctx.wait(lambda: wa.play is not None and wa.play.busy and wa.play.info.get("tcp") == tcp, 10,
+                 f"{a.name} hosts on TCP {tcp} / UDP {udp}")
+        play_a = wa.play
+        wb.addr_var.set(f"127.0.0.1:{tcp}")
+        wb.join_button.invoke()
+        play_b = wb.play
+        ok = ctx.wait(lambda: a.events_of("match_start", since) and b.events_of("match_start", since), 60,
+                      "the match starts on both PCs")
+        if not ok:
+            for p, w in ((a, wa), (b, wb)):
+                ctx.note(f"{p.name}: window {_direct_status(w)} {getattr(w.play, 'state', None)} "
+                         f"{getattr(w.play, 'info', None)}")
+            raise Abort("no match_start")
+        sa, sb = a.events_of("match_start", since)[-1], b.events_of("match_start", since)[-1]
+        mid = sa.get("match")
+        ctx.check("one match id, host P1 / joiner P2, path direct",
+                  mid and sb.get("match") == mid and (sa.get("role"), sa.get("slot"), sb.get("role"), sb.get("slot")) ==
+                  ("host", 0, "join", 1) and sa.get("path") == sb.get("path") == "direct",
+                  f"{mid}/{sb.get('match')} {sa.get('role')}{sa.get('slot')} {sb.get('role')}{sb.get('slot')} "
+                  f"{sa.get('path')}")
+        ctx.check("the listener stopped at the match start (nothing on the host's TCP port)",
+                  ctx.wait(lambda: _tcp_refused(tcp), 5, fail=False), tcp)
+        ctx.note(f"match 1 {mid}: fight {sa.get('fight')}, rtt {sa.get('rtt_ms')} ms, delay {sa.get('delay')}, "
+                 f"input delay {sa.get('input_delay')}")
+        mids.append(mid)
+        if real and not wait_fight(ctx, mid, (a, b), timeout=300):
+            raise Abort("no FIGHT START in match 1")
+        if not wait_results(ctx, mid, (a, b), timeout=match_s):
+            raise Abort("no result of match 1")
+        ctx.wait(lambda: _direct_status(wa) in ("result_won", "result_lost", "result_draw") and
+                 _direct_status(wb) in ("result_won", "result_lost", "result_draw"), 15, "match 1: both windows show the result")
+        _direct_result_checks(ctx, "match 1", mid, a, b, wa, wb, real)
+        # Play again: the host first, then the joiner (the window's button, as a player)
+        ctx.wait(lambda: _btn_on(wa.again_button), 20, f"{a.name}: Play again enabled")
+        since2 = time.time()
+        wa.again_button.invoke()
+        ctx.wait(lambda: _btn_on(wb.again_button) and _direct_status(wb) == "again_offer", 20,
+                 f"{b.name}: the window offers Play again")
+        wb.again_button.invoke()
+        ok = ctx.wait(lambda: a.events_of("match_start", since2) and b.events_of("match_start", since2), 60,
+                      "Play again: the next match starts on both PCs")
+        if not ok:
+            raise Abort("Play again did not start")
+        sa2, sb2 = a.events_of("match_start", since2)[-1], b.events_of("match_start", since2)[-1]
+        mid2 = sa2.get("match")
+        ctx.check("Play again: a new match id, continued in the same session on both PCs",
+                  mid2 and mid2 != mid and sb2.get("match") == mid2 and sa2.get("continue") and sb2.get("continue"),
+                  f"{mid2}/{sb2.get('match')} continue {sa2.get('continue')}/{sb2.get('continue')}")
+        mids.append(mid2)
+        if real and not wait_fight(ctx, mid2, (a, b), timeout=300):
+            raise Abort("no FIGHT START in match 2")
+        if not wait_results(ctx, mid2, (a, b), timeout=match_s):
+            raise Abort("no result of match 2")
+        ctx.wait(lambda: _direct_status(wa) in ("result_won", "result_lost", "result_draw") and
+                 _direct_status(wb) in ("result_won", "result_lost", "result_draw"), 15, "match 2: both windows show the result")
+        _direct_result_checks(ctx, "match 2", mid2, a, b, wa, wb, real)
+        ctx.check("one game process per PC for both matches", len(a.games) == 1 and len(b.games) == 1,
+                  f"{len(a.games)} / {len(b.games)}")
+        # the joiner leaves
+        ctx.wait(lambda: _btn_on(wb.leave_button), 10, f"{b.name}: Leave enabled")
+        wb.leave_button.invoke()
+        ctx.wait(lambda: play_a.state == "ended" and play_b.state == "ended", 30, "Leave: both sessions end")
+        ctx.check("the host's window says the opponent left, the joiner's that it left",
+                  (play_a.info.get("ended"), play_b.info.get("ended")) == ("left", "left_me"),
+                  f"{play_a.info.get('ended')} / {play_b.info.get('ended')}")
+        ctx.wait(lambda: not any(g.running() for g in a.games + b.games), 20, "both games stopped after the session")
+        ctx.check(f"{b.name}'s launcher remembers the host's address",
+                  str(b.tab.cfg.get("direct_last") or "").startswith("127.0.0.1"), b.tab.cfg.get("direct_last"))
+        wa.close()
+        wb.close()
+        ctx.check("closed windows: nothing listens on the host's TCP port, its UDP port is free",
+                  _tcp_refused(tcp) and direct_link.udp_free(udp), f"tcp {tcp}, udp {udp}")
+        ctx.check("the windows are gone from the tab", a.tab.direct is None and b.tab.direct is None)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return mids
+
+
+MATCH_SECONDS_REAL = 420
+
+
+def _tcp_refused(port):
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(1.0)
+    try:
+        s.connect(("127.0.0.1", int(port)))
+        return False
+    except OSError:
+        return True
+    finally:
+        s.close()
+
+
+@scenario("direct_ip", "16 play by ip", suites=("quick", "lobby"),
+          desc="1.2.5 Play by IP with stub games, no lobby server: Host, Join 127.0.0.1:<port>, match, the same result "
+               "in both windows and games, Play again once (same session, same game), Leave; both games' environments "
+               "equal on DESIGN 5's list")
+def direct_ip(ctx):
+    a = ctx.player("E2E DipHost", kind="stub", char="jin")
+    b = ctx.player("E2E DipJoin", kind="stub", char="lili")
+    logs = {}
+    for p in (a, b):
+        logs[p.name] = os.path.join(p.dir, "stub_env.jsonl")
+        p.app.settings["extra_env"] = p.app.settings["extra_env"] + f"\nT5_STUB_ENV_LOG={logs[p.name]}"
+        p.app.settings.save()
+    mids = _direct_flow(ctx, a, b, real=False)
+    for k, mid in enumerate(mids, 1):
+        _direct_env_check(ctx, f"match {k} (driver env)", a.match_envs.get(mid), b.match_envs.get(mid),
+                          (a.name, b.name))
+    la, lb = _stub_env_lines(logs[a.name]), _stub_env_lines(logs[b.name])
+    ctx.check("each stub game logged one environment per match", len(la) == len(mids) and len(lb) == len(mids),
+              f"{len(la)} / {len(lb)} lines, {len(mids)} matches")
+    for k, (xa, xb) in enumerate(zip(la, lb), 1):
+        ctx.check(f"match {k}: both stub games fought the same match", xa.get("match") == xb.get("match") ==
+                  (mids[k - 1] if k <= len(mids) else None), f"{xa.get('match')} / {xb.get('match')}")
+        _direct_env_check(ctx, f"match {k} (the stub game's environment)", xa.get("env"), xb.get("env"),
+                          (a.name, b.name))
+
+
+@scenario("direct_ip_game", "16 play by ip", game=True, suites=("game",),
+          desc="1.2.5 Play by IP with two real games: Host, Join, in-game picks (Kazuya / Lili, different saves with "
+               "custom costumes), match, Play again once, Leave: 0 mismatching frames, equal hashes, same result in "
+               "both windows")
+def direct_ip_game(ctx):
+    # different saves on purpose (DESIGN 5 / gate G3): E2E_COSTUME_A / E2E_COSTUME_B as for int_fw_costumes
+    sa, sb = os.environ.get("E2E_COSTUME_A") or "", os.environ.get("E2E_COSTUME_B") or ""
+    env_a, env_b = ({"T5_COSTUME_SAVE": sa} if os.path.isfile(sa) else {}), ({"T5_COSTUME_SAVE": sb}
+                                                                            if os.path.isfile(sb) else {})
+    if not env_a or not env_b:
+        ctx.note("no costume saves (E2E_COSTUME_A / E2E_COSTUME_B): both play with default costumes")
+    a = ctx.player("E2E DigHost", char="kazuya", env=env_a)
+    b = ctx.player("E2E DigJoin", char="lili", env=env_b)
+    mids = _direct_flow(ctx, a, b, real=True)
+    for k, mid in enumerate(mids, 1):
+        _direct_env_check(ctx, f"match {k}", a.match_envs.get(mid), b.match_envs.get(mid), (a.name, b.name))
+    for k, mid in enumerate(mids, 1):
+        f = (a.matches.get(mid) or {}).get("fight") or {}
+        ctx.check(f"match {k}: picked in the game (fight.pick)", bool(f.get("pick")), f)
+    if env_a and env_b:
+        _costume_checks(ctx, "Play by IP", a, b, n_matches=len(mids))

@@ -184,6 +184,8 @@ def main():
     ap.add_argument("--exe", default=None, help="t5dr.exe to play (only read; copied into the run folder)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--rounds", type=int, default=1)
+    ap.add_argument("--game-root", default=None,
+                    help="the game folder whose game\vfs the players' folders link to (default: found next to the tree)")
     ap.add_argument("--short", action="store_true", help="fewer netcode cases")
     ap.add_argument("--netcode", choices=["rollback", "lockstep"], default="rollback",
                     help="lockstep: every real game runs with T5_RB_MODE=off (the scenarios that pick their own netcode "
@@ -209,7 +211,7 @@ def main():
         log("no t5dr.exe found: real-game scenarios will be SKIP (pass --exe)")
     out = a.out or os.path.join(harness.ROOT, "build", "e2e", "runs", datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
     harness.below_normal_priority()
-    run = Run(out, exe if any(s.game for s in sel) or exe else None, harness.find_game_root(), seed=a.seed,
+    run = Run(out, exe if any(s.game for s in sel) or exe else None, a.game_root or harness.find_game_root(), seed=a.seed,
               rounds=a.rounds, short=a.short, netcode=a.netcode, stage=a.stage, replays=a.replays)
     run.stage_bin()
     run.tk_root()

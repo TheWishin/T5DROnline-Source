@@ -185,7 +185,7 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--rounds", type=int, default=1)
     ap.add_argument("--game-root", default=None,
-                    help="the game folder whose game\vfs the players' folders link to (default: found next to the tree)")
+                    help="the game folder whose game/vfs the players' folders link to (default: found next to the tree)")
     ap.add_argument("--short", action="store_true", help="fewer netcode cases")
     ap.add_argument("--netcode", choices=["rollback", "lockstep"], default="rollback",
                     help="lockstep: every real game runs with T5_RB_MODE=off (the scenarios that pick their own netcode "

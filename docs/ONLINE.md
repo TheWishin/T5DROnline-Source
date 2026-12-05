@@ -1252,9 +1252,9 @@ and score from both games = it counts; games that disagree, or that went out of 
 who closed the game left the match. Nothing is stored anywhere. After a match that counted, **Play again** (both
 players within 20 seconds; or the game's own rematch question when it asks) continues in the same game: the next
 match starts at the character select. **Leave** ends the session on both PCs, and so does closing the game or the
-Play by IP window; the other side gets a text that says so. When play again is not possible (nobody pressed it in
-time, the match did not count, a game cannot continue), the window says "To play on, press Host and Join again":
-the joiner's address is still in the field. A lost connection between the two launchers never stops a running
+Play by IP window; the other side gets a text that says so. When play again is not possible because nobody pressed it
+in time or a game cannot continue, the window says "To play on, press Host and Join again": the joiner's address is
+still in the field. After a match that did not count the window keeps its result, and Host / Join are free again. A lost connection between the two launchers never stops a running
 match: the match plays to its end, then the session ends with "The connection to the other PC was lost".
 
 **Both need the same version.** The launchers compare their Play by IP version and the game build when they

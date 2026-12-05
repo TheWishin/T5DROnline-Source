@@ -1207,7 +1207,7 @@ login waits while a Play by IP session runs. The game must be built, and no game
 **Host.** Press **Host**. The window shows at once:
 
 - your home network address, for a friend in the same home ("In the same home network your friend types:
-  192.168.1.20:7810");
+  192.168.1.20"; the port is added only when it is not 7810);
 - what the router did. With Settings -> "Open the game's port on my router during online matches (UPnP / NAT-PMP /
   PCP)" ticked (the default), the launcher asks the router to open TCP 7810 and UDP 7811 for this PC and shows the
   public address the router reports ("Your friend types: ..."). When the router gives no address, read it on the

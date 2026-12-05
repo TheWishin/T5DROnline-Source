@@ -6,7 +6,11 @@
 
 Checks (each one is printed; exit 1 if any fails):
   layout     the zip has one top folder T5DR-Online-<version> with the starter, launcher,
-             tools, the vendored ps3recomp, python/, toolchain/llvm/, runtime/, LICENSES/
+             tools, the vendored ps3recomp, python/, toolchain/llvm/, runtime/, LICENSES/;
+             the build inputs the zip trim keeps are there (the ps3recomp tools BUILD GAME runs or
+             imports, the two kept tests/ files, clang's x86 and C headers), nothing the trim
+             removes is there, and the kept tools import only the standard library, Crypto and
+             each other (tools/package_release.py: PS3_TOOLS_KEEP, trim_reason, tools_import_gaps)
   stamp      release.json and README.txt carry --version (the launcher shows release.json's)
   python     the bundled Python runs with a PATH of Windows folders only and no PYTHON*
              variables, imports tkinter/ssl/pycryptodome, and sees only its own folder
@@ -37,7 +41,8 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import code_signing  # noqa: E402
-from package_release import PY_SELFTEST, windows_only_env  # noqa: E402
+from package_release import (PS3_TESTS_KEEP, PS3_TOOLS_KEEP, PY_SELFTEST, stage_names,  # noqa: E402
+                             tools_import_gaps, trim_leftovers, windows_only_env)
 
 REQUIRED = [
     "T5DR Online.exe", "README.txt", "release.json", "CMakeLists.txt",
@@ -54,6 +59,13 @@ REQUIRED = [
     "runtime/t5dr.exe", "runtime/t5dr.lib", "runtime/sse2/t5dr.exe", "runtime/sse2/t5dr.lib",
     "LICENSES/ps3recomp-MIT.txt", "LICENSES/Python-PSF.txt", "LICENSES/LLVM-LICENSE.TXT",
 ]
+# What BUILD GAME needs from the parts the zip trim works on (package_release.trim_reason): the kept ps3recomp
+# tools and tests/ files come from package_release; these are the rest.
+SPU_DISPATCH = "deps/ps3recomp/runtime/spu/spu_dispatch_mt.c"
+CLANG_HEADERS = ("immintrin.h", "emmintrin.h", "smmintrin.h", "intrin.h", "stdint.h", "stddef.h", "stdarg.h",
+                 "stdbool.h", "stdatomic.h")
+CLANG_INCLUDE = "toolchain/llvm/lib/clang/*/include"
+DETAIL_PATHS = 10
 REDIST = ("vcruntime", "msvcp", "concrt", "vcomp", "ucrtbased", "msvcr", "libomp", "python3")
 
 results = []
@@ -65,6 +77,66 @@ def check(name, ok, detail=""):
     if not ok and os.environ.get("GITHUB_ACTIONS") == "true":
         print(f"::error::release smoke test '{name}' failed: {detail.splitlines()[0] if detail else ''}", flush=True)
     return ok
+
+
+def few(paths, n=DETAIL_PATHS):
+    """At most n paths for a check's detail line, then how many more."""
+    paths = list(paths)
+    more = f" ... and {len(paths) - n} more" if len(paths) > n else ""
+    return ", ".join(paths[:n]) + more
+
+
+def missing_build_inputs(names):
+    """names: the files of a release folder relative to its top, forward slashes. Every build input the zip trim
+    must keep that is not among them: the PS3_TOOLS_KEEP tools, the PS3_TESTS_KEEP files, the SPU dispatcher, and
+    CLANG_HEADERS in the one folder toolchain/llvm/lib/clang/<version>/include."""
+    have = {n.replace("\\", "/").strip("/") for n in names}
+    want = sorted({"deps/ps3recomp/tools/" + n for n in PS3_TOOLS_KEEP} | set(PS3_TESTS_KEEP) | {SPU_DISPATCH})
+    missing = [w for w in want if w not in have]
+    incs = sorted({"/".join(p[:6]) for p in (n.split("/") for n in have)
+                   if len(p) >= 7 and p[:4] == ["toolchain", "llvm", "lib", "clang"] and p[5] == "include"})
+    if len(incs) > 1:
+        missing.append(f"{CLANG_INCLUDE} (one folder expected, found {len(incs)}: {', '.join(incs)})")
+    inc = incs[0] if len(incs) == 1 else CLANG_INCLUDE
+    missing += [f"{inc}/{h}" for h in CLANG_HEADERS if f"{inc}/{h}" not in have]
+    return missing
+
+
+def read_tools(root):
+    """{file name: text} of deps/ps3recomp/tools in a release folder: the source of every .py file, an empty
+    text for the other files (tools_import_gaps needs only their names). {} when there is no such folder."""
+    folder = os.path.join(root, "deps", "ps3recomp", "tools")
+    files = {}
+    if not os.path.isdir(folder):
+        return files
+    for f in sorted(os.listdir(folder)):
+        path = os.path.join(folder, f)
+        if not os.path.isfile(path):
+            continue
+        if f.endswith(".py"):
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                files[f] = fh.read()
+        else:
+            files[f] = ""
+    return files
+
+
+def trim_layout_checks(root):
+    """The three layout checks of the zip trim on an unpacked release folder."""
+    names = stage_names(root) if os.path.isdir(root) else []
+    gone = missing_build_inputs(names)
+    check("layout: build inputs", not gone, f"missing {few(gone)}" if gone else
+          f"{len(PS3_TOOLS_KEEP)} tools, {len(PS3_TESTS_KEEP)} tests/ files, SPU dispatcher, "
+          f"{len(CLANG_HEADERS)} clang headers")
+    left = trim_leftovers(names)
+    check("layout: nothing the trim removes", not left,
+          f"still there: {few(f'{n} ({r})' for n, r in left)}" if left else f"{len(names)} files checked")
+    try:
+        gaps = tools_import_gaps(read_tools(root), check=PS3_TOOLS_KEEP)
+        detail = f"not shipped: {few(f'{f}: {m}' for f, m in gaps)}" if gaps else ""
+    except (SyntaxError, ValueError) as e:
+        gaps, detail = [e], f"a kept tool does not parse: {e}"
+    check("layout: build tools import only what ships", not gaps, detail)
 
 
 def pe_imports(path):
@@ -216,6 +288,7 @@ def main():
     root = os.path.join(work, name)
     missing = [p for p in REQUIRED if not os.path.exists(os.path.join(root, *p.split("/")))]
     check("layout: required files", not missing, f"missing {missing}" if missing else f"{len(REQUIRED)} present")
+    trim_layout_checks(root)
 
     info = {}
     try:

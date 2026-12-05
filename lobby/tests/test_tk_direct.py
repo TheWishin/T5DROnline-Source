@@ -247,6 +247,17 @@ class TkDirectTest(TkBase):
         play.set("playing", "playing", {"name": "Mira", "ms": "41", "delay": float("inf")})
         w._tick()
         self.assertEqual(w.status_var.get(), "Playing against Mira.")
+        # an end reason without a name (left, closed): the checked name of this session, never a bad one
+        for key, text in (("left", "Mira left. The session is over."),
+                          ("closed", "Mira closed the game. The session is over.")):
+            play.set("ended", key, {}, name="Mira")
+            w._tick()
+            self.assertEqual(w.status_var.get(), text)
+        for bad in ("{0}", "x\ny", 5):
+            play.set("ended", "left", {}, name=bad)
+            w._tick()
+            self.assertEqual(w.status_var.get(), "Player 2 left. The session is over.")
+        play.info.pop("name", None)
         play.set("starting", "starting", {"name": "Mira", "ms": "41", "delay": 2})
         w._tick()
         self.assertEqual(w.status_var.get(), "Starting the match against Mira...")

@@ -403,7 +403,12 @@ class DirectWindow:
         play = self.play
         return getattr(play, "state", "idle") if play is not None else "idle"
 
-    def _peer_fallback(self):
+    def _peer_fallback(self, info=None):
+        """The other player's name for a sentence whose parameters have none (left, closed): the checked name the
+        controller keeps for this session, else Player 2 / Player 1."""
+        name = info.get("name") if isinstance(info, dict) else None
+        if isinstance(name, str) and proto.valid_name(name):
+            return name
         return t("Player 2") if self.role == "host" else t("Player 1")
 
     # ------------------------------------------------------------------ guards and the controller
@@ -631,7 +636,7 @@ class DirectWindow:
             text, error = self._note
         else:
             key, params = status
-            text, error = status_text(key, params, self._peer_fallback()), key in ERROR_KEYS
+            text, error = status_text(key, params, self._peer_fallback(info)), key in ERROR_KEYS
         self.status_var.set(text)
         self.status_label.configure(style="Card.error.TLabel" if error else "Card.TLabel")
         detail = info.get("detail")

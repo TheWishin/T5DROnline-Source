@@ -44,6 +44,7 @@ FORFEIT_LEAVES = ("left", "closed")
 HOLD_MARGIN = 2.0       # the host closes the vote this much before the window ends: its start {continue} reaches
 #                         both drivers before their own rematch hold (MatchDriver._finished) lets the game go
 END_WAIT = dm.READY_SECONDS   # joiner: the host's leave after a verdict / again that ends the session
+UDP_ANSWER_GRACE = 3.0  # the host waits for the joiner's `udp` this much longer than the UDP opening's own limit
 TICK = 0.05             # the worker's wait for a message between two looks at the commands and the clocks
 PHASES = ("opening", "starting", "playing", "result_wait", "again", "closed")
 
@@ -355,15 +356,18 @@ class DirectClient:
         tag = secrets.token_bytes(8)
         if not self._send(dm.open_msg(tag, self.udp_port, self.udp_ext)):
             self._end(self._link_reason or "lost")
+        # the joiner's `udp` comes after its own opening, which has the same limit: a joiner that says nothing by
+        # then (a stranger with a valid hello) is refused like a failed opening, so hosting goes on (DESIGN_P1 6)
+        udp_deadline = self.clock() + (dm.OPEN_SECONDS if self.udp_timeout is None else self.udp_timeout)             + UDP_ANSWER_GRACE
         self._status("measuring", name=self._peer_display())
         path, fail = None, None
         try:
             path = self.link.open_udp(tag, self.udp_port, (), timeout=self.udp_timeout, inbound=self.inbound)
         except DirectError as e:
             fail = e
-        msg = self._expect(("udp",), self.start_seconds)
+        msg = self._expect(("udp",), min(self.start_seconds, max(0.0, udp_deadline - self.clock())))
         if msg is None:
-            self._end("lost")
+            self._end("udp_host", {"port": self.udp_port}, send=dm.refuse("udp"))
         peer_ok = dm.check_udp(msg)
         if fail is not None and fail.reason == "port_udp_busy":
             self._end("port_udp_busy", {"port": self.udp_port}, send=dm.refuse("udp"))

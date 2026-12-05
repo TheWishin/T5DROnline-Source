@@ -21,6 +21,7 @@ import unittest
 
 import util  # noqa: F401  (sets sys.path, T5_PORTMAP=0)
 from t5lobby import direct_match as dm
+from t5lobby import direct_session as ds
 from t5lobby import match_driver
 from t5lobby.direct_match import DirectError
 from t5lobby.direct_session import HOLD_MARGIN as HOLD
@@ -358,9 +359,12 @@ class OpeningTest(Base):
         h.c.start()                                          # (the joiner's worker never runs)
         self.wait(lambda: self.hl.udp_calls, what="the host's punch")
         time.sleep(0.05)
-        self.clock.advance(dm.START_SECONDS + 1)
+        # a valid hello that never says `udp` holds the host only as long as an opening may take (DESIGN_P1 6:
+        # "6 s, refuse udp, hosting goes on"), not START_SECONDS
+        self.clock.advance(dm.OPEN_SECONDS + ds.UDP_ANSWER_GRACE + 0.5)
         self.until_ended(h)
-        self.assertEqual(h.c.end_reason, "lost")
+        self.assertEqual((h.c.end_reason, h.c.end_params), ("udp_host", {"port": HOST_UDP}))
+        self.assertEqual(self.hl.sent[-1], {"t": "refuse", "reason": "udp"})
         self.sides.remove(j)
 
     def test_the_joiner_waits_for_open_and_start(self):

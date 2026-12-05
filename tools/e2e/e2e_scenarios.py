@@ -6297,6 +6297,7 @@ DIRECT_ENV_PORTS = ("T5_DIRECT_TCP", "T5_DIRECT_UDP")
 # DESIGN_P1 section 5: what may differ between the two PCs' game environments (besides file and folder paths)
 DIRECT_MAY_DIFFER = {"T5_NET_MODE", "T5_NET_PORT", "T5_NET_PEER", "T5_NET_RESULT_FILE", "T5_ALWAYS_LEFT",
                      "T5_SCREEN_SIDE", "T5_CTL_DIR", "T5_UI_GENERATION",
+                     "T5_NET_TEST_INBOUND",     # (a test hook: the emulated firewall of one PC)
                      # each PC's own files and folders
                      "T5_FIGHT_FILE", "T5_DF_STATUS_FILE", "T5_UI_DIR", "T5_NET_SCRIPT", "T5_NET_PADFILE"}
 DIRECT_MUST_HAVE = ("T5_FIGHT", "PS3_FIXED_TIME", "T5_RB_NET_DELAY", "T5_NET_KEY", "T5_NET_SEED", "T5_NET_DELAY",
@@ -6549,11 +6550,531 @@ def direct_ip_game(ctx):
         ctx.note("no costume saves (E2E_COSTUME_A / E2E_COSTUME_B): both play with default costumes")
     a = ctx.player("E2E DigHost", char="kazuya", env=env_a)
     b = ctx.player("E2E DigJoin", char="lili", env=env_b)
+    # E2E_DIRECT_JOIN_GAME_FW=stateful|block: Windows Firewall emulated on the joiner's game only (P1-T10)
+    fw = os.environ.get("E2E_DIRECT_JOIN_GAME_FW") or ""
+    if fw in ("stateful", "block"):
+        b.set_firewall(game=fw)
+        ctx.note(f"the joiner's game runs behind an emulated firewall: T5_NET_TEST_INBOUND={fw}")
     mids = _direct_flow(ctx, a, b, real=True)
     for k, mid in enumerate(mids, 1):
         _direct_env_check(ctx, f"match {k}", a.match_envs.get(mid), b.match_envs.get(mid), (a.name, b.name))
+        if fw in ("stateful", "block"):
+            ctx.check(f"match {k}: the joiner's game got T5_NET_TEST_INBOUND={fw}, the host's none",
+                      (b.match_envs.get(mid) or {}).get("T5_NET_TEST_INBOUND") == fw and
+                      "T5_NET_TEST_INBOUND" not in (a.match_envs.get(mid) or {}),
+                      f"{(b.match_envs.get(mid) or {}).get('T5_NET_TEST_INBOUND')}")
     for k, mid in enumerate(mids, 1):
         f = (a.matches.get(mid) or {}).get("fight") or {}
         ctx.check(f"match {k}: picked in the game (fight.pick)", bool(f.get("pick")), f)
     if env_a and env_b:
         _costume_checks(ctx, "Play by IP", a, b, n_matches=len(mids))
+
+
+# ------------------------------------------------------------------ Play by IP: the cases around a match (P1-T10)
+def _direct_port_env():
+    """Free TCP / UDP ports for one hosting into T5_DIRECT_TCP / T5_DIRECT_UDP (read when a window makes its
+    controller at Host / Join); returns (tcp, udp, restore)."""
+    import e2e_harness as harness
+    tcp, udp = harness.free_port(), harness.free_port(socket.SOCK_DGRAM)
+    saved = {k: os.environ.get(k) for k in DIRECT_ENV_PORTS}
+    os.environ["T5_DIRECT_TCP"], os.environ["T5_DIRECT_UDP"] = str(tcp), str(udp)
+
+    def restore():
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return tcp, udp, restore
+
+
+def _direct_shows(w, key, params=None):
+    """The window's status line is the sentence of `key` (in the launcher's language), and its controller's key."""
+    from t5lobby import tk_direct
+    try:
+        text = w.status_var.get()
+    except Exception:          # noqa: BLE001
+        return False
+    st = getattr(w.play, "status", None) if w.play is not None else None
+    if not isinstance(st, tuple) or st[0] != key:
+        return False
+    want = tk_direct.status_text(key, params if params is not None else st[1],
+                                 w._peer_fallback(getattr(w.play, "info", None)))
+    return text == want
+
+
+def _direct_state(w):
+    play = getattr(w, "play", None)
+    return getattr(play, "state", None)
+
+
+def _direct_ended(ctx, w, reason, what, timeout=30, name=None):
+    """The window's session ended with `reason`; with `name`, its sentence also names that player (left, closed)."""
+    ok = ctx.wait(lambda: _direct_state(w) == "ended" and (w.play.info.get("ended") == reason), timeout, fail=False)
+    st = getattr(w.play, "status", None) if w.play is not None else None
+    ctx.check(what, ok, f"state {_direct_state(w)}, ended {(w.play.info if w.play else {}).get('ended')}, "
+                        f"status {st}")
+    if ok and name is not None:
+        from t5lobby import tk_direct
+        want = tk_direct.status_text(reason, {"name": name})
+        ctx.check(f"{what}: the sentence names {name}", w.status_var.get() == want,
+                  f"{w.status_var.get()!r} (wanted {want!r})")
+    return ok
+
+
+def _games_stopped(ctx, players, what, timeout=20):
+    return ctx.wait(lambda: not any(g.running() for p in players for g in p.games), timeout, what)
+
+
+class _Stranger:
+    """A program that is not the friend's launcher, on its own loopback address (127.0.0.x, so the host's limits and
+    its bar never touch the friend at 127.0.0.1). Runs in its own thread: the runner keeps pumping Tk meanwhile."""
+
+    def __init__(self, src_ip, port):
+        import threading
+        self.src_ip, self.port = src_ip, int(port)
+        self.answers = []                 # per connection: the message types (refuse:<reason>) the host sent
+        self.socks = []                   # silent connections kept open
+        self.error = None
+        self.busy = 0                     # refuse busy answers tried again (not counted as hellos)
+        self._threading = threading
+        self._time = time
+        self.thread = None
+
+    def _sock(self, timeout=20.0):
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.bind((self.src_ip, 0))
+        s.settimeout(timeout)
+        s.connect(("127.0.0.1", self.port))
+        return s
+
+    def garbage(self, data):
+        """One connection that sends `data` and stays open (the host must drop it)."""
+        s = self._sock()
+        s.sendall(data)
+        self.socks.append(s)
+
+    def silent(self, n=1):
+        for _ in range(n):
+            self.socks.append(self._sock())
+
+    def loop_hellos(self, build, loops, udp_answer):
+        """`loops` valid hellos with our version and build that never open UDP: udp_answer[i] False = it says its UDP
+        failed, None = it says nothing more after `open` (the host's own timeout)."""
+        from t5lobby import direct_match as dm
+
+        def run():
+            try:
+                i = busy = 0
+                while i < loops:
+                    s = self._sock(timeout=40.0)
+                    got = []
+                    try:
+                        s.sendall(dm.encode(dm.hello(build, "Eve", "jin", [])))
+                        reader = dm.LineReader()
+                        done = False
+                        while not done:
+                            data = s.recv(4096)
+                            if not data:
+                                break
+                            for m in reader.feed(data):
+                                kind = m.get("t")
+                                got.append(f"refuse:{m.get('reason')}" if kind == "refuse" else kind)
+                                if kind == "open" and udp_answer[i % len(udp_answer)] is False:
+                                    s.sendall(dm.encode(dm.udp_msg(False)))
+                                if kind == "refuse":
+                                    done = True
+                    except (OSError, ValueError) as e:
+                        got.append(f"error:{type(e).__name__}")
+                    finally:
+                        s.close()
+                    if got == ["refuse:busy"] and busy < 20:    # the host still ends the last opening: again (as a
+                        busy += 1                              # joiner does), not counted as a hello
+                        self.busy += 1
+                        self._time.sleep(0.5)
+                        continue
+                    self.answers.append(got)
+                    i += 1
+            except Exception as e:     # noqa: BLE001
+                self.error = repr(e)
+        self.thread = self._threading.Thread(target=run, name="e2e-stranger", daemon=True)
+        self.thread.start()
+
+    def done(self):
+        return self.thread is None or not self.thread.is_alive()
+
+    def close(self):
+        for s in self.socks:
+            try:
+                s.close()
+            except OSError:
+                pass
+        self.socks = []
+
+
+@scenario("direct_ip_cases", "16 play by ip", suites=("quick", "lobby"),
+          desc="1.2.5 Play by IP with stub games, everything around a match: strangers first (garbage, silence, a "
+               "looping valid hello without UDP: barred), then the friend gets in (double-clicked Join); Stop hosting "
+               "frees the port, a Join then cannot reach it; a dead address; double-clicked Host; another build; the "
+               "joiner's game closed; the window closed while hosting and while playing; Join refused while logged "
+               "in and while a game runs")
+def direct_ip_cases(ctx):
+    from t5lobby import direct_link
+    from t5lobby.i18n import t as tr
+    stub_server(ctx)                      # (only for the "logged in" guard: the Play by IP matches use no server)
+    h = ctx.player("E2E DicHost", kind="stub", char="jin")
+    j = ctx.player("E2E DicJoin", kind="stub", char="lili")
+    wh, wj = h.direct(), j.direct()
+    ctx.check("both Play by IP windows open", wh.alive() and wj.alive())
+    build = h.tab._build_info()[0].build_id
+
+    # 1. strangers first, then the friend
+    tcp, udp, restore = _direct_port_env()
+    strangers = []
+    try:
+        wh.host_button.invoke()
+        ctx.wait(lambda: _direct_state(wh) == "hosting" and wh.play.info.get("tcp") == tcp, 10,
+                 f"1: {h.name} hosts on TCP {tcp}")
+        junk = _Stranger("127.0.0.3", tcp)
+        strangers.append(junk)
+        junk.garbage(b"GET / HTTP/1.0\r\n\r\n")
+        junk.garbage(b"\x00\xff" * 8 + b"\n")
+        junk.garbage(b"{" * 3000)                                    # a line far over the limit, never finished
+        junk.garbage(b'{"t":"hello","v":1e999}\n')
+        junk.garbage(b'{"t":"hello","proto":"t5dr-direct","v":2,"build":"x","name":"N","char":"jin","caps":[],'
+                     b'"char":"law"}\n')                            # a duplicate key
+        quiet = _Stranger("127.0.0.4", tcp)
+        strangers.append(quiet)
+        quiet.silent(2)                                              # open, say nothing (the 5 s hello deadline)
+        ctx.wait(lambda: (wh.play.info.get("strangers") or 0) >= 5, 20,
+                 "1: garbage and silence turned away and counted (strangers)")
+        ctx.check("1: still hosting, the listener still accepts", _direct_state(wh) == "hosting" and
+                  not _tcp_refused(tcp), f"{_direct_state(wh)} {wh.play.status}")
+        n0 = wh.play.info.get("strangers") or 0
+        ctx.check("1: the window shows the count of turned-away connections",
+                  wh.strangers_var.get() == tr("Other connections turned away: {count}", count=n0),
+                  wh.strangers_var.get())
+        quiet2 = _Stranger("127.0.0.4", tcp)
+        strangers.append(quiet2)
+        quiet2.silent(2)                                            # still open while the friend comes in
+        eve = _Stranger("127.0.0.2", tcp)
+        strangers.append(eve)
+        eve.loop_hellos(build, 3, [None, False])
+        ctx.wait(eve.done, 60, "1: the looping stranger is done (3 hellos)")
+        ctx.note(f"1: what the host answered the looping stranger: {eve.answers} (busy, tried again: {eve.busy}) "
+                 f"{eve.error or ''}")
+        a = eve.answers
+        ctx.check("1: valid hellos without UDP: welcome + open, then refuse udp, twice",
+                  len(a) == 3 and all(x[:2] == ["welcome", "open"] and x[-1] == "refuse:udp" for x in a[:2]), a)
+        ctx.check("1: the third hello from that address: refuse later (barred), counted",
+                  len(a) == 3 and a[2] == ["refuse:later"] and (wh.play.info.get("strangers") or 0) > n0,
+                  f"{a[2] if len(a) == 3 else None}, strangers {n0} -> {wh.play.info.get('strangers')}")
+        ctx.check("1: no game was started for a stranger", not h.games, len(h.games))
+        ctx.wait(lambda: _direct_state(wh) == "hosting" and wh.play.status[0] == "host_wait", 10,
+                 "1: hosting goes on after the failed openings")
+        # the friend: a double-clicked Join (the button twice, the handler once more)
+        since = time.time()
+        wj.addr_var.set(f"127.0.0.1:{tcp}")
+        wj.join_button.invoke()
+        play_j = wj.play
+        wj.join_button.invoke()
+        wj.do_join()
+        wh.host_button.invoke()                                      # (Host pressed again on the host: nothing)
+        wh.do_host()
+        ctx.check("1: double clicks change nothing (one controller each, still busy)",
+                  wj.play is play_j and play_j is not None and play_j.busy and wh.play.busy, f"{_direct_state(wj)}")
+        ok = ctx.wait(lambda: h.events_of("match_start", since) and j.events_of("match_start", since), 60,
+                      "1: the friend gets in: the match starts on both PCs")
+        if not ok:
+            raise Abort("no match_start for the friend")
+        mid = h.events_of("match_start", since)[-1].get("match")
+        ctx.check("1: one match, one game per PC", len(h.games) == 1 and len(j.games) == 1 and
+                  len(h.events_of("match_start", since)) == 1 and len(j.events_of("match_start", since)) == 1,
+                  f"games {len(h.games)}/{len(j.games)}")
+        wait_results(ctx, mid, (h, j), timeout=STUB_MATCH_SECONDS)
+        ctx.wait(lambda: _direct_status(wh) in ("result_won", "result_lost", "result_draw") and
+                 _direct_status(wj) in ("result_won", "result_lost", "result_draw"), 15, "1: both windows show the result")
+        _direct_result_checks(ctx, "1: the friend's match", mid, h, j, wh, wj, real=False)
+        ctx.wait(lambda: _btn_on(wj.leave_button), 10)
+        wj.leave_button.invoke()
+        _direct_ended(ctx, wh, "left", "1: Leave: the host's window says the friend left", name=j.name)
+        _direct_ended(ctx, wj, "left_me", "1: Leave: the joiner's window says it left")
+        _games_stopped(ctx, (h, j), "1: both games stopped after the session")
+    finally:
+        for s in strangers:
+            s.close()
+        restore()
+
+    # 2. a double-clicked Host, Stop hosting, then a Join cannot reach it
+    tcp, udp, restore = _direct_port_env()
+    try:
+        wh.host_button.invoke()
+        play_h = wh.play
+        wh.host_button.invoke()
+        wh.do_host()
+        ctx.wait(lambda: _direct_state(wh) == "hosting" and wh.play.info.get("tcp") == tcp, 10,
+                 f"2: {h.name} hosts again on TCP {tcp}")
+        ctx.check("2: a double-clicked Host makes one controller and one listener", wh.play is play_h and
+                  not _tcp_refused(tcp), f"{_direct_state(wh)}")
+        ctx.check("2: the host's window shows the home network line and the port line",
+                  bool(wh.own_addr_var.get()) and bool(wh.ports_var.get()), f"{wh.own_addr_var.get()!r} "
+                                                                            f"{wh.ports_var.get()!r}")
+        ctx.wait(lambda: _btn_on(wh.stop_button), 5)
+        wh.stop_button.invoke()
+        ctx.check("2: Stop hosting: hosting stopped", _direct_state(wh) == "ended" and _direct_shows(wh, "stopped"),
+                  f"{_direct_state(wh)} {wh.play.status} {wh.status_var.get()!r}")
+        ctx.check("2: Stop hosting frees both ports", ctx.wait(lambda: _tcp_refused(tcp) and direct_link.udp_free(udp),
+                                                               5, fail=False), f"tcp {tcp}, udp {udp}")
+        wj.addr_var.set(f"127.0.0.1:{tcp}")
+        wj.join_button.invoke()
+        ctx.wait(lambda: _direct_state(wj) == "ended", 30, "2: the Join to the stopped host ends")
+        ctx.check("2: the joiner's window says it could not reach the host (with the port)",
+                  _direct_shows(wj, "unreachable", {"port": tcp}), f"{wj.play.status} {wj.status_var.get()!r}")
+        ctx.check("2: no game started", not any(g.running() for g in h.games + j.games))
+    finally:
+        restore()
+
+    # 3. a dead address (nothing listens there)
+    import e2e_harness as harness
+    dead = harness.free_port()
+    wj.addr_var.set(f"127.0.0.9:{dead}")
+    t0 = time.time()
+    wj.join_button.invoke()
+    ctx.check("3: joining shows the connecting state first", _direct_state(wj) == "connecting", _direct_state(wj))
+    ctx.wait(lambda: _direct_state(wj) == "ended", 30, "3: the Join to a dead address ends")
+    ctx.check("3: the window says it could not reach the host", _direct_shows(wj, "unreachable", {"port": dead}),
+              f"{wj.play.status} after {time.time() - t0:.1f} s")
+    ctx.check("3: Host and Join work again after it", _btn_on(wj.join_button) and _btn_on(wj.host_button))
+    for bad, key in (("my.friend.example", "bad_address"), ("::1", "ipv6"), ("0.0.0.0", "bad_address")):
+        wj.addr_var.set(bad)
+        wj.join_button.invoke()
+        ctx.check(f"3: {bad!r} is refused at once ({key})", _direct_state(wj) == "idle" and _direct_shows(wj, key),
+                  f"{_direct_state(wj)} {getattr(wj.play, 'status', None)}")
+
+    # 4. another build
+    tcp, udp, restore = _direct_port_env()
+    orig_build = j.tab._build_info
+    try:
+        ob = other_build(j)
+        j.tab._build_info = lambda: (ob, None)
+        wh.host_button.invoke()
+        ctx.wait(lambda: _direct_state(wh) == "hosting" and wh.play.info.get("tcp") == tcp, 10, "4: hosting")
+        wj.addr_var.set(f"127.0.0.1:{tcp}")
+        wj.join_button.invoke()
+        ctx.wait(lambda: _direct_state(wj) == "ended", 30, "4: the Join of another build ends")
+        ctx.check("4: the joiner's window says both need the same version (build)", _direct_shows(wj, "build"),
+                  f"{wj.play.status} {wj.status_var.get()!r}")
+        ctx.check("4: the host goes on hosting; another build is no stranger; no game",
+                  _direct_state(wh) == "hosting" and (wh.play.info.get("strangers") or 0) == 0 and
+                  not any(g.running() for g in h.games + j.games), f"{_direct_state(wh)} {wh.play.info}")
+        # the window closed while hosting
+        wh.close()
+        ctx.check("4: the host's window closed while hosting: both ports free, the window gone from the tab",
+                  ctx.wait(lambda: _tcp_refused(tcp) and direct_link.udp_free(udp), 5, fail=False) and
+                  h.tab.direct is None, f"tcp {tcp} udp {udp} direct {h.tab.direct}")
+    finally:
+        j.tab._build_info = orig_build
+        restore()
+
+    # 5. the joiner's game is closed by its player (T5_STUB_FAIL=close)
+    jc = ctx.player("E2E DicCloser", kind="stub", char="law", env={"T5_STUB_FAIL": "close"})
+    tcp, udp, restore = _direct_port_env()
+    try:
+        wh, wc = h.direct(), jc.direct()
+        since = time.time()
+        wh.host_button.invoke()
+        ctx.wait(lambda: _direct_state(wh) == "hosting", 10, "5: hosting")
+        wc.addr_var.set(f"127.0.0.1:{tcp}")
+        wc.join_button.invoke()
+        ok = ctx.wait(lambda: h.events_of("match_start", since) and jc.events_of("match_start", since), 60,
+                      "5: the match starts on both PCs")
+        if ok:
+            mid = h.events_of("match_start", since)[-1].get("match")
+            _direct_ended(ctx, wh, "closed", "5: the host's window says the friend closed the game", name=jc.name)
+            ctx.check("5: ... in its words", _direct_shows(wh, "closed"), f"{wh.play.status} {wh.status_var.get()!r}")
+            _direct_ended(ctx, wc, "left_me", "5: the closer's window says it left (its own game was closed)")
+            ctx.check("5: ... in its words (not 'the game did not start')", _direct_shows(wc, "left_me"),
+                      f"{wc.play.status} {wc.status_var.get()!r}")
+            ctx.check("5: the match is a forfeit for the closer on both PCs",
+                      h.matches.get(mid, {}).get("status") == jc.matches.get(mid, {}).get("status") == "forfeit" and
+                      h.matches.get(mid, {}).get("winner") == jc.matches.get(mid, {}).get("winner") == 0,
+                      f"{h.matches.get(mid)} / {jc.matches.get(mid)}")
+            _games_stopped(ctx, (h, jc), "5: both games stopped")
+            ctx.check("5: the host's TCP port is free, its UDP port too",
+                      ctx.wait(lambda: _tcp_refused(tcp) and direct_link.udp_free(udp), 10, fail=False),
+                      f"tcp {tcp} udp {udp}")
+        wh.close()
+        wc.close()
+    finally:
+        restore()
+
+    # 6. a window closed while playing (long matches)
+    hl = ctx.player("E2E DicLongHost", kind="stub", char="jin", env={"T5_STUB_SECONDS": "90"})
+    jl = ctx.player("E2E DicLongJoin", kind="stub", char="lili", env={"T5_STUB_SECONDS": "90"})
+    tcp, udp, restore = _direct_port_env()
+    try:
+        wa, wb = hl.direct(), jl.direct()
+        since = time.time()
+        wa.host_button.invoke()
+        ctx.wait(lambda: _direct_state(wa) == "hosting", 10, "6: hosting")
+        wb.addr_var.set(f"127.0.0.1:{tcp}")
+        wb.join_button.invoke()
+        ctx.wait(lambda: _direct_state(wa) == "playing" and _direct_state(wb) == "playing" and
+                 any(g.running() for g in hl.games) and any(g.running() for g in jl.games), 60,
+                 "6: both play (games running)")
+        ctx.sleep(3)
+        jl.answer_yes_no = False
+        wb.request_close()
+        ctx.check("6: closing in a match asks first; No keeps the window and the match",
+                  wb.alive() and _direct_state(wb) == "playing", _direct_state(wb))
+        jl.answer_yes_no = True
+        wb.request_close()
+        ctx.check("6: Yes closes the joiner's window", not wb.alive() and jl.tab.direct is None)
+        _direct_ended(ctx, wa, "left", "6: the host's window says the friend left", name=jl.name)
+        ctx.check("6: ... in its words", _direct_shows(wa, "left"), f"{wa.play.status} {wa.status_var.get()!r}")
+        _games_stopped(ctx, (hl, jl), "6: both games stopped")
+        mid = (hl.events_of("match_start", since) or [(0, {})])[-1].get("match") if \
+            hl.events_of("match_start", since) else None
+        if mid:
+            ctx.check("6: the host's match ends as the friend's forfeit", hl.matches.get(mid, {}).get("status") ==
+                      "forfeit" and hl.matches.get(mid, {}).get("winner") == 0, hl.matches.get(mid))
+        # and the host closes its window in the next match's hosting... and while playing (the other way round)
+        wa.close()
+        ctx.check("6: closed windows: ports free", ctx.wait(lambda: _tcp_refused(tcp) and direct_link.udp_free(udp), 5,
+                                                            fail=False), f"tcp {tcp} udp {udp}")
+    finally:
+        restore()
+    tcp, udp, restore = _direct_port_env()
+    try:
+        wa, wb = hl.direct(), jl.direct()
+        wa.host_button.invoke()
+        ctx.wait(lambda: _direct_state(wa) == "hosting", 10, "6b: hosting again")
+        wb.addr_var.set(f"127.0.0.1:{tcp}")
+        wb.join_button.invoke()
+        ctx.wait(lambda: _direct_state(wa) == "playing" and _direct_state(wb) == "playing" and
+                 sum(g.running() for g in hl.games) == 1 and sum(g.running() for g in jl.games) == 1, 60,
+                 "6b: both play again (new games)")
+        ctx.sleep(3)
+        hl.answer_yes_no = True
+        wa.request_close()
+        ctx.check("6b: the host's window closed while playing", not wa.alive() and hl.tab.direct is None)
+        _direct_ended(ctx, wb, "left", "6b: the joiner's window says the host left", name=hl.name)
+        _games_stopped(ctx, (hl, jl), "6b: both games stopped")
+        ctx.check("6b: the host's ports are free", ctx.wait(lambda: _tcp_refused(tcp) and direct_link.udp_free(udp), 5,
+                                                            fail=False), f"tcp {tcp} udp {udp}")
+        wb.close()
+    finally:
+        restore()
+
+    # 7. guards: Join refused while logged in to a lobby, and while a game runs
+    g = ctx.player("E2E DicGuard", kind="stub", char="jin")
+    wg = g.direct()
+    login(ctx, g)
+    wg.addr_var.set("127.0.0.1:7810")
+    wg.join_button.invoke()
+    want = tr("Log out of the lobby first. Play by IP works without a server.")
+    ctx.check("7: Join while logged in: refused with its text, nothing started",
+              wg.play is None and wg.status_var.get() == want, f"{wg.status_var.get()!r}")
+    wg.host_button.invoke()
+    ctx.check("7: Host while logged in: refused too", wg.play is None and wg.status_var.get() == want)
+    g.logout()
+    ctx.wait(lambda: g.tab.client is None, 10, "7: logged out")
+    ctl = os.path.join(g.dir, "ctl-offline")
+    os.makedirs(ctl, exist_ok=True)
+    game = g.app.start_game({"T5_CTL_DIR": ctl})
+    ctx.wait(lambda: game is not None and game.running(), 10, "7: an (offline) game runs")
+    wg.join_button.invoke()
+    want = tr("A game is already running. Close it first.")
+    ctx.check("7: Join while a game runs: refused with its text, nothing started",
+              wg.play is None and wg.status_var.get() == want, f"{wg.status_var.get()!r}")
+    game.stop()
+    ctx.wait(lambda: not game.running(), 10, "7: the game closed")
+    tcp, udp, restore = _direct_port_env()
+    try:
+        wg.host_button.invoke()
+        ctx.check("7: with the game closed and logged out, Host works", _direct_state(wg) == "hosting",
+                  f"{_direct_state(wg)} {getattr(wg.play, 'status', None)}")
+        wg.close()
+        ctx.check("7: closed: the port is free", ctx.wait(lambda: _tcp_refused(tcp), 5, fail=False), tcp)
+    finally:
+        restore()
+    for p in (h, j, jc, hl, jl, g):
+        w = p.tab.direct
+        if w is not None:
+            w.close()
+    _games_stopped(ctx, (h, j, jc, hl, jl, g), "every game of the scenario stopped")
+
+
+@scenario("direct_ip_fw", "16 play by ip", suites=("quick", "lobby"),
+          desc="1.2.5 Play by IP behind an emulated Windows Firewall (stub games): the joiner's launcher socket and "
+               "game on 'stateful' (only replies get in): the match starts and both show the same result; control: "
+               "the host's launcher on 'stateful': the joiner gets the UDP text, the host goes on hosting")
+def direct_ip_fw(ctx):
+    from t5lobby import direct_link
+    a = ctx.player("E2E DifHost", kind="stub", char="jin")
+    b = ctx.player("E2E DifJoin", kind="stub", char="lili")
+    b.set_firewall(game="stateful", launcher="stateful")
+    tcp, udp, restore = _direct_port_env()
+    try:
+        wa, wb = a.direct(), b.direct()
+        since = time.time()
+        wa.host_button.invoke()
+        ctx.wait(lambda: _direct_state(wa) == "hosting", 10, "firewalled joiner: hosting")
+        wb.addr_var.set(f"127.0.0.1:{tcp}")
+        wb.join_button.invoke()
+        ok = ctx.wait(lambda: a.events_of("match_start", since) and b.events_of("match_start", since), 60,
+                      "firewalled joiner: the match starts on both PCs")
+        if not ok:
+            for p, w in ((a, wa), (b, wb)):
+                ctx.note(f"{p.name}: window {_direct_status(w)} {_direct_state(w)} {getattr(w.play, 'info', None)}")
+            raise Abort("no match_start")
+        mid = a.events_of("match_start", since)[-1].get("match")
+        ctx.check("firewalled joiner: its launcher's UDP opening ran behind the filter",
+                  getattr(wb.play, "test_inbound", None) == "stateful", getattr(wb.play, "test_inbound", None))
+        ctx.check("firewalled joiner: its game got the filter (T5_NET_TEST_INBOUND=stateful), the host's none",
+                  (b.match_envs.get(mid) or {}).get("T5_NET_TEST_INBOUND") == "stateful" and
+                  "T5_NET_TEST_INBOUND" not in (a.match_envs.get(mid) or {}),
+                  f"{(b.match_envs.get(mid) or {}).get('T5_NET_TEST_INBOUND')}")
+        wait_results(ctx, mid, (a, b), timeout=STUB_MATCH_SECONDS)
+        ctx.wait(lambda: _direct_status(wa) in ("result_won", "result_lost", "result_draw") and
+                 _direct_status(wb) in ("result_won", "result_lost", "result_draw"), 15,
+                 "firewalled joiner: both windows show the result")
+        _direct_result_checks(ctx, "firewalled joiner", mid, a, b, wa, wb, real=False)
+        gl = b.games[-1].log_path if b.games else None
+        text = open(gl, encoding="utf-8", errors="replace").read() if gl and os.path.isfile(gl) else ""
+        ctx.check("firewalled joiner: its game ran with the filter on (its log says so)",
+                  "inbound firewall emulated (stateful)" in text, gl)
+        ctx.wait(lambda: _btn_on(wb.leave_button), 10)
+        wb.leave_button.invoke()
+        _direct_ended(ctx, wa, "left", "firewalled joiner: Leave ends the host's session", name=b.name)
+        _games_stopped(ctx, (a, b), "firewalled joiner: both games stopped")
+        wa.close()
+        wb.close()
+    finally:
+        restore()
+
+    # control: the host's launcher behind the filter -> its punch socket never hears the joiner
+    c = ctx.player("E2E DifFwHost", kind="stub", char="jin")
+    d = ctx.player("E2E DifOpenJoin", kind="stub", char="lili")
+    c.set_firewall(launcher="stateful")
+    tcp, udp, restore = _direct_port_env()
+    try:
+        wc, wd = c.direct(), d.direct()
+        wc.host_button.invoke()
+        ctx.wait(lambda: _direct_state(wc) == "hosting", 10, "control: hosting behind the filter")
+        wd.addr_var.set(f"127.0.0.1:{tcp}")
+        t0 = time.time()
+        wd.join_button.invoke()
+        ctx.wait(lambda: _direct_state(wd) == "ended", 45, "control: the joiner's attempt ends")
+        ctx.check("control: the joiner gets the UDP text (the host must open UDP too)",
+                  _direct_shows(wd, "udp"), f"{getattr(wd.play, 'status', None)} {wd.status_var.get()!r} after "
+                                            f"{time.time() - t0:.1f} s")
+        ctx.wait(lambda: _direct_state(wc) == "hosting" and wc.play.status[0] == "host_wait", 15,
+                 "control: the host goes on hosting")
+        ctx.check("control: no game started on either PC", not c.games and not d.games, f"{len(c.games)}/{len(d.games)}")
+        wc.close()
+        wd.close()
+        ctx.check("control: closed: the host's ports are free",
+                  ctx.wait(lambda: _tcp_refused(tcp) and direct_link.udp_free(udp), 5, fail=False), f"{tcp}/{udp}")
+    finally:
+        restore()

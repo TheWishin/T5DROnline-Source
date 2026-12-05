@@ -43,6 +43,7 @@ What goes in:
                            compiles the game DLL with these (tools/build_game_dll.py)
   runtime/                 (--prebuilt-host) t5dr.exe + t5dr.lib, the runtime without game code
   LICENSES/, README.txt, release.json
+  (left out of deps/ps3recomp, python/tcl and toolchain/llvm: whatever trim_reason names -- TRIM_RULES, TRIM_ALWAYS)
 
 Code signing (docs/RELEASING.md "Code signing"): the release workflow signs T5DR Online.exe and
 runtime/t5dr.exe with a signing service when its secrets exist. A service works on files, so the run
@@ -804,6 +805,189 @@ def add_docs(stage, version):
         copy(py_lic, os.path.join(lic, "Python-PSF.txt"))
 
 
+# ---- the trim
+# Files that are staged by the copy steps above but that no part of the player's PC ever reads: ps3recomp's
+# test programs and developer scripts, Tk's demos, clang's headers for other processors. trim_stage() takes
+# them out after the runtime was compiled from the staged tree, so the trim cannot change the runtime.
+# Dropping a rule = deleting its id from TRIM_RULES (docs/RELEASE.md says which rule removes what).
+
+# The import closure of the ps3recomp tools our build names (tools/build_game.py, tools/lift_spu_jobs.py,
+# tools/build_game_dll.py, CMakeLists.txt); tests/test_zip_trim.py checks it against the real tree.
+PS3_TOOLS_KEEP = frozenset({
+    "build_spu_workloads.py", "elf_parser.py", "extract_spu_images.py", "find_functions.py",
+    "find_spu_functions.py", "gen_hle_nids.py", "nid_database.py", "nid_from_protos.json", "pkg_extract.py",
+    "ppu_disasm.py", "ppu_lifter.py", "ppu_loader.py", "spu_disasm.py", "spu_lifter.py", "spu_regpromo.py",
+})
+PS3_TESTS_KEEP = frozenset({
+    "deps/ps3recomp/runtime/ppu/tests/boot_main.cpp",     # the runtime's main (CMakeLists.txt)
+    "deps/ps3recomp/runtime/spu/tests/spu_selfcheck.h",   # included by spu_helpers.h under SPU_SELFCHECK
+})
+# A job-module extractor (with EDAT/SDAT constants) and the lifter for its output: nothing reads them.
+PS3_JOBMODS = frozenset({
+    "deps/ps3recomp/tools/extract_jobmods.py",
+    "deps/ps3recomp/tools/lift_jobmods.py",
+})
+CLANG_FOREIGN_DIRS = frozenset({
+    "cuda_wrappers", "llvm_libc_wrappers", "llvm_offload_wrappers", "openmp_wrappers", "ppc_wrappers",
+    "zos_wrappers", "fuzzer", "sanitizer", "xray",
+})
+CLANG_FOREIGN_FILES = (
+    "__clang_cuda_*", "__clang_hip_*", "__clang_gpu_*", "__clang_spirv_*", "amdgpuintrin.h", "amdhsa_abi.h",
+    "gpuintrin.h", "nvptxintrin.h", "spirvintrin.h", "altivec.h", "amo.h", "htmintrin.h", "htmxlintrin.h",
+    "arm*.h", "riscv_*.h", "sifive_vector.h", "andes_vector.h", "hexagon_*.h", "hvx_hexagon_protos.h", "hlsl*",
+    "larchintrin.h", "lasxintrin.h", "lsxintrin.h", "msa.h", "s390intrin.h", "vecintrin.h", "velintrin*.h",
+    "wasm_simd128.h", "opencl-c*.h", "omp*.h",
+)
+TRIM_RULES = ("ps3-tests", "ps3-tools", "tk-demos", "clang-foreign")
+TRIM_ALWAYS = ("ps3-jobmods",)              # never switched off: the zip's key scan relies on it
+TOOL_IMPORTS_OK = frozenset({"Crypto"})     # what a kept tool may import besides the standard library and its neighbours
+TRIM_ROOTS = (("deps", "ps3recomp"), ("python", "tcl"), ("toolchain", "llvm", "lib", "clang"))
+
+
+def trim_reason(rel, rules=TRIM_RULES):
+    """rel: a path inside the release folder, forward slashes. The id of the rule that removes it, or None.
+    The rules of TRIM_ALWAYS match whatever `rules` holds."""
+    rel = rel.replace("\\", "/").strip("/")
+    p = rel.split("/")
+    if rel in PS3_JOBMODS:
+        return "ps3-jobmods"
+    if p[:2] == ["deps", "ps3recomp"]:
+        if "ps3-tests" in rules and "tests" in p[2:-1] and rel not in PS3_TESTS_KEEP:
+            return "ps3-tests"
+        if "ps3-tools" in rules and len(p) == 4 and p[2] == "tools" and p[3] not in PS3_TOOLS_KEEP:
+            return "ps3-tools"
+    if ("tk-demos" in rules and len(p) > 4 and p[:2] == ["python", "tcl"] and p[2].lower().startswith("tk")
+            and p[3] == "demos"):
+        return "tk-demos"
+    if ("clang-foreign" in rules and len(p) >= 7 and p[:4] == ["toolchain", "llvm", "lib", "clang"]
+            and p[5] == "include"):
+        if len(p) > 7 and p[6] in CLANG_FOREIGN_DIRS:
+            return "clang-foreign"
+        if len(p) == 7 and any(fnmatch.fnmatchcase(p[6], pat) for pat in CLANG_FOREIGN_FILES):
+            return "clang-foreign"
+    return None
+
+
+def stage_names(root):
+    """Every file below root as a sorted list of relative paths with forward slashes."""
+    out = []
+    for dp, _, fns in os.walk(root):
+        for f in fns:
+            out.append(os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/"))
+    return sorted(out)
+
+
+def trim_leftovers(names, rules=TRIM_RULES):
+    """[(rel, rule)] for every name that still has a trim_reason."""
+    out = []
+    for n in names:
+        r = trim_reason(n, rules)
+        if r:
+            out.append((n, r))
+    return out
+
+
+def trim_stage(stage, rules=TRIM_RULES):
+    """Remove every file with a trim_reason, then the folders that became empty. Returns {rule: (files, bytes)}."""
+    if not os.path.isfile(os.path.join(stage, "deps", "ps3recomp", ".t5dr-vendored.json")):
+        fail(f"trim: {stage} is not a staged release folder (no deps/ps3recomp/.t5dr-vendored.json)")
+    if os.path.exists(os.path.join(stage, ".git")):
+        fail(f"trim: {stage} is a git checkout, not a staged release folder")
+    counts = {r: (0, 0) for r in TRIM_ALWAYS + tuple(rules)}
+    for parts in TRIM_ROOTS:
+        top = os.path.join(stage, *parts)
+        if not os.path.isdir(top):
+            continue
+        for dp, _, fns in os.walk(top):
+            for f in fns:
+                p = os.path.join(dp, f)
+                rule = trim_reason(os.path.relpath(p, stage).replace(os.sep, "/"), rules)
+                if rule:
+                    n, size = counts.get(rule, (0, 0))
+                    counts[rule] = (n + 1, size + os.path.getsize(p))
+                    os.remove(p)
+        for dp, dns, fns in os.walk(top, topdown=False):
+            if dp != top and not os.listdir(dp):
+                os.rmdir(dp)
+    for rule, (n, size) in counts.items():
+        log(f"  trim: {rule} {n} files, {mb(size)}")
+    return counts
+
+
+def py_imports(text):
+    """The top-level module names of every import statement of a Python source, at any depth (AST)."""
+    import ast
+    out = set()
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, ast.Import):
+            out |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            out.add(node.module.split(".")[0])
+    return out
+
+
+def _py_strings(text):
+    import ast
+    return {n.value for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+
+
+def tools_closure(seeds, files):
+    """files: {file name: source text} of one tools folder. The names reachable from seeds through imports
+    (<module>.py in files) and through string literals that equal a name in files."""
+    seen, todo = set(), [s for s in seeds if s in files]
+    while todo:
+        f = todo.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        if not f.endswith(".py"):
+            continue
+        nxt = {m + ".py" for m in py_imports(files[f])} | _py_strings(files[f])
+        todo += [x for x in nxt if x in files and x not in seen]
+    return seen
+
+
+def tools_import_gaps(files, check=None, ok=TOOL_IMPORTS_OK):
+    """[(file, module)]: imports of the .py files in `check` (default: all of files) that are neither a
+    standard-library module (sys.stdlib_module_names), nor in `ok`, nor <module>.py in files."""
+    gaps = []
+    for f in sorted(files if check is None else check):
+        if not f.endswith(".py") or f not in files:
+            continue
+        for m in sorted(py_imports(files[f])):
+            if m not in sys.stdlib_module_names and m not in ok and m + ".py" not in files:
+                gaps.append((f, m))
+    return gaps
+
+
+def check_trimmed(stage, rules=TRIM_RULES):
+    """Fail the run unless the staged folder is trimmed and complete: no trim leftover; every PS3_TOOLS_KEEP
+    name and both PS3_TESTS_KEEP paths exist; tools_import_gaps of the kept tools is empty."""
+    names = stage_names(stage)
+    left = trim_leftovers(names, rules)
+    if left:
+        fail("files the trim removes are still staged:\n  " + "\n  ".join(f"{n} ({r})" for n, r in left[:20]))
+    tools = os.path.join(stage, "deps", "ps3recomp", "tools")
+    have = set(names)
+    missing = sorted({"deps/ps3recomp/tools/" + n for n in PS3_TOOLS_KEEP} | PS3_TESTS_KEEP)
+    missing = [m for m in missing if m not in have]
+    if missing:
+        fail("build inputs missing from the staged folder:\n  " + "\n  ".join(missing))
+    files = {}
+    for f in os.listdir(tools):
+        if os.path.isfile(os.path.join(tools, f)) and f.endswith((".py", ".json")):
+            with open(os.path.join(tools, f), encoding="utf-8", errors="replace") as fh:
+                files[f] = fh.read() if f.endswith(".py") else ""
+    try:
+        gaps = tools_import_gaps(files, check=PS3_TOOLS_KEEP)
+    except SyntaxError as e:
+        fail(f"a kept ps3recomp tool does not parse: {e}")
+    if gaps:
+        fail("kept ps3recomp tools import modules the release does not ship:\n  "
+             + "\n  ".join(f"{f}: {m}" for f, m in gaps))
+    log(f"  trim check: no leftovers, {len(PS3_TOOLS_KEEP)} build tools complete")
+
+
 def sweep_pycache(stage):
     for dp, dns, _ in os.walk(stage):
         for d in [d for d in dns if d == "__pycache__"]:
@@ -1015,6 +1199,7 @@ def install_signed(stage, signed_dir, accept_untrusted=False):
 def check_stage(stage, clang, release, key_pats, game_index):
     """The checks on the staged folder before it becomes a zip (or before it is sent to be signed)."""
     sweep_pycache(stage)
+    check_trimmed(stage)
     llvm_bin = os.path.dirname(clang[0]) if clang[0] else None
     if llvm_bin and os.path.exists(os.path.join(llvm_bin, "llvm-readobj.exe")):
         log("checking the binaries for a clean Windows 10/11 (tools/check_binaries.py)")
@@ -1130,6 +1315,7 @@ def main():
         if not stub and a.release:
             fail("--release needs the native starter T5DR Online.exe (MSVC or clang-cl)")
         add_docs(stage, version)
+        trim_stage(stage)
         info = {"name": "T5DR Online", "version": version, "code_id": staged_code_id(stage),
                 "crossplay": {"group": staged_crossplay_group(stage), "editions": ["US", "EU-Online"]},
                 "ps3recomp": build_game.PS3RECOMP_COMMIT, "patches": patches, "game": build_game.GAME_NAME,

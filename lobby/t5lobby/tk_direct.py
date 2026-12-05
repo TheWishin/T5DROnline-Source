@@ -415,7 +415,8 @@ class DirectWindow:
     def _guard(self):
         """None when Host / Join may run, else the sentence that says why not."""
         tab = self.tab
-        if tab.client is not None:
+        if tab.client is not None or getattr(tab, "_login_busy", False):
+            # (a login still on its way counts: its driver would share the launcher's game with this one)
             return t("Log out of the lobby first. Play by IP works without a server.")
         build, err = tab._build_info()
         if build is None:

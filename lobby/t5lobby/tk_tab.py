@@ -1007,6 +1007,17 @@ class OnlineTab:
         def done(r):
             self._login_busy = False
             self._relogin_at = None
+            d = getattr(self, "direct", None)
+            if d is not None and d.busy:
+                # Play by IP started while this login was on its way: its driver owns the launcher's game, so this
+                # login is dropped (two drivers must never share it; the saved login stays for later)
+                try:
+                    client.close()
+                except Exception:  # noqa: BLE001 -- dropping a login never fails the tab
+                    pass
+                self._pending_search = None
+                self.status(t("Play by IP is running. Leave it first, then log in."), error=True)
+                return
             w, me = r
             self.client = client
             self._chat_pending = None

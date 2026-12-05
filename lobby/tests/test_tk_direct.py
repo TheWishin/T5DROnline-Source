@@ -167,12 +167,21 @@ class TkDirectTest(TkBase):
         self.assertIs(g, self.app.games[-1])
 
     def test_no_factory_and_no_direct_play_module_shows_a_sentence(self):
-        import importlib.util
-        if importlib.util.find_spec("t5lobby.direct_play") is not None:
-            self.skipTest("direct_play exists now")
+        # a launcher without direct_play (it exists now: its import is made to fail for this test)
+        import sys
+        from unittest import mock
+
+        import t5lobby
         self.tab.direct_play_factory = None
-        w = self.open()
-        w.host_button.invoke()
+        missing = object()
+        attr = t5lobby.__dict__.pop("direct_play", missing)
+        try:
+            with mock.patch.dict(sys.modules, {"t5lobby.direct_play": None}):
+                w = self.open()
+                w.host_button.invoke()
+        finally:
+            if attr is not missing:
+                t5lobby.direct_play = attr
         self.assertIsNone(w.play)
         self.assertEqual(w.status_var.get(), "Play by IP is not available in this launcher.")
 
@@ -563,6 +572,35 @@ class TkDirectTest(TkBase):
         w._tick()
         self.tab.do_login("guest")
         self.pump(lambda: self.tab.client is not None and self.tab.client.me is not None)
+
+    def test_a_login_on_its_way_blocks_host_and_join(self):
+        self.tab._login_busy = True
+        try:
+            w = self.open()
+            w.host_button.invoke()
+            w.addr_var.set("203.0.113.5")
+            w.join_button.invoke()
+            self.assertEqual(FakePlay.made, [])
+            self.assertIn("Log out of the lobby first", w.status_var.get())
+        finally:
+            self.tab._login_busy = False
+
+    def test_a_login_that_comes_back_while_play_by_ip_runs_is_dropped(self):
+        # the login started first; Play by IP started before it came back: two drivers must never exist together
+        captured = {}
+        self.tab.call = lambda fn, then=None, fail=None: captured.update(fn=fn, then=then, fail=fail)
+        self.tab.server_var.set(self.s.addr)
+        self.tab.do_login("guest")
+        self.assertTrue(self.tab._login_busy)
+        result = captured["fn"]()                              # (the worker's part, here in the test)
+        self.tab._login_busy = False                           # (only so the test can press Host meanwhile)
+        w, play = self.hosting()
+        self.tab._login_busy = True
+        captured["then"](result)
+        self.assertFalse(self.tab._login_busy)
+        self.assertIsNone(self.tab.client)
+        self.assertEqual(self.tab.status_var.get(), "Play by IP is running. Leave it first, then log in.")
+        self.assertIsNotNone(w.play, "Play by IP goes on")
 
 
 @unittest.skipIf(tk is None, "no tkinter")

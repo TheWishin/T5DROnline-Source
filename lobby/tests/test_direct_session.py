@@ -32,7 +32,7 @@ from t5lobby.match_driver import MatchDriver
 UdpPath = collections.namedtuple("UdpPath", "local_port peer rtt_ms jitter_ms")
 _END = object()
 IP = "127.0.0.1"
-HOST_UDP, HOST_EXT, JOIN_UDP = 7811, 8811, 50002
+HOST_UDP, HOST_EXT, JOINER_UDP = 7811, 8811, 50002
 ALL_CAPS = ("pick", "skip_intro", "ingame_ui")
 
 
@@ -122,8 +122,8 @@ class FakeLink:
         if self.udp_fail:
             raise DirectError(self.udp_fail)
         if self.role == "host":
-            return UdpPath(local_port, (IP, JOIN_UDP), 40.0, 2.0)
-        return UdpPath(JOIN_UDP, (IP, targets[0][1]), 41.0, 2.5)
+            return UdpPath(local_port, (IP, JOINER_UDP), 40.0, 2.0)
+        return UdpPath(JOINER_UDP, (IP, targets[0][1]), 41.0, 2.5)
 
     # tests: what the other side sent, read on this side
     def take(self, kind, timeout=3.0):
@@ -280,8 +280,8 @@ class OpeningTest(Base):
         self.assertEqual((th.opponent["name"], tj.opponent["name"]), ("Mira", "Kai"))
         # the host's game gets the joiner's address as the host's socket saw it; the joiner's the typed address
         # and the port that answered
-        self.assertEqual((th.local_port, th.peer), (HOST_UDP, (IP, JOIN_UDP)))
-        self.assertEqual((tj.local_port, tj.peer), (JOIN_UDP, (IP, HOST_UDP)))
+        self.assertEqual((th.local_port, th.peer), (HOST_UDP, (IP, JOINER_UDP)))
+        self.assertEqual((tj.local_port, tj.peer), (JOINER_UDP, (IP, HOST_UDP)))
         self.assertEqual(th.input_delay, dm.auto_input_delay(40.0))
         self.assertEqual(th.delay, min(dm.DELAY_MAX, dm.proto.suggest_delay(40.0, 2.0)))
         self.assertEqual(th.rounds, dm.DEFAULT_ROUNDS)
@@ -1188,7 +1188,7 @@ class DriverFlowTest(DriverBase):
         self.assertEqual((eh["T5_NET_UNLOCKS"], eh["T5_NET_CASUAL"], eh["T5_HUD_NAMES"]), ("open", "1", "Kai|Mira"))
         self.assertEqual((eh["T5_NET_MODE"], ej["T5_NET_MODE"]), ("host", "join"))
         self.assertEqual(ej["T5_NET_PEER"], f"{IP}:{HOST_UDP}")
-        self.assertEqual(eh["T5_NET_PEER"], f"{IP}:{JOIN_UDP}")
+        self.assertEqual(eh["T5_NET_PEER"], f"{IP}:{JOINER_UDP}")
         self.wait(lambda: h.driver.connected_game() and j.driver.connected_game(), what="connected games")
         # the match ends in both games
         for s in (h, j):

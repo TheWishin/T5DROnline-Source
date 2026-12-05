@@ -38,7 +38,12 @@ REQUIRED = {
 # Fewer distinct values than this = the upstream layout changed: fail loudly instead of searching for nothing.
 FLOOR = 10
 
-NAME = re.compile(rb"\b\w*(?:KEY|KLIC|OMAC|ERK|RIV|RAP_|NPDRM|IDPS|_IV)\w*\b")
+# Case-insensitive: upstream also names constant tables in lower case. The classes stay as they are.
+NAME = re.compile(rb"(?i)\b\w*(?:KEY|KLIC|OMAC|ERK|RIV|RAP_|NPDRM|IDPS|_IV)\w*\b")
+# The ps3recomp commit this rule (NAME, REQUIRED, FLOOR) was checked against with a name-agnostic sweep of the
+# whole tree. tests/test_upstream_keys.py fails when tools/build_game.py's pin moves away from it: sweep the new
+# tree for key-shaped tables under any name first, then move this.
+RULE_CHECKED_AT = "f17bcd3"
 HEXSTR = re.compile(rb"[\"']([0-9A-Fa-f]{32,128})[\"']")
 GROUP = re.compile(rb"[\{\[]([^{}\[\]]*)[\}\]]")
 HEXLIT = re.compile(rb"0[xX]([0-9A-Fa-f]{2})\b")
@@ -331,6 +336,10 @@ class Matcher:
                         view = VIEW_ESC
                     elif p.hex in packed:
                         view = VIEW_HEX
+                elif p.hex in data or p.hex.upper() in data:
+                    # ASCII hex between NUL bytes or in a text of TEXT_LIMIT or more (a .pyc keeps a
+                    # bytes.fromhex argument this way): two searches, no copy.
+                    view = VIEW_HEX
                 if view:
                     out.append(Finding(p.name, p.where, view))
             return out

@@ -181,6 +181,36 @@ class Synthetic(unittest.TestCase):
                 found = m.find("planted.txt", b"text " + s + b" text")
                 self.assertFalse(found, f"'{label}' of {c.name} counted outside a program")
 
+    def test_hex_text_in_binary_and_big_files_is_found(self):
+        # a compiled .pyc keeps a bytes.fromhex argument as ASCII hex between NUL bytes; a text of
+        # TEXT_LIMIT bytes or more is no "text" either
+        m = uk.Matcher(self.consts)
+        for c in self.consts:
+            for label in ("hex lower", "hex upper"):
+                s = uk.spellings(c.value)[label]
+                for name in ("x.pyc", "x.bin", "x.dll"):
+                    found = m.find(name, b"\x00\x01\x02" + s + b"\x00" + bytes(64))
+                    self.assertTrue(len(found) == 1 and found[0].name == c.name and found[0].view == uk.VIEW_HEX,
+                                    f"'{label}' of {c.name} between NUL bytes in {name} not found as hex text")
+        c = self.consts[0]
+        big = b"a" * uk.TEXT_LIMIT + b"\n" + uk.spellings(c.value)["hex lower"] + b"\n"
+        self.assertFalse(uk.is_text(big), "the big file is not past TEXT_LIMIT")
+        found = m.find("big.txt", big)
+        self.assertTrue(len(found) == 1 and found[0].name == c.name, f"hex text of {c.name} in a big file not found")
+        for d in DECOYS:
+            self.assertFalse(m.find("x.pyc", b"\x00" + d.hex().encode() + b"\x00"), "a decoy's hex text was reported")
+
+    def test_lower_case_names_are_key_names(self):
+        v = fake("lower case table")
+        text = ("static const uint8_t np_klic_lower_key[16] = {" + c_list(v) + "};\n").encode()
+        self.assertTrue(any(c.value == v for c in uk.parse("libs/x.c", text)), "a lower-case key name was not seen")
+
+    def test_rule_was_checked_at_the_pin(self):
+        self.assertTrue(uk.pin() == uk.RULE_CHECKED_AT,
+                        "tools/build_game.py's ps3recomp pin moved away from upstream_keys.RULE_CHECKED_AT: sweep "
+                        "the new tree for key-shaped tables under any name (NAME may miss a new name class or "
+                        "shape), adapt NAME / REQUIRED / FLOOR if needed, then set RULE_CHECKED_AT to the new pin")
+
     def test_decoys_and_clean_files_give_no_finding(self):
         m = uk.Matcher(self.consts)
         for d in DECOYS:
@@ -241,6 +271,8 @@ class Synthetic(unittest.TestCase):
                 text = f.read()
             self.assertFalse(re.search(r"[0-9A-Fa-f]{32,}", text), "a hex run of 32+ digits in a source")
             self.assertFalse(len(re.findall(r"0x[0-9A-Fa-f]{2}\b", text)) >= 16, "16+ 0xNN literals in a source")
+            # the one allowed copy: RULE_CHECKED_AT's assignment (test_rule_was_checked_at_the_pin compares it)
+            text = text.replace(f'RULE_CHECKED_AT = "{uk.RULE_CHECKED_AT}"', "")
             self.assertFalse(uk.pin() in text, "the pin is written out in a source")
 
 

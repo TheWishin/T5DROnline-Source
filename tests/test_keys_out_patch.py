@@ -205,6 +205,8 @@ class Upstream(unittest.TestCase):
     def setUp(self):
         self.d = clone()
         if self.d is None:
+            if os.environ.get("GITHUB_ACTIONS") or os.environ.get("CI"):
+                self.fail("no ps3recomp clone that holds the pin (PS3RECOMP_DIR or deps/ps3recomp) under CI")
             self.skipTest("no ps3recomp clone that holds the pinned commit (PS3RECOMP_DIR or deps/ps3recomp)")
 
     def test_probe_and_resolve_are_upstreams(self):

@@ -29,6 +29,7 @@ of direct_match.REASONS. Every thread is a daemon thread named t5direct-*.
 import asyncio
 import collections
 import logging
+import math
 import os
 import queue
 import select
@@ -161,6 +162,9 @@ class Link:
         for msg in early:
             self._q.put(msg)
         self._wlock = threading.Lock()
+        self._udp_lock = threading.Lock()
+        self._udp = None                     # (loop, task) of a running open_udp, for cancel_udp()
+        self._udp_cancelled = False
         self._closing = threading.Event()
         self._closed = False
         self._ping_every = PING_EVERY
@@ -212,6 +216,20 @@ class Link:
             self.end_reason = "lost"
         self._closing.set()
         self._q.put(_END)
+        self.cancel_udp()
+
+    def cancel_udp(self):
+        """End a running open_udp() at once (any thread, never blocks): it raises DirectError("lost") and its
+        socket is closed, so the game port is free again. Also refuses every later open_udp() of this link."""
+        with self._udp_lock:
+            self._udp_cancelled = True
+            running = self._udp
+        if running is not None:
+            loop, task = running
+            try:
+                loop.call_soon_threadsafe(task.cancel)
+            except RuntimeError:                 # the loop has just closed: the opening is over anyway
+                pass
 
     def join(self, timeout=None):
         """Wait for the reader thread (tests, a controller's close)."""
@@ -229,12 +247,24 @@ class Link:
             raise ValueError("the punch tag is 8 bytes")
         side = 0 if self.role == "host" else 1
         cands = [(str(ip), int(port), "public") for ip, port in targets]
+        if self._udp_cancelled:
+            raise DirectError("lost")
         sock = _bind_udp(int(local_port))
         loop = proto.new_event_loop()
         try:
-            return loop.run_until_complete(_open_udp(sock, bytes(tag), side, cands,
-                                                     OPEN_SECONDS if timeout is None else timeout, inbound))
+            task = loop.create_task(_open_udp(sock, bytes(tag), side, cands,
+                                              OPEN_SECONDS if timeout is None else timeout, inbound))
+            with self._udp_lock:
+                self._udp = (loop, task)
+                if self._udp_cancelled:
+                    task.cancel()
+            try:
+                return loop.run_until_complete(task)
+            except asyncio.CancelledError:
+                raise DirectError("lost") from None
         finally:
+            with self._udp_lock:
+                self._udp = None
             try:
                 loop.run_until_complete(loop.shutdown_asyncgens())
             except Exception:  # noqa: BLE001 -- closing a private loop never fails the caller
@@ -352,6 +382,7 @@ class _PunchSocket(nat.GameSocket):
     async def on_socket(cls, sock, tag, side, inbound=None):
         loop = asyncio.get_running_loop()
         self = cls(("0.0.0.0", 0), None, b"", tag, side, inbound=inbound)
+        self._ping_sent = {}                 # ("p", seq) -> this PC's perf_counter() when the ping went out
         await loop.create_datagram_endpoint(lambda: self, sock=sock)
         self.sock = sock
         try:
@@ -360,6 +391,21 @@ class _PunchSocket(nat.GameSocket):
             self.ttl0 = 64
         self.port = sock.getsockname()[1]
         return self
+
+    # The round trip is timed with this PC's own clock: nat.GameSocket takes perf_counter() minus the time the pong
+    # echoes, which the other PC could make anything (NaN, a lie that sets both players' input delay).
+    def _wait(self, key):
+        if isinstance(key, tuple) and key[:1] == ("p",):
+            self._ping_sent[key] = time.perf_counter()
+        return super()._wait(key)
+
+    def _resolve(self, key, value):
+        if isinstance(key, tuple) and key[:1] == ("p",):
+            sent = self._ping_sent.pop(key, None)
+            if sent is None or not isinstance(value, tuple) or len(value) != 2:
+                return
+            value = (time.perf_counter() - sent, value[1])
+        super()._resolve(key, value)
 
 
 async def _open_udp(sock, tag, side, cands, timeout, inbound):
@@ -375,6 +421,8 @@ async def _open_udp(sock, tag, side, cands, timeout, inbound):
         if m is None:
             raise DirectError("udp")
         med, jitter, _n = m
+        if not (math.isfinite(med) and math.isfinite(jitter)) or med < 0 or jitter < 0:
+            raise DirectError("udp")
         return UdpPath(gs.port, (str(addr[0]), int(addr[1])), round(med, 1), round(jitter, 1))
     finally:
         try:

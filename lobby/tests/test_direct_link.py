@@ -11,6 +11,7 @@ a message flood and garbage end as protocol; open_udp both ways, a wrong tag, th
 UDP port (port_udp_busy, no other port); no t5direct-* thread is left after a test.
 """
 import json
+import math
 import select
 import socket
 import threading
@@ -808,6 +809,76 @@ class UdpTest(Base):
         _lst, h, _j = self.pair()
         with self.assertRaises(ValueError):
             h.open_udp(b"short", 0)
+
+    def test_close_ends_a_running_opening_and_frees_the_port(self):
+        # Stop hosting / closing the window while the host waits for punches: the game port must be free at once
+        # (it used to stay bound up to ~11 s: "UDP port in use" on the next Host, a frozen launcher on close)
+        for how in ("close", "cancel_udp"):
+            with self.subTest(how=how):
+                _lst, h, _j = self.pair()
+                hp = free_udp_port()
+                out = {}
+
+                def run():
+                    t0 = time.monotonic()
+                    try:
+                        out["r"] = h.open_udp(TAG, hp, (), timeout=6.0)
+                    except dm.DirectError as e:
+                        out["r"] = e
+                    out["t"] = time.monotonic() - t0
+                th = threading.Thread(target=run)
+                th.start()
+                time.sleep(0.3)
+                self.assertFalse(dl.udp_free(hp, IP), "the opening holds the game port")
+                getattr(h, how)()
+                th.join(5)
+                self.assertFalse(th.is_alive())
+                self.assertIsInstance(out["r"], dm.DirectError, out["r"])
+                self.assertEqual(out["r"].reason, "lost")
+                self.assertLess(out["t"], 2.0)
+                self.assertTrue(dl.udp_free(hp, IP), "the port is free after the cancel")
+                with self.assertRaises(dm.DirectError) as cm:      # (a later opening of this link is refused)
+                    h.open_udp(TAG, hp, (), timeout=0.5)
+                self.assertEqual(cm.exception.reason, "lost")
+
+    def test_the_round_trip_is_timed_with_the_own_clock(self):
+        # the pong echoes the ping's time; a peer that writes NaN or an old time into it must not set the round
+        # trip (NaN raised ValueError in make_setup, a lie set both players' input delay)
+        for lie in (float("nan"), float("inf"), -5.0, "old"):
+            with self.subTest(lie=lie):
+                _lst, h, _j = self.pair()
+                hp = free_udp_port()
+                stop = threading.Event()
+                fake = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                fake.bind((IP, 0))
+                fake.settimeout(0.02)
+                self.keep_sock(fake)
+
+                def joiner():
+                    seq = 0
+                    while not stop.is_set():
+                        seq += 1
+                        fake.sendto(nat.proto.pk_punch(TAG, 1, nat.proto.F_HEARD, seq), (IP, hp))
+                        try:
+                            data, addr = fake.recvfrom(2048)
+                        except OSError:
+                            continue
+                        if nat.proto.udp_type(data) == nat.proto.U_PPING and len(data) == nat.proto.PPING.size:
+                            _m, _k, _v, _tag, _side, pseq, _t = nat.proto.PPING.unpack(data)
+                            t = time.perf_counter() - 5.0 if lie == "old" else lie
+                            fake.sendto(nat.proto.pk_pping(nat.proto.U_PPONG, TAG, 1, pseq, t), addr)
+                th = threading.Thread(target=joiner)
+                th.start()
+                try:
+                    path = h.open_udp(TAG, hp, (), timeout=3.0)
+                finally:
+                    stop.set()
+                    th.join(3)
+                self.assertIsInstance(path, dl.UdpPath)
+                for v in (path.rtt_ms, path.jitter_ms):
+                    self.assertTrue(math.isfinite(v), path)
+                    self.assertGreaterEqual(v, 0.0)
+                self.assertLess(path.rtt_ms, 1000.0, "the echoed time is not the round trip")
 
 
 if __name__ == "__main__":

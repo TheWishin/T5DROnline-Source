@@ -165,12 +165,24 @@ class DirectClient:
     def leave(self, reason="left"):
         """The player leaves the session (sends `leave`, closes the link)."""
         self._inbox.put(("leave", reason if reason in dm.LEAVE_REASONS else "left"))
+        self._cancel_udp()
 
     def close(self):
         """End the session from any state (leave closed when the link still lives); safe twice."""
         self._inbox.put(("close",))
+        self._cancel_udp()
         if self._thread is None or not self._thread.is_alive():
             self._finish_without_worker()
+
+    def _cancel_udp(self):
+        """A UDP opening in the worker ends at once (it would hold the game port for up to ~11 s and keep the
+        worker from reading the command): the worker then sees the command and ends the session."""
+        cancel = getattr(self.link, "cancel_udp", None)
+        if cancel is not None:
+            try:
+                cancel()
+            except Exception:  # noqa: BLE001 -- cancelling never fails the caller
+                pass
 
     # ------------------------------------------------------------------ worker
     def _run(self):
@@ -366,7 +378,9 @@ class DirectClient:
             path = self.link.open_udp(tag, self.udp_port, (), timeout=self.udp_timeout, inbound=self.inbound)
         except DirectError as e:
             fail = e
-        msg = self._expect(("udp",), min(self.start_seconds, max(0.0, udp_deadline - self.clock())))
+        # (at least a second: a joiner's `udp ok` already queued is read even when this side's own opening came
+        # back after the deadline)
+        msg = self._expect(("udp",), min(self.start_seconds, max(1.0, udp_deadline - self.clock())))
         if msg is None:
             self._end("udp_host", {"port": self.udp_port}, send=dm.refuse("udp"))
         peer_ok = dm.check_udp(msg)
@@ -405,6 +419,7 @@ class DirectClient:
             path = self.link.open_udp(tag, 0, targets, timeout=self.udp_timeout, inbound=self.inbound)
         except DirectError:
             path = None
+        self._commands()                     # a Stop / close pressed during the opening ends the session here
         if not self._send(dm.udp_msg(path is not None)):
             self._end(self._link_reason or "lost")
         if path is None:
@@ -565,7 +580,10 @@ class DirectClient:
             window, ui = 0, False
         self._result_event(mid, v, window, ui)
         if not sent:
-            self._end(self._link_reason or "lost")
+            # (a joiner that closed its game sends result quit, leave closed, then FIN: the link can be gone
+            # before the verdict goes out, and that is the closed game, not a lost connection)
+            quit_ = peer is not None and peer.get("source") == "quit"
+            self._end("closed" if quit_ else (self._link_reason or "lost"))
         if window:
             self._open_again(mid, window)
             return
@@ -598,7 +616,9 @@ class DirectClient:
               "score": list(score) if score is not None else None, "reason": reason, "blame": blame,
               "ranked": False, "rating": None, "fight": fight, "set": None, "rematch_window": int(window)}
         if ui and window:
-            ev["rematch_ui"] = {"v": 1, "kind": "rematch", "policy": "both_confirm", "timeout": float(window),
+            # (the players see the time the host really keeps the vote open: it closes hold_margin early)
+            ev["rematch_ui"] = {"v": 1, "kind": "rematch", "policy": "both_confirm",
+                                "timeout": float(max(0.5, window - self.hold_margin)),
                                 "auto_after": min(5.0, window / 2.0), "room_mode": "casual",
                                 "actions": ["accept", "decline"]}
         if self.match is not None and self.match.get("match") == mid:
@@ -642,7 +662,7 @@ class DirectClient:
         a = self._again
         if a is None:
             return 0
-        return max(0, int(round(a["window"] - (self.clock() - a["opened"]))))
+        return max(0, int(round(a["window"] - self.hold_margin - (self.clock() - a["opened"]))))
 
     def _rematch_event(self, state):
         ev = {"t": "rematch", "match": self._again["match"], "state": state}

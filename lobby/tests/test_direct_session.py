@@ -367,6 +367,55 @@ class OpeningTest(Base):
         self.assertEqual(self.hl.sent[-1], {"t": "refuse", "reason": "udp"})
         self.sides.remove(j)
 
+    def test_a_queued_udp_ok_is_read_after_a_slow_own_opening(self):
+        # the host's own opening may take up to ~10.6 s (punch + measure + grace), past udp_deadline: the
+        # joiner's `udp ok` already in the queue must still be read, not refused
+        h, j = self.pair(start=False)
+        orig = self.hl.open_udp
+
+        def slow(*a, **kw):
+            path = orig(*a, **kw)
+            self.hl._arrive({"t": "udp", "ok": True})
+            self.clock.advance(dm.OPEN_SECONDS + ds.UDP_ANSWER_GRACE + 1.0)
+            return path
+        self.hl.open_udp = slow
+        h.c.start()                                          # (the joiner's side is played by hand)
+        start = self.jl.take("start")
+        self.jl.send({"t": "ready", "match": start["match"]})
+        self.wait(lambda: h.of("match_start"), what="match_start on the host")
+        self.assertIsNone(h.c.end_reason)
+        self.assertNotIn({"t": "refuse", "reason": "udp"}, self.hl.sent)
+        self.sides.remove(j)
+
+    def test_a_close_during_the_opening_cancels_it(self):
+        # Stop hosting during the UDP opening: the opening is cancelled (the real link frees the game port at
+        # once) and the session ends as the player's own leave
+        for role in ("host", "join"):
+            with self.subTest(role=role):
+                h, j = self.pair(start=False)
+                me = h if role == "host" else j
+                link = self.hl if role == "host" else self.jl
+                entered, release = threading.Event(), threading.Event()
+                cancelled = []
+
+                def blocking(*a, **kw):
+                    entered.set()
+                    release.wait(5)
+                    raise DirectError("lost")
+
+                def cancel_udp():
+                    cancelled.append(True)
+                    release.set()
+                link.open_udp = blocking
+                link.cancel_udp = cancel_udp
+                h.c.start()
+                j.c.start()
+                self.assertTrue(entered.wait(3))
+                me.c.close()
+                self.wait(lambda: me.c.ended, what="the end")
+                self.assertTrue(cancelled)
+                self.assertEqual(me.c.end_reason, "left_me")
+
     def test_the_joiner_waits_for_open_and_start(self):
         for stop_after in ("open", "udp"):
             hl, jl = link_pair()
@@ -568,6 +617,20 @@ class VerdictTest(Base):
                 self.assertEqual(qlink.sent[-1]["reason"], "closed")
                 self.assertIn("result" if quitter == "join" else "verdict", kinds)
 
+    def test_a_link_gone_before_the_verdict_after_a_quit_is_closed(self):
+        # the joiner closed its game: result quit, leave closed, FIN. When the host's reader saw the FIN before the
+        # worker judged, the verdict cannot go out; that is still "closed the game", not "connection lost"
+        h, j = self.started()
+        rep = dm.result(self.mid(h), dm.clean_report(None, None, source="quit", reason="quit"))
+        with self.hl.lock:
+            self.hl.inbox.put(rep)
+            self.hl.closed = True
+            self.hl.end_reason = "lost"
+            self.hl.inbox.put(_END)
+        self.until_ended(h)
+        self.assertEqual(h.c.end_reason, "closed")
+        self.assertEqual(h.of("match_result")[0]["status"], "forfeit")
+
     def test_late_and_repeated_results_are_ignored(self):
         h, j = self.started()
         mid = self.mid(h)
@@ -619,7 +682,8 @@ class VerdictTest(Base):
             self.assertEqual(r["rematch_window"], dm.REMATCH_WINDOW_UI)
             ui = r["rematch_ui"]
             self.assertEqual(ui, {"v": 1, "kind": "rematch", "policy": "both_confirm",
-                                  "timeout": float(dm.REMATCH_WINDOW_UI), "auto_after": 5.0, "room_mode": "casual",
+                                  "timeout": float(dm.REMATCH_WINDOW_UI - HOLD), "auto_after": 5.0,
+                                  "room_mode": "casual",
                                   "actions": ["accept", "decline"]})
             # the shape MatchDriver.offer_ingame_ui takes
             self.assertIsNotNone(match_driver._ui_seconds(ui["timeout"]))
@@ -674,7 +738,8 @@ class AgainTest(Base):
         self.vote(h)
         self.wait(lambda: j.of("rematch", state="offered"))
         offer = j.of("rematch", state="offered")[0]
-        self.assertEqual((offer["from"], offer["timeout"]), ({"name": "Kai"}, dm.REMATCH_WINDOW))
+        # (the time the host really keeps the vote open: it closes HOLD early)
+        self.assertEqual((offer["from"], offer["timeout"]), ({"name": "Kai"}, dm.REMATCH_WINDOW - HOLD))
         self.assertIn("again_wait", h.statuses())
         self.assertIn("again_offer", j.statuses())
         self.vote(j)

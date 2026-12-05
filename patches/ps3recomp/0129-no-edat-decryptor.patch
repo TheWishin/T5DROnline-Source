@@ -1,0 +1,126 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index bf6d9bc..04ba693 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -43,6 +43,8 @@ file(GLOB_RECURSE HLE_SOURCES CONFIGURE_DEPENDS
+ )
+ # Exclude test harnesses (e.g. libs/video/tests/*): they define their own main().
+ list(FILTER HLE_SOURCES EXCLUDE REGEX "/tests/")
++# T5DR: no EDAT/SDAT decryptor; libs/filesystem/edat_stub.c stands in (patch 0129).
++list(FILTER HLE_SOURCES EXCLUDE REGEX "/libs/filesystem/edat\\.c$")
+ 
+ # The Metal backend is Objective-C and Apple-only, so it is added explicitly
+ # rather than globbed. It needs no platform #ifdef of its own as a result.
+diff --git a/libs/filesystem/edat_stub.c b/libs/filesystem/edat_stub.c
+new file mode 100644
+index 0000000..9e71946
+--- /dev/null
++++ b/libs/filesystem/edat_stub.c
+@@ -0,0 +1,66 @@
++/* edat_stub.c -- T5DR: the FS layer's NPD probe without a decryptor.
++ *
++ * ps3recomp's edat.c decrypts NPDRM files (EDAT/SDAT). Tekken 5 DR reads plain
++ * archives only and never opens such a file, so T5DR builds this file instead
++ * of edat.c (CMakeLists.txt filters edat.c out; patch 0129) and ships no
++ * decryption code.
++ *
++ * edat_is_npd() and edat_resolve() are upstream's functions, unchanged: every
++ * open runs the same probe as before, and a plain file is opened by the same
++ * statements. Only edat_decrypt_file() differs: it logs one line and fails the
++ * way a missing licence does, so edat_resolve() hands the caller its own path,
++ * as upstream does whenever decryption fails. edat_selftest() has nothing left
++ * to check.
++ */
++
++#include "edat.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <sys/stat.h>
++
++int edat_is_npd(const char* host_path)
++{
++    FILE* f = fopen(host_path, "rb");
++    if (!f) return 0;
++    uint8_t m[4] = {0};
++    size_t n = fread(m, 1, 4, f);
++    fclose(f);
++    return n == 4 && m[0] == 'N' && m[1] == 'P' && m[2] == 'D' && m[3] == 0;
++}
++
++int edat_decrypt_file(const char* in_path, const char* out_path)
++{
++    static int logged = 0;      /* opens come from several threads: about 8 lines */
++    (void)out_path;
++    if (logged < 8) {
++        logged++;
++        fprintf(stderr, "[edat] %s: NPDRM file (EDAT/SDAT); this build has no decryptor, "
++                        "opening it as it is\n", in_path ? in_path : "(null)");
++    }
++    return -6;                  /* the value edat.c returns for a missing licence */
++}
++
++const char* edat_resolve(const char* host_path, char* buf, size_t cap)
++{
++    static int enabled = -1;
++    if (enabled < 0) {
++        const char* e = getenv("PS3_EDAT");
++        enabled = (e && e[0] == '0') ? 0 : 1;
++    }
++    if (!enabled || !host_path || !edat_is_npd(host_path)) return host_path;
++
++    if ((size_t)snprintf(buf, cap, "%s.dec", host_path) >= cap) return host_path;
++
++    struct stat ss, ds;
++    if (stat(host_path, &ss) == 0 && stat(buf, &ds) == 0 && ds.st_mtime >= ss.st_mtime)
++        return buf;                                    /* cache still valid */
++
++    if (edat_decrypt_file(host_path, buf) != 0) return host_path;
++    return buf;
++}
++
++int edat_selftest(void)
++{
++    return 0;
++}
+diff --git a/runtime/ppu/ppu_fs.cpp b/runtime/ppu/ppu_fs.cpp
+index 348559e..028980f 100644
+--- a/runtime/ppu/ppu_fs.cpp
++++ b/runtime/ppu/ppu_fs.cpp
+@@ -21,7 +21,7 @@
+ #include "../../libs/filesystem/edat.h"
+ #include "ps3emu/nid.h"      /* ps3_compute_nid */
+ #include "ps3emu/guest_call.h" /* ps3_invoke_guest: AIO completion is a guest OPD */
+-#include "sdata_decrypt.h"   /* SDATA/EDAT (NPD) decryption for cellFsSdataOpen */
++#include "sdata_stub.h"      /* T5DR: cellFsSdataOpen without a decryptor (patch 0129) */
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <string.h>
+diff --git a/runtime/ppu/sdata_stub.h b/runtime/ppu/sdata_stub.h
+new file mode 100644
+index 0000000..ca211db
+--- /dev/null
++++ b/runtime/ppu/sdata_stub.h
+@@ -0,0 +1,22 @@
++/* sdata_stub.h -- T5DR: cellFsSdataOpen without a decryptor (patch 0129).
++ *
++ * ppu_fs.cpp includes this instead of sdata_decrypt.h. Tekken 5 DR never opens
++ * an SDATA file; if a title ever did, sdata_decrypt() fails and cellFsSdataOpen
++ * takes its existing failure path (one "[fs] SdataOpen ... FAILED" line, no
++ * handle), the same as for a file the upstream code cannot decrypt.
++ */
++#ifndef T5DR_SDATA_STUB_H
++#define T5DR_SDATA_STUB_H
++
++#include <stddef.h>
++#include <stdint.h>
++
++static inline uint8_t* sdata_decrypt(const uint8_t* d, size_t n, size_t* out_size)
++{
++    (void)d;
++    (void)n;
++    if (out_size) *out_size = 0;
++    return NULL;
++}
++
++#endif /* T5DR_SDATA_STUB_H */

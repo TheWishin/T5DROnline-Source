@@ -658,7 +658,9 @@ will use our own lobby.
 No Sony or Namco code, keys or assets are in this repository or in a release.
 You must own the game. The game's program, its data, the translated code, the
 keys and your `.pkg` / `.rap` stay on your own PC. Git ignores them, and the
-project's CI runs a guard that fails on anything game-derived.
+project's CI runs a guard that fails on anything game-derived. Every release
+zip is searched before it is published, and the build stops if it finds a game
+file, translated game code or a known PS3 key constant.
 
 This is a fan project. It is not affiliated with or endorsed by Bandai Namco
 Entertainment or Sony Interactive Entertainment. Tekken is a trademark of Bandai

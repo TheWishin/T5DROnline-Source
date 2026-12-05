@@ -192,6 +192,11 @@ jobs:
       - name: ps3recomp at the pin + patch series
         run: python tools/prepare_ps3recomp.py --dest deps/ps3recomp
 
+      # The key constants of the pinned ps3recomp, derived at run time from the clone above (never stored,
+      # never printed), searched in the tracked files. The first guard step runs before the clone exists.
+      - name: Guard -- upstream key constants (tracked files)
+        run: python tools/check_no_game_data.py --upstream deps/ps3recomp
+
       # Code signing: which service, if any. Looks only at whether the secrets exist; the values are
       # not printed. Needs: SignPath = SIGNPATH_API_TOKEN (secret) + SIGNPATH_ORGANIZATION_ID,
       # SIGNPATH_PROJECT_SLUG, SIGNPATH_SIGNING_POLICY_SLUG; Azure = AZURE_CLIENT_SECRET (secret) +
@@ -311,7 +316,7 @@ jobs:
         run: python tools/package_release.py --release --version $env:VERSION --llvm "$env:RUNNER_TEMP/llvm" --ps3recomp deps/ps3recomp --out dist --sign-stage finish --signed-dir dist/signed
 
       - name: Guard -- the zip (game files, lifted code, keys)
-        run: python tools/package_release.py --scan-only "dist/T5DR-Online-$env:VERSION.zip"
+        run: python tools/package_release.py --scan-only "dist/T5DR-Online-$env:VERSION.zip" --ps3recomp deps/ps3recomp
 
       - name: Checksums
         shell: bash

@@ -119,6 +119,8 @@ class DirectPlay:
         self._started = False                # a match of the current session has started (the listener is done)
         self._own_stop = False               # the player pressed Stop / Leave in this session
         self._end_threads = []
+        self._end_drivers = []
+        self._can_flag = None                # {"ok": bool}: the session's can_continue, kept by tick() (Tk thread)
         self._old_clients = []               # sessions left before their worker ended (joined in close())
 
     # ------------------------------------------------------------------ properties
@@ -230,6 +232,7 @@ class DirectPlay:
             self._stop_ports()
             if drv is not None:
                 _quiet(drv.close)
+                drv.launch = None
             for th in list(self._end_threads) + list(self._ports_threads) + [self._join_thread]:
                 if th is not None and th is not threading.current_thread():
                     th.join(max(0.0, end - time.monotonic()))
@@ -241,6 +244,11 @@ class DirectPlay:
             self._drain_late_links()
         except Exception:  # noqa: BLE001 -- close never raises
             log.exception("Play by IP: close")
+        # the window's bound methods: dropped here, on the Tk thread, never by a worker that ends later
+        self.launch = self.driver_hook = None
+        for _th, d in self._end_drivers:
+            d.launch = None
+        self._end_drivers = []
         if self.busy:
             self.state = "ended"
             self.status = ("left_me" if self._started else ("stopped" if self.role == "host" else "idle"), {})
@@ -256,6 +264,7 @@ class DirectPlay:
             self._client_events()
         if self.driver is not None:
             self._driver_notes()
+        self._keep_can_continue()
         self._host_timers()
         changed, self._changed = self._changed, False
         return changed
@@ -365,7 +374,12 @@ class DirectPlay:
                 return
             self._end_all("game_failed", {})
             return
-        client.can_continue = driver.connected_game
+        # The worker asks can_continue(); the Tk thread keeps the answer (tick). A bound driver.connected_game here
+        # made a cycle client -> driver -> client that held the closed window (its Tk variables) until the cyclic
+        # collector freed it on any thread, and read the game log from the worker beside the Tk thread.
+        flag = {"ok": False}
+        client.can_continue = lambda: flag["ok"]
+        self._can_flag = flag
         self.client, self.driver = client, driver
         self._started = False
         self.info.update(name=client.peer_name, link="ok", again=False)
@@ -426,6 +440,15 @@ class DirectPlay:
             _quiet(self._listener.ok, self._link_ip)
             self._stop_listener()                    # the session lives on its one connection now
         self._host_since = None
+
+    def _keep_can_continue(self):
+        flag, drv = self._can_flag, self.driver
+        if flag is None or drv is None or self.client is None or not self._started:
+            return
+        try:
+            flag["ok"] = bool(drv.connected_game())
+        except Exception:  # noqa: BLE001 -- a check that fails means "no"
+            flag["ok"] = False
 
     def _driver_notes(self):
         drv = self.driver
@@ -497,6 +520,7 @@ class DirectPlay:
             _quiet(self._listener.fail, self._link_ip)
             if drv is not None:
                 _quiet(drv.close)
+                drv.launch = None
             self._old_clients.append(c)
             self.info.pop("name", None)
             log.info("Play by IP: a joiner's opening failed (%s); still hosting", reason)
@@ -515,8 +539,10 @@ class DirectPlay:
         """driver.close() stops its game (ctl quit, up to 3 s, then stop): off the Tk thread when a game runs."""
         if getattr(drv, "game", None) is None:
             _quiet(drv.close)
+            drv.launch = None
             return
         th = threading.Thread(target=_quiet, args=(drv.close,), name="t5direct-end", daemon=True)
+        self._end_drivers.append((th, drv))  # (its launch is dropped on the Tk thread: _reset, close)
         self._end_threads.append(th)
         th.start()
 
@@ -540,6 +566,8 @@ class DirectPlay:
         self._host_since = None
         self.info["ended"] = reason
         self.info["again"] = False
+        # the driver's last line ("Playing against ...", the lobby's "it counts as a loss") is not true any more
+        self.info.pop("detail", None)
         if keep_status:
             self.state = "ended"
             self._changed = True
@@ -582,6 +610,10 @@ class DirectPlay:
         self._link_ip = None
         self._target = None
         self._end_threads = [th for th in self._end_threads if th.is_alive()]
+        for th, d in self._end_drivers:
+            if not th.is_alive():
+                d.launch = None
+        self._end_drivers = [(th, d) for th, d in self._end_drivers if th.is_alive()]
         self._ports_threads = [th for th in self._ports_threads if th.is_alive()]
         self._old_clients = [c for c in self._old_clients if not c.ended]
 

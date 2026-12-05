@@ -356,8 +356,11 @@ class FlowTest(Base):
         for p in (h, j):
             self.assertEqual(p.play.info["name"], "Mira" if p is h else "Kai")
             self.assertEqual(p.play.info["link"], "ok")
-            self.assertIs(p.play.client.can_continue.__self__, p.drv)    # client.can_continue = driver.connected_game
-            self.assertEqual(p.play.client.can_continue.__func__, match_driver.MatchDriver.connected_game)
+            # can_continue is a flag the Tk thread keeps from driver.connected_game, never bound to the driver
+            # (that made a cycle client -> driver -> client holding the closed window's Tk variables)
+            self.assertIsNone(getattr(p.play.client.can_continue, "__self__", None))
+            p.play.tick()
+            self.assertEqual(p.play.client.can_continue(), p.drv.connected_game())
         self.assertIsNone(h.play._listener, "the listener stops at the first match_start")
         self.assertTrue(refused(port))
         # the environment test (DESIGN_P1 section 5)
@@ -402,6 +405,8 @@ class FlowTest(Base):
         self.assertEqual((h.play.info["ended"], j.play.info["ended"]), ("left", "left_me"))
         self.assertFalse(h.play.busy or j.play.busy)
         self.assertIsNone(h.play.driver)
+        for p in (h, j):
+            self.assertNotIn("detail", p.play.info, "the driver's last line is not shown after the end")
         # every session ends with driver.close(): the persistent games are stopped (ctl quit, then stop)
         self.wait(lambda: not h.games[0].alive and not j.games[0].alive, timeout=10, what="games stopped")
         for p in (h, j):
@@ -412,6 +417,10 @@ class FlowTest(Base):
         for p in (h, j):
             p.play.close()
         self.assert_closed(h, j)
+        for p in (h, j):                    # the window's launch is dropped on the Tk thread by close()
+            self.assertIsNone(p.play.launch)
+            for d in p.drivers:
+                self.assertIsNone(d.launch)
 
     def check_env(self, h, j):
         eh, ej = h.game_env(), j.game_env()
@@ -436,6 +445,8 @@ class FlowTest(Base):
         h.play.stop()                                                    # idempotent
         self.wait(lambda: h.play.state == "ended" and j.play.state == "ended", what="both ended")
         self.assertEqual((h.play.info["ended"], j.play.info["ended"]), ("left_me", "left"))
+        for p in (h, j):
+            self.assertNotIn("detail", p.play.info)
         self.wait(lambda: not h.games[0].alive and not j.games[0].alive, timeout=10, what="games stopped")
         self.assert_closed(h)
 

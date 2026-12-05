@@ -285,8 +285,10 @@ class WrongFields(unittest.TestCase):
         ok = dm.check_start(_set(s, ["input_delay"], None), TABLE, CAPS)
         expect(ok.input_delay is None, "input_delay null = each player's own setting")
         expect(dm.check_start(_set(s, ["rtt"], 41), TABLE, CAPS).rtt_ms == 41.0, "an integer round trip")
-        expect(dm.check_start(_set(s, ["fight", "p1"], "jinpachi"), TABLE, CAPS).fight["p1"] == "jinpachi",
-               "a fighter of the own table (boss) is a key the game knows")
+        # a boss / unverified fighter is a key the game knows, but no player can pick it (the lobby refuses it too)
+        with self.assertRaises(dm.DirectError) as cm:
+            dm.check_start(_set(s, ["fight", "p1"], "jinpachi"), TABLE, CAPS)
+        expect(cm.exception.reason == "bad_setup", "a boss as p1 is bad_setup")
 
     def test_start_order_rules(self):
         s = valid_messages()["start"]
@@ -643,6 +645,23 @@ class MakeSetup(unittest.TestCase):
         expect(any(TABLE.stage(k).get("t5") for k in stages) and len(stages) > 25, "the full stage pool is drawn")
         keys = {dm.make_setup(SESSION, 1, TABLE, "jin", "lili", ("a1", "b2"), CAPS).key for _ in range(20)}
         expect(len(keys) == 20, "secrets gives a new key every time")
+
+    def test_only_selectable_fighters_reach_the_fight(self):
+        # a boss / unverified key (a hand-edited online.json, a modified host) is random on the host and refused
+        # by the joiner, like the lobby server refuses it
+        pickable = {x["key"] for x in TABLE.selectable()}
+        outside = [x["key"] for x in TABLE.fighters if x["key"] not in pickable]
+        expect(set(outside) >= {"jinpachi", "panda"}, "the table has fighters outside selectable()")
+        for i, key in enumerate(outside):
+            s = first_setup(host_char=key, join_char=key, rng=random.Random(i))
+            expect(s.fight["p1"] in pickable and s.fight["p2"] in pickable, f"{key}: drawn at random")
+            dm.check_start(wire(dm.start(s)), TABLE, CAPS)
+            for side in ("p1", "p2"):
+                msg = wire(dm.start(first_setup()))
+                msg["fight"][side] = key
+                with self.assertRaises(dm.DirectError) as cm:
+                    dm.check_start(msg, TABLE, CAPS)
+                expect(cm.exception.reason == "bad_setup", f"{key} as {side}: bad_setup")
 
     def test_match_ids(self):
         sess = dm.new_session()

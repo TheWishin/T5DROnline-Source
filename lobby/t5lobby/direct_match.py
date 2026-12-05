@@ -500,8 +500,12 @@ def make_setup(session, n, table, host_char, join_char, names, caps, rtt_ms=0.0,
     mid = match_id(session, n)
     caps = _own_caps(caps)
     draw = _rand_bits(rng, 32)
-    p1 = _fighter_key(table, host_char) or "random"
-    p2 = _fighter_key(table, join_char) or "random"
+    # only fighters a player can pick (no boss, no unverified one: the lobby refuses them too); others are random
+    pickable = {x["key"] for x in table.selectable()}
+    p1 = _fighter_key(table, host_char)
+    p2 = _fighter_key(table, join_char)
+    p1 = p1 if p1 in pickable else "random"
+    p2 = p2 if p2 in pickable else "random"
     p1, p2, stage = table.resolve(p1, p2, "random", draw, old_stages=True)
     fight = {"p1": p1, "p2": p2, "stage": stage, "pick": 30 if "pick" in caps else 0,
              "skip_intro": "skip_intro" in caps}
@@ -684,6 +688,9 @@ def check_start(msg, table, own_caps, session=None, last_n=0, may_continue=False
     stage = _stage_key(table, fight.get("stage"))
     if p1 is None or p2 is None or stage is None:
         raise DirectError("bad_setup")
+    pickable = {x["key"] for x in table.selectable()}
+    if p1 not in pickable or p2 not in pickable:
+        raise DirectError("bad_setup")          # (a boss or unverified fighter: an honest host never draws one)
     pick = fight.get("pick")
     if not _is_int(pick) or pick not in (0, 30) or (pick == 30 and "pick" not in own):
         raise DirectError("bad_setup")

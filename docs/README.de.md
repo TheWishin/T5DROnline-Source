@@ -660,6 +660,9 @@ stecken keine Schlüssel und keine Spieldaten darin. Du musst das Spiel besitzen
 Das Programm des Spiels, seine Daten, der übersetzte Code, die Schlüssel und deine
 `.pkg` / `.rap` bleiben auf deinem eigenen PC. Git ignoriert sie, und die CI des
 Projekts führt eine Prüfung aus, die bei allem Spiel-Abgeleiteten fehlschlägt.
+Jede Release-Zip wird vor der Veröffentlichung durchsucht; der Bau bricht ab,
+wenn darin eine Spieldatei, übersetzter Spielcode oder eine bekannte
+PS3-Schlüsselkonstante steckt.
 
 Das ist ein Fan-Projekt. Es steht in keiner Verbindung zu Bandai Namco
 Entertainment oder Sony Interactive Entertainment und wird nicht von ihnen

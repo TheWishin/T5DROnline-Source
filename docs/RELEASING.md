@@ -101,11 +101,14 @@ job asks for `contents: write` itself; the build job only reads.
    missing or empty. Also update the "No release zip is published yet" line at
    the top of `README.md`. Commit on `main`.
 
-3. **Check locally (recommended).** The local run also checks the zip against
-   the real keys and the game files, which CI does not have (see "Local
-   build" below). At least:
+3. **Check locally (recommended).** The key constants of the pinned ps3recomp
+   are searched on every run, CI included (derived at run time from a local
+   clone of the pin, never stored). The local run also checks against the local
+   keys file, which adds the keys of the player-side build, and the game files;
+   CI has neither (see "Local build" below). At least:
 
        python tools/check_no_game_data.py --keys keys/ps3.keys
+       python tools/check_no_game_data.py --upstream deps/ps3recomp
        python tools/release_notes.py --version 0.1.0-preview --check
 
 **The order is mandatory (owner, after 1.1.5).** Every step below, in this order, for every release -- a hotfix
@@ -133,7 +136,10 @@ before it was public; it closed 2 s after its start on every PC with a .pkg, als
        python tools/release_preflight.py --version X --llvm <LLVM> --ps3recomp-source <LOCAL_CLONE> --keys <LOCAL_KEYS> --jobs 4 --keep
 
    `--keys` also seeds only the private GUI smoke folder, so selecting its stand-in package does not trigger the
-   launcher's first package-preview key download. Keys are still scanned out of the release archive. These options
+   launcher's first package-preview key download. Keys are still scanned out of the release archive: the local
+   keys file's keys, and with or without `--keys` the key constants of the pinned ps3recomp (steps 3b and 4b of
+   the preflight: the guard with `--upstream` on the index and the commits since the last tag, and
+   `package_release.py --scan-only <zip> --ps3recomp <step 3's tree>`). These options
    keep the clean-checkout requirement and every GUI check intact; they do not permit tagging a dirty tree.
 
 5. **Push `main`** and wait for CI to be green -- every job of the push, none skipped or cancelled. Once: the secret `T5DR_RELEASE_SIGNING_KEY` must exist in
@@ -245,9 +251,10 @@ Job **build** (`windows-latest`, read-only token):
 | LLVM | `tools/fetch_llvm.py`: the official **LLVM 23.1.3** `clang+llvm-23.1.3-x86_64-pc-windows-msvc.tar.xz`, SHA-256 checked against the pin |
 | MSVC | `ilammy/msvc-dev-cmd` (MSVC + Windows SDK of the runner image), Ninja |
 | ps3recomp | `tools/prepare_ps3recomp.py`: the pinned commit + `patches/ps3recomp/*.patch` |
+| guard: upstream key constants | `tools/check_no_game_data.py --upstream deps/ps3recomp` on the tracked files: the key constants of the pinned ps3recomp, derived at run time from the clone above (`tools/upstream_keys.py`; never stored or printed). Exit 2 when the clone does not hold the pin or the derivation fails |
 | code signing | only when a signing service is set up (see "Code signing"), only for tag runs: `package_release.py --sign-stage prepare`, the service signs `T5DR Online.exe` and `runtime/t5dr.exe`, `--sign-stage finish` installs them. Without the secrets this step is skipped |
 | package | `tools/package_release.py --release`: stages everything, builds the runtime host with the pinned clang-cl and `T5DR Online.exe` with MSVC (see "The launcher stub"), self-tests the bundled Python, scans folder and zip, writes `SHA256SUMS` |
-| guard on the zip | `package_release.py --scan-only` on the zip once more |
+| guard on the zip | `package_release.py --scan-only <zip> --ps3recomp deps/ps3recomp` on the zip once more. Every scan of the tool (folder, zip, `--scan-only`, `--sign-stage finish`) searches for the pinned ps3recomp's key constants; without a clone that holds the pin it stops with exit code 1, never skips. The stage never holds ps3recomp's EDAT / SDAT decryptor (`libs/filesystem/edat.c`, `runtime/ppu/sdata_decrypt.h`: patch 0129 builds a stub instead, and the stage fails if either file is missing) nor its job-module scripts |
 | smoke test | `tools/smoke_release.py`: unpack into a fresh folder; layout, version stamp, bundled Python with a bare `PATH`, `prereqs.py` finds everything inside the folder, clang-cl version, `t5dr.exe` and the starter import only Windows DLLs, every signature is `Valid` (signed releases). Then, **required**, `T5DR Online.exe` starts the launcher with a package chosen (a stand-in retail `.pkg` header in `launcher.json`) and it still runs 15 s later (`--gui-checks starter`; 1.1.5's closed after 2 s), and, informational only, the launcher renders every tab offscreen (`--gui-checks launcher`: whether the runner paints windows is not known) |
 | notes | `tools/release_notes.py`: the CHANGELOG section + download facts (SHA-256, LLVM/Python versions, ps3recomp pin, commit, run link) |
 | hand-over | tag runs: zip, `SHA256SUMS`, `RELEASE_NOTES.md` in the Actions cache (`release-files-<run id>`, 10 GB of its own; the private repository's artifact storage filled up at 1.1.5); dry runs: the artifact `T5DR-Online-<version>`, 3 days, only when there is room |
@@ -762,6 +769,10 @@ The same commands the workflow runs; output under your own folder. Use
         --sums build/<you>/dist/SHA256SUMS
 
 `--keys` and `--game-dir` add two checks CI cannot do (it has neither keys
-nor game files): no key bytes anywhere, and no file byte-identical to a game
-file. The smoke test's GUI part opens the launcher window for a few seconds;
+nor game files): no key bytes of the local keys file anywhere, and no file
+byte-identical to a game file. The key constants of the pinned ps3recomp are
+searched on every run without an option (from `--ps3recomp` when it is a local
+clone of the pin, else `deps/ps3recomp`, else the clone the stage prepares);
+the scan line names how many: `(10 upstream key constants searched; local keys
+file: searched | not present)`. The smoke test's GUI part opens the launcher window for a few seconds;
 `--no-gui` skips it.

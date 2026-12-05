@@ -34,6 +34,7 @@ Three jobs run in parallel.
 | `... --history <range>` | the same in every commit of the push or PR (a file added and deleted again is still public) |
 | `py_compile` on every tracked `.py`/`.pyw` | syntax errors in tools/, tests/, launcher/, lobby/ |
 | `tools/prepare_ps3recomp.py` | a patch that no longer applies (named) |
+| `tools/check_no_game_data.py --upstream deps/ps3recomp`, then with `--history "$GUARD_RANGE"` (`bash`) | a key constant of the pinned ps3recomp in the tracked files or in the commits the guard step above checked (an empty range fails the step) |
 | `tests/ci_unittest.py` discovery plus three layout invocations | every root test, with expensive native layout suites given separate deadlines; every failed test becomes an annotation |
 
 Python tests in `tests/` (stdlib `unittest`, plus `pycryptodome` for unself
@@ -239,6 +240,7 @@ Run it before you commit:
     python tools/check_no_game_data.py                       # staged + tracked files
     python tools/check_no_game_data.py --keys keys/ps3.keys  # also: the real key bytes (local only)
     python tools/check_no_game_data.py --history HEAD        # every commit
+    python tools/check_no_game_data.py --upstream deps/ps3recomp [--history A..B]  # also: ps3recomp's key constants
 
 It fails on:
 
@@ -255,9 +257,21 @@ It fails on:
   of 2048+ characters, and a **key name** (`RAP_KEY`, `NP_KLIC_KEY`,
   `NPDRM_xxxx_ERK`, ...) next to a 32+ digit hex value or a 16+ byte list.
 
-The CI copy has no keys. It looks for key *names* with long values instead.
+The CI copy has no keys file. It looks for key *names* with long values instead.
 `--keys` (local) searches for each key's bytes as raw bytes, hex text or a C
 byte list, and prints only the key's name, never its value.
+
+Since 1.2.5 CI also searches by value for the key constants of the pinned
+ps3recomp (the EDAT / SDAT and package keys of `libs/filesystem/edat.c` and
+`tools/pkg_extract.py`). `--upstream DIR` derives them at run time from the
+pinned commit of a local clone (`tools/upstream_keys.py`, `git archive` of the
+pin into memory: patches cannot change what it reads); they are never stored and
+never printed, a finding names only the constant and the file. The step runs
+right after "ps3recomp at the pin + patch series", on the tracked files and on
+the same commits as "Guard -- new commits". A folder that is no clone of the pin,
+a derivation that misses one of the named constants or finds fewer than 10, or
+an empty `--history` is exit code 2: a check that cannot run is not a pass. The release workflow searches the
+tracked files and the zip the same way (RELEASING.md "What the workflow does").
 
 A file we made that trips a rule (a synthetic fixture, say) goes in `ALLOW`
 in the script, with the reason next to it.

@@ -2,14 +2,14 @@
 
 Tekken 5: Dark Resurrection (PS3, PlayStation-Network-Version), das nativ unter
 Windows läuft. Es wird rekompiliert, nicht emuliert. Online gespielt wird über
-die eigene Lobby des Launchers, wie bei Tekken 6 Native Online.
+die eigene Lobby des Launchers.
 
 English: [../README.md](../README.md)
 
 <!-- RELEASE LINE: the version and date in the next two lines change with every release, when it is tagged
 (docs/RELEASING.md "Cutting a release", step 2); the same lines are in README.md. -->
-**Release 1.2.4 (2026-12-03).** Lade
-`T5DR-Online-1.2.4.zip` von https://github.com/TheWishin/T5DROnline/releases
+**Release 1.2.5 (2026-12-05).** Lade
+`T5DR-Online-1.2.5.zip` von https://github.com/TheWishin/T5DROnline/releases
 
 **Community-Discord:** https://discord.gg/4DwDHAkk2x -- Fragen, Matches, Feedback.
 
@@ -25,13 +25,12 @@ nicht mit Alt+F4.
 - Das Programm des PS3-Spiels wird vorab in C++ übersetzt (statische
   Rekompilierung) und zu einem normalen Windows-Programm kompiliert. Es läuft
   kein Emulator.
-- Das Prinzip ist dasselbe wie bei
-  [Tekken 6 Native Online](https://github.com/Ekspym/Tekken6-native-online).
-  Dieses Repository und seine Releases enthalten **keinen Teil des Spiels**.
+- T5DR Online ist ein Launcher, ein Build-Werkzeug und eine Lobby. Dieses
+  Repository und seine Releases enthalten **keinen Teil des Spiels**.
 - Du baust das Spiel auf deinem eigenen PC aus **deiner eigenen Kopie**: dem
   PSN-Paket (`.pkg`) und der Lizenz (`.rap`) aus deinem eigenen Konto. Der
   Launcher macht das für dich.
-- Online-Spiel mit Freunden funktioniert wie bei Tekken 6 Native Online: Im
+- Online-Spiel mit Freunden: Im
   Online-Reiter des Launchers anmelden (oder als Gast spielen), Gegner finden,
   und das Spiel startet direkt im Kampf. Siehe "Online".
 
@@ -65,7 +64,7 @@ Online wurde zwischen zwei echten PCs über das Internet getestet
 | Trainings-Werkzeuge | Im Practice-Modus: eine Eingabe-Anzeige (die letzten Eingaben jedes Spielers, jede mit der Zahl der Frames, die sie gehalten wurde) und Framedaten nach jedem Schlagabtausch (Startup und wer zuerst wieder handeln kann: `+3`, `-12`), scharf über das Bild gezeichnet, bei jeder Auflösung. Launcher: Settings -> Trainings-Anzeige (Aus / Eingaben / Eingaben + Framedaten, auch in den anderen Offline-Modi, online nur die eigenen Eingaben), F2 schaltet sie im Spiel um. Trainingswerkzeuge (offline): SELECT+3 setzt beide Kämpfer an den Start oder an eine Wand, der Dummy blockt nach dem ersten Treffer / blockt / duckt sich / geht / macht Seitschritte und rollt sich nach einem Niederschlag ab (1.2.4), 5 Aufnahmeplätze für den Dummy (Settings -> Trainingswerkzeuge). Online: **Trainingsräume** mit einem Freund, endlose Gesundheit, nichts zählt (1.1.5). Siehe [TRAINING.md](TRAINING.md) (englisch). |
 | Speichern | Funktioniert. Die Uhr im Spiel zeigt das echte Datum. |
 | Lange Sitzungen | Der alte Speicherfehler (weißes Bild nach ein paar Besuchen des Titels) ist behoben. |
-| Online-Spiel | Funktioniert auf einem PC und über den öffentlichen Lobby-Server. Rollback-Netcode: 1 Frame Input-Delay bis ~60 ms Ping, darüber 2, über 150 ms mindestens 3 und über 250 ms 4 (1.1.5) (Settings -> Online input delay; Ranked: immer 2, über 150 ms mehr), getestet bei 0/50/150 ms Ping mit Paketverlust. Zwischen zwei echten PCs über das Internet gespielt (18.10.2026). Quick- und Ranked-Suche nehmen zuerst Gegner mit niedrigem Ping (geschätzt über den nächsten Relay-Server, oder der Ping, den zwei Spieler in den letzten 7 Tagen gemessen haben) und erweitern die Suche, während du wartest. Die Ping-Spalte, ein gefundenes Match, eine Herausforderung und eine Einladung zeigen den Ping über den nächsten Relay-Server und ob das Match wahrscheinlich direkt oder über ein Relay läuft (1.1.5). Viele abgebrochene Matches hintereinander machen das offene Spiel nicht mehr kaputt. Einen Online-Kampf kann niemand pausieren. Matches kommen auch zustande, wenn eine Firewall das Spiel blockiert: über das Relay, wenn sonst nichts durchkommt (1.1.3); dort spielt das Spiel wie ein direktes Match bei gleichem Ping, weil der Launcher die Pakete des Spiels sofort weitergibt (1.1.4). |
+| Online-Spiel | Funktioniert auf einem PC und über den öffentlichen Lobby-Server. Rollback-Netcode: 1 Frame Input-Delay bis ~60 ms Ping, darüber 2, über 150 ms mindestens 3 und über 250 ms 4 (1.1.5) (Settings -> Online input delay; Ranked: immer 2, über 150 ms mehr), getestet bei 0/50/150 ms Ping mit Paketverlust. Zwischen zwei echten PCs über das Internet gespielt (18.10.2026). Quick- und Ranked-Suche nehmen zuerst Gegner mit niedrigem Ping (geschätzt über den nächsten Relay-Server, oder der Ping, den zwei Spieler in den letzten 7 Tagen gemessen haben) und erweitern die Suche, während du wartest. Die Ping-Spalte, ein gefundenes Match, eine Herausforderung und eine Einladung zeigen den Ping über den nächsten Relay-Server und ob das Match wahrscheinlich direkt oder über ein Relay läuft (1.1.5). Viele abgebrochene Matches hintereinander machen das offene Spiel nicht mehr kaputt. Einen Online-Kampf kann niemand pausieren. Matches kommen auch zustande, wenn eine Firewall das Spiel blockiert: über das Relay, wenn sonst nichts durchkommt (1.1.3); dort spielt das Spiel wie ein direktes Match bei gleichem Ping, weil der Launcher die Pakete des Spiels sofort weitergibt (1.1.4). Per IP spielen (1.2.5): zwei Freunde spielen ohne Lobby-Server, über die Adresse des Hosts; nur der Host braucht offene Ports (TCP 7810, UDP 7811). Getestet mit zwei echten Spielen auf einem PC, noch nicht zwischen zwei PCs über das Internet. |
 | Charakterwahl online | Quick-Matches, Räume und Einladungen von Freunden bieten für beide Spieler auch Jinpachi (obere Reihe, rechts außen) und das Zufallsfeld des Spiels (obere Reihe, links außen); Ranked-Matches und Turnier-Sets nicht. Mokujin und das Zufallsfeld würfeln in jedem Match neu (1.1.4). |
 | Casual-Wünsche | Herausforderungen, Einladungen und Räume: P1, P2 oder egal und eine Stage wünschen (die Stages tragen ihre echten Namen), danach **Rematch: Seiten tauschen**. **Meine Gesundheit (locker)**: ein Gesundheits-Handicap von 150 % (ab 1.1.7) bis 30 %, für beide Spieler sichtbar. Ranked und Turniere bleiben, wie sie sind (1.1.5). |
 | Intros, Wiederholung | Online werden die Intros der Kämpfer (etwa 7 s) und die Wiederholung nach einer Runde (etwa 9 s) übersprungen, sobald beide Spieler Start gedrückt haben; ein Spieler allein überspringt nichts, und Start pausiert einen Online-Kampf weiterhin nie (1.1.4). |
@@ -398,7 +397,7 @@ Gut zu wissen:
   dürfen. Erlaube es für **private Netzwerke**. Auf Abbrechen geklickt? Matches
   kommen trotzdem zustande, manche nur über das Relay; der Online-Tab zeigt dann
   eine Firewall-Zeile mit **So behebst du es**.
-- Netcode: Rollback wie bei Tekken 6 Native Online. Das Input-Delay folgt dem
+- Netcode: Rollback. Das Input-Delay folgt dem
   Ping: 1 Frame bis etwa 60 ms, darüber 2; ab 1.1.5 über 150 ms mindestens 3
   und über 250 ms 4 (auch Ranked), damit weite Matches weniger springen.
   **Settings -> Online input delay**
@@ -475,6 +474,31 @@ Gut zu wissen:
   deiner Kämpfer und deinen Match-Verlauf, in dem **Replay ansehen** ein Match
   abspielt, von dem es auf diesem PC ein Replay gibt.
 - Mehr in [ONLINE.md](ONLINE.md) und [RANKED.md](RANKED.md) (auf Englisch).
+
+### Per IP spielen (ohne Server)
+
+Ab 1.2.5 können zwei Freunde ohne den Lobby-Server spielen. Klicke im Reiter
+**Online**, abgemeldet, auf **Per IP spielen**. Einer von euch drückt
+**Hosten**, der andere gibt die Adresse des Hosts ein (`203.0.113.5` oder
+`203.0.113.5:7810`) und drückt **Beitreten**. Ein Konto braucht ihr nicht, und
+nichts wird gezählt. Das Match läuft wie ein lockeres Lobby-Match: die
+Charakterauswahl des Spiels, eure Kostüme, Rollback, wer zuerst 3 Runden
+gewinnt. Danach **Nochmal spielen** oder **Verlassen**.
+
+- Nur der Host braucht offene Ports: TCP 7810 und UDP 7811. Ist in den
+  Einstellungen "Den Port des Spiels während Online-Matches am Router öffnen"
+  an, bittet der Launcher den Router, sie zu öffnen, und zeigt die Adresse, die
+  dein Freund eingibt; sonst leite beide Ports im Router an den PC des Hosts
+  weiter. Wer beitritt, muss nichts einstellen.
+- Beide brauchen dieselbe Version. Hosten endet von selbst nach 30 Minuten.
+- Die Verbindung zum Einrichten ist nicht verschlüsselt, und jeder mit deiner
+  Adresse und derselben Version kann beitreten, solange du hostest: Gib die
+  Adresse nur deinem Freund.
+- Keine eigene öffentliche IPv4-Adresse (DS-Lite, CGNAT)? Lass deinen Freund
+  hosten.
+- Mehr in [ONLINE.md](ONLINE.md) „Play by IP“, Probleme in
+  [TROUBLESHOOTING.md](TROUBLESHOOTING.md) „Play by IP: my friend cannot
+  connect“ (auf Englisch).
 
 ### Zuschauen
 
@@ -636,9 +660,6 @@ Online-Spiel wird unsere eigene Lobby benutzen.
 - **n0madic** -- die macOS-Portierung (Apple silicon): Korrekturen am
   Metal-Renderer, Ton über SDL2, Videos über VideoToolbox (ps3recomp-Patches
   0071-0073, 1.1.5).
-- **[Tekken 6 Native Online](https://github.com/Ekspym/Tekken6-native-online)** von
-  Ekspym. Die Vorlage dafür, wie dieses Projekt funktioniert: ein Launcher zum
-  Selberbauen, eine Lobby und Rollback-Netcode.
 - **RPCS3** — wir starten und installieren es nie. Wir haben seinen Open-Source-Code
   als Vorlage für die Entschlüsselung von PS3-Paket und -Lizenz (NPDRM) benutzt.
   Das Bauen lädt außerdem zwei öffentliche Textdateien aus seinem Repository

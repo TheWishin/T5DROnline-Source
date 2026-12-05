@@ -31,6 +31,7 @@ install for players or for whoever runs the server.
 - [Search options, areas and languages](#search-options-areas-and-languages) (highest ping, no Wi-Fi, steady 60 fps)
 - [Remove my data](#remove-my-data) (the account on the server, the online data on this PC)
 - [Profile picture](#profile-picture) (a picture of the customized fighter on the player's own profile card, this PC only)
+- [Play by IP](#play-by-ip) (1.2.5: two friends play with no lobby server; only the host needs open ports)
 - Tournaments: their own page, [TOURNAMENTS.md](TOURNAMENTS.md)
 - [Protocol reference](#protocol-reference)
 - [Security and abuse protection](#security-and-abuse-protection)
@@ -1188,6 +1189,102 @@ Tests: `lobby/tests/test_picfmt.py` (the format and every refusal), `tests/test_
 stand-in game: buttons, cache, retake, failures, leftovers of a killed run, the save untouched),
 `lobby/tests/test_tk_profile_pic.py` (the own card, never another player's, the setting, and that the lobby
 protocol has nothing for pictures).
+
+## Play by IP
+
+(1.2.5. Code: `lobby/t5lobby/direct_match.py` (messages, checks, the host's setup and verdict),
+`direct_link.py` (the connection between the two launchers), `direct_session.py` (the matches of one connection),
+`direct_ports.py` (the router), `direct_play.py` (one window's controller), the window `tk_direct.py`.)
+
+Two friends play each other with no lobby server at all: one presses **Host**, the other types the host's address
+and presses **Join**. No account, no login, nothing is sent to any server and nothing is counted (no rating, no
+record, no history). Casual matches only.
+
+**Where.** Online tab, logged out: the side column has a **Play by IP** card; its button opens the Play by IP
+window. Play by IP works only while you are logged out of the lobby ("Log out of the lobby first"), and the lobby
+login waits while a Play by IP session runs. The game must be built, and no game may be running.
+
+**Host.** Press **Host**. The window shows at once:
+
+- your home network address, for a friend in the same home ("In the same home network your friend types:
+  192.168.1.20:7810");
+- what the router did. With Settings -> "Open the game's port on my router during online matches (UPnP / NAT-PMP /
+  PCP)" ticked (the default), the launcher asks the router to open TCP 7810 and UDP 7811 for this PC and shows the
+  public address the router reports ("Your friend types: ..."). When the router gives no address, read it on the
+  router's status page. When the router does not open the ports, or the setting is off, the window says which
+  ports to forward to which address of this PC. The launcher never asks a website for your address;
+- a line when Windows Firewall blocks the game or the launcher, or will ask about them;
+- the status: waiting, a friend connecting, starting, playing, the result.
+
+Tell your friend the address. **Stop hosting** ends it. Hosting ends by itself after **30 minutes** without a
+friend; the router ports are closed again then. While you host, connections that are not a T5DR Online launcher
+are turned away and counted ("Other connections turned away"); hosting goes on until your friend arrives.
+
+**Join.** Type the host's address in numbers, `203.0.113.5` or `203.0.113.5:7810` (7810 when no port is given),
+and press **Join** or Enter. Host names and IPv6 addresses do not work. The last address you joined is
+remembered. A host that is busy with another connection for a moment is tried again by itself for 20 seconds.
+
+**Ports.** Only the host needs open ports: **TCP 7810** (the launchers' setup connection) and **UDP 7811** (the
+game). The joiner needs no open port and no router setting: before the games start, the joiner's launcher sends
+the first UDP packets to the host's UDP 7811, the host's launcher answers, and the host's game then talks to the
+address and port it saw those packets come from. The router setting opens **TCP 7810 too** while you host, not
+only the game's UDP port. The router entries are asked for 10 minutes at a time and renewed while you host and
+play; they are removed when hosting or the session ends (Stop hosting, Leave, closing the window or the launcher,
+the 30-minute limit). For tests the launcher process reads `T5_DIRECT_TCP` / `T5_DIRECT_UDP` (other ports) and
+`T5_DIRECT_ROUNDS` (1-5 rounds to win, set by the host); a joiner then types the host's TCP port after the address.
+
+**No public IPv4 address (DS-Lite, CGNAT).** Some internet providers give a home no public IPv4 address of its own
+(DS-Lite, CGNAT: many customers share one). Then nobody outside the home can reach that PC, router setting or not.
+The window says so when the router reports such an address: let your friend host. When neither of you has a
+public IPv4 address, Play by IP does not work between you; play through the lobby.
+
+**The match** starts like a casual lobby match. Both games get the same online environment a casual lobby match
+gets: their own online save (`gamedata-online`), your custom costumes, the game's own character select (pick
+within 30 seconds; nothing picked = the character set in your launcher), rollback netcode, first to 3 rounds, a
+random stage from all stages (the Tekken 5 stages too). The host is player 1. The host decides the match and sends
+it to the joiner: the stage, the session key, the random seed, the game clock, the names under the health bars,
+the rounds, and the input delay from the ping it measured (1 frame, one more above each of 60, 100, 150, 200, 250,
+300 and 350 ms; the same curve the lobby uses for a friend's challenge). Settings -> Online input delay does not
+apply here, so both PCs always play with the same delay. The joiner checks every value before it is used.
+
+**After a match** both windows show the same result. The host judges it from both games' reports: the same winner
+and score from both games = it counts; games that disagree, or that went out of sync = it does not count; a player
+who closed the game left the match. Nothing is stored anywhere. After a match that counted, **Play again** (both
+players within 20 seconds; or the game's own rematch question when it asks) continues in the same game: the next
+match starts at the character select. **Leave** ends the session on both PCs, and so does closing the game or the
+Play by IP window; the other side gets a text that says so. When play again is not possible (nobody pressed it in
+time, the match did not count, a game cannot continue), the window says "To play on, press Host and Join again":
+the joiner's address is still in the field. A lost connection between the two launchers never stops a running
+match: the match plays to its end, then the session ends with "The connection to the other PC was lost".
+
+**Both need the same version.** The launchers compare their Play by IP version and the game build when they
+connect. Different versions or builds are refused with a text ("Both players need the same version of T5DR
+Online"): update both, and press BUILD GAME after an update.
+
+**Security and what is accepted.**
+
+- The setup connection on TCP 7810 is **not encrypted**. Someone on the network path between you could read the
+  match's session key and disturb that match. The games check every UDP packet with that key.
+- **Anyone who knows the host's address and has the same version can join** while it hosts; there is no accept
+  question. Give the address only to your friend, and press Stop hosting when you are done.
+- Everything the other PC sends is checked (type, range, length, characters) before it is used. Lines are at most
+  2,048 bytes; a peer that sends garbage, says nothing, sends a byte at a time or floods messages is cut off. Fighter
+  and stage keys are looked up in the launcher's own tables; nothing the other PC sends becomes a file name, a
+  command or a text on screen, except a checked player name.
+- The host keeps accepting until a valid friend arrives: at most 2 pending connections per address and 16 in all
+  (over that, the oldest one goes); an address whose game connection failed twice is turned away for a minute.
+  A flood from many addresses can still keep a home line busy.
+- The other player's address is shown only in the Play by IP window, never in the status bar.
+
+Tests: `lobby/tests/test_direct_match.py` (every message, field and refusal, random and mutated lines, addresses,
+reports, the verdict, the delay curve against the server's), `test_direct_ports.py` (the fake routers; never a
+router with the setting off, `T5_PORTMAP=0` or a loopback address), `test_direct_link.py` (handshake, strangers and
+silent or dripping peers before the friend, keepalive, flood, the UDP opening through a port-changing forwarder),
+`test_direct_session.py` (both sides with a real MatchDriver: results, verdicts, play again, leave and a lost link in
+every phase), `test_direct_play.py` (two controllers on loopback with fake games: the same environment on both
+sides, play again, leave, stop, dead addresses, different builds), `test_tk_direct.py` (the window in every state;
+a loopback pair through two windows). e2e: `direct_ip` (stub games) and `direct_ip_game` (two real games: in-game
+picks, play again, leave, 0 mismatching frames, equal hashes) in `tools/e2e`; every e2e run turns the router off.
 
 ## Protocol reference
 

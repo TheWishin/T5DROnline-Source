@@ -30,7 +30,7 @@ Contents:
 - [The game starts, but...](#the-game-starts-but)
 - [No sound](#no-sound)
 - [Controllers and keyboard](#controllers-and-keyboard)
-- [Online play](#online-play)
+- [Online play](#online-play) -- also [Play by IP: my friend cannot connect](#play-by-ip-my-friend-cannot-connect)
 - [Windows versions and other PCs](#windows-versions-and-other-pcs)
 - [Linux and Steam Deck (Wine, Proton)](#linux-and-steam-deck-wine-proton)
 - [Low frame rate](#low-frame-rate) -- also [Game speeds up or slows down on a laptop or handheld](#game-speeds-up-or-slows-down-on-a-laptop-or-handheld)
@@ -1005,6 +1005,57 @@ newer launcher; update it"), and a side or stage wish counts only in
 challenges, invites and rooms, never in Quick or Ranked. How they work:
 [ONLINE.md "Training rooms and the health handicap"](ONLINE.md#training-rooms-and-the-health-handicap)
 and ["Sides and stages by choice"](ONLINE.md#sides-and-stages-by-choice).
+
+### Play by IP: my friend cannot connect
+
+Play by IP (1.2.5, Online tab -> **Play by IP**) needs no server, but the
+**host's** PC must be reachable. How it works:
+[ONLINE.md "Play by IP"](ONLINE.md#play-by-ip).
+
+1. **The address.** The joiner types the host's address in numbers, like
+   `203.0.113.5` or `203.0.113.5:7810`. From outside the host's home that is the
+   host's **public** address (the window shows it when the router reports it,
+   otherwise it is on the router's status page). A `192.168...` or `10...`
+   address works only inside the same home. Host names and IPv6 addresses do
+   not work.
+2. **The host pressed Host** and the window says "Waiting for your friend".
+   Hosting stops by itself after 30 minutes without a friend.
+3. **The ports, on the host only:** TCP **7810** and UDP **7811** must reach the
+   host's PC. Tick Settings -> "Open the game's port on my router during online
+   matches (UPnP / NAT-PMP / PCP)" (on by default; it also opens TCP 7810 while
+   you host); the window says whether the router did it. If not, forward both
+   ports in the router to the address the window shows ("this PC (...)"). The
+   joiner needs no open port.
+4. **Windows Firewall on the host.** The window shows a line when the firewall
+   blocks the game or the launcher, or will ask about them. When Windows asks,
+   click **Allow**. Windows keeps two lists, **Private** and **Public**
+   networks, and only the list of the network you are on counts: an app allowed
+   for Private networks is still blocked while Windows calls your home network
+   Public. Check it in Windows **Settings** -> **Network & internet** -> your
+   connection -> **Network profile type**: set your home network to
+   **Private**, or tick **Public** too for `t5dr` and the launcher (`pythonw` /
+   `T5DR Online`) in **Allow an app through firewall**. Block rules left by a
+   Cancel: see [The firewall blocks the game](#the-firewall-blocks-the-game).
+   Another firewall (an antivirus suite) must allow both programs as well.
+5. **The same version.** Both players need the same version of T5DR Online and
+   a game built with it (press BUILD GAME after an update).
+6. **No public IPv4 address.** Some internet providers share one IPv4 address
+   between many homes (DS-Lite, CGNAT). Nobody outside can reach such a PC; the
+   window says so when the router shows it. Let your friend host.
+7. Anything else: both close the window, the host presses **Host** again, the
+   joiner presses **Join** again (the address is remembered).
+
+| Message | What it means |
+|---|---|
+| "Could not reach the host. Check the address, and that the host pressed Host and opened TCP port 7810." | Nothing answered on TCP 7810: a wrong address, the host is not hosting, the port is not forwarded, or the host's firewall blocks the launcher. |
+| "The host answered, but its UDP port 7811 is not open." / "... reached you, but UDP port 7811 did not get through." | The setup worked, the game's UDP port did not: forward UDP 7811 too, and allow the game and the launcher in the host's firewall. |
+| "The other launcher is a different version." / "The two game builds differ." | Update both to the same version and press BUILD GAME on both. |
+| "The host is busy with another player. Try again in a moment." | Another connection is being set up on the host. Wait and press Join again. |
+| "The host could not connect to this PC twice. Wait a minute, then try again." | Two game connections from your address failed in a row; the host turns your address away for a minute. |
+| "TCP port 7810 is in use on this PC." / "UDP port 7811 is in use on this PC." | Another program, or a second launcher that hosts, uses the port. Close it and press Host again. |
+| "Your internet provider gives you no public IPv4 address of your own (DS-Lite or CGNAT)." | Let your friend host. |
+| "Nobody pressed Play again." / "The game cannot continue this session." | To play on, press Host and Join again. |
+| "The connection to the other PC was lost." | The launchers lost their connection. A running match still plays to its end; then press Host and Join again. |
 
 ### Lag during an online match
 

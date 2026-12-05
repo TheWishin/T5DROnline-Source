@@ -3,6 +3,41 @@
 All notable changes, newest first. The project is a test release. Short commit hashes are in parentheses. The state of each
 part is in the README's status table.
 
+## v1.2.5 (2026-12-05)
+
+### Online
+- **Play by IP: play a friend with no lobby server** (owner request: two friends must be able to play even without
+  the server). Online tab, logged out -> **Play by IP**. One player presses **Host**, the other types the host's
+  address (like `203.0.113.5` or `203.0.113.5:7810`) and presses **Join**. No account, no login, nothing is sent to
+  any server, nothing is counted; casual only. The match starts like a casual lobby match: the game's own character
+  select, your custom costumes, rollback netcode, first to 3 rounds, a random stage. The host decides the match
+  (stage, input delay from the measured ping, the game clock) and both games get the same values. After a match
+  both windows show the same result; **Play again** (both players) continues in the same game, **Leave** ends it on
+  both PCs, and closing the game or the window ends it with a text on the other side. If play again is not
+  possible, press Host and Join again: the last address is remembered.
+  - Only the host needs open ports: TCP 7810 and UDP 7811. The joiner needs none. With Settings -> "Open the game's
+    port on my router during online matches" on, the launcher asks the router to open both ports while you host
+    (TCP 7810 too) and shows the public address the router reports; otherwise the window says which ports to
+    forward. It also shows the home network address and a line when Windows Firewall blocks the game or the
+    launcher. Hosting ends by itself after 30 minutes without a friend.
+  - Both players need the same version and game build; anything else is refused with a text. The setup connection
+    is not encrypted, and anyone with the host's address and the same version can join while it hosts: give the
+    address only to your friend. With no public IPv4 address of your own (DS-Lite, CGNAT) let your friend host.
+  - Everything the other PC sends is checked before it is used; strangers and broken connections never end
+    hosting. Details: docs/ONLINE.md "Play by IP"; problems: TROUBLESHOOTING.md "Play by IP: my friend cannot
+    connect". In all launcher languages.
+
+### Download
+- **The zip carries only what building and playing need.** About 400 files that no player's PC ever opened are
+  no longer in the download. BUILD GAME and the launcher never used them:
+  - developer scripts of the recompiler that the build never ran (analysis and test scripts, helpers for other
+    games and for firmware files);
+  - the recompiler's own test programs;
+  - the demo programs of the window toolkit (Tk);
+  - compiler headers for processors other than x86-64 (ARM, PowerPC, RISC-V and others).
+  After an update by the launcher the old files are gone. In a folder that was unzipped over an older one by hand
+  they stay and are never read.
+
 ## v1.2.4 (2026-12-03)
 
 ### Offline

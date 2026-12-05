@@ -196,6 +196,8 @@ def find_game_root(start=ROOT):
 def junction(link, target):
     if os.path.exists(link):
         return
+    # (mklink reads a "/" in a path as a switch: --game-root D:/x/... gave no junction, the game "load failed")
+    link, target = os.path.normpath(link), os.path.normpath(target)
     if IS_WIN:
         subprocess.run(["cmd", "/c", "mklink", "/J", link, target], capture_output=True,
                        creationflags=core.CREATE_NO_WINDOW)

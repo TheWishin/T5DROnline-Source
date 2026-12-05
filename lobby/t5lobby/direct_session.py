@@ -358,7 +358,8 @@ class DirectClient:
             self._end(self._link_reason or "lost")
         # the joiner's `udp` comes after its own opening, which has the same limit: a joiner that says nothing by
         # then (a stranger with a valid hello) is refused like a failed opening, so hosting goes on (DESIGN_P1 6)
-        udp_deadline = self.clock() + (dm.OPEN_SECONDS if self.udp_timeout is None else self.udp_timeout)             + UDP_ANSWER_GRACE
+        opening = dm.OPEN_SECONDS if self.udp_timeout is None else self.udp_timeout
+        udp_deadline = self.clock() + opening + UDP_ANSWER_GRACE
         self._status("measuring", name=self._peer_display())
         path, fail = None, None
         try:

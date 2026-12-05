@@ -219,6 +219,8 @@ class Base(unittest.TestCase):
             for s in self.sides:
                 s.pump()
             if cond():
+                for s in self.sides:
+                    s.pump()                         # (what came with the condition: an event before an end)
                 return
             time.sleep(0.005)
         for s in self.sides:
@@ -571,6 +573,8 @@ class VerdictTest(Base):
         self.report(j)
         self.wait(lambda: [m for m in self.jl.sent if m["t"] == "result" and m["match"] == mid])
         self.jl.send(dict(rep, winner=1, score=[0, 2]))                     # (a second result: ignored)
+        self.wait(lambda: self.hl.inbox.empty())
+        time.sleep(0.05)                                                     # (the host has read it)
         self.report(h)
         rh, rj = self.both_results(h, j)
         self.assertEqual((rh["status"], rh["winner"]), ("confirmed", 0))

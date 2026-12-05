@@ -57,6 +57,21 @@ def refused(port, timeout=2.0):
     return False
 
 
+def tcp_free(port):
+    """True when TCP 127.0.0.1:port can be bound and listened on again, exclusively as the host's listener binds
+    it (so a Host pressed again right away gets the same port)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        dl._exclusive(s)
+        s.bind((IP, port))
+        s.listen(1)
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
 def free_tcp_port():
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.bind((IP, 0))
@@ -340,6 +355,7 @@ class Base(unittest.TestCase):
             tcp = p.play.info.get("tcp")
             if tcp:
                 self.assertTrue(refused(tcp), f"something still listens on TCP {tcp}")
+                self.assertTrue(tcp_free(tcp), f"TCP {tcp} cannot be bound again")
             if p.play.role == "host":
                 self.assertTrue(dl.udp_free(p.play.udp_port), f"UDP {p.play.udp_port} still taken")
 

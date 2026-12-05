@@ -619,6 +619,12 @@ class TkDirectPairTest(TkBase):
         from t5lobby import direct_play            # noqa: F401  (hard: the window must find the real controller)
         from t5lobby.tk_tab import OnlineTab
         self.t5direct_threads = test_direct_play.t5direct_threads
+        self.refused, self.tcp_free = test_direct_play.refused, test_direct_play.tcp_free
+        from test_direct_ports import mapper_on
+        from test_nat2 import FakePcpRouter
+        self.router = FakePcpRouter()                 # the host's router: a fake on 127.0.0.1, never a real one
+        self.router.start()
+        self.addCleanup(self.router.stop)
         tcp, udp = test_direct_play.free_tcp_port(), test_direct_play.free_udp_port()
         patch = mock.patch.dict(os.environ, {"T5_DIRECT_TCP": str(tcp), "T5_DIRECT_UDP": str(udp),
                                              "T5_PORTMAP": "0", "T5_FW_CHECK": "0"})
@@ -660,6 +666,9 @@ class TkDirectPairTest(TkBase):
             tab.name_var.set(("Kai", "Mira")[k])
             self.drivers[k] = []
             tab.direct_driver_hook = self.drivers[k].append
+            if k == 0:                                # the host's real controller asks the fake router
+                mapper = mapper_on(self.router.port)
+                tab.direct_play_factory = lambda **kw: direct_play.DirectPlay(make_mapper=mapper, **kw)
             self.tabs.append(tab)
 
     def tearDown(self):
@@ -677,6 +686,36 @@ class TkDirectPairTest(TkBase):
         self.fail(f"timed out waiting for {what}: " + repr([(w.play and (w.play.state, w.play.status))
                                                            for w in self.windows]))
 
+    def assert_nothing_left(self):
+        """After the windows closed: no t5direct thread, nothing listens on the host's TCP port and it can be bound
+        again, the game's UDP port is free, the router has no forward left."""
+        from t5lobby import direct_link
+        end = time.monotonic() + 8.0
+        while (self.t5direct_threads() or self.router.maps) and time.monotonic() < end:
+            self.root.update()
+            time.sleep(0.05)
+        self.assertEqual([t.name for t in self.t5direct_threads()], [], "t5direct threads left behind")
+        self.assertTrue(self.refused(self.tcp), f"something still listens on TCP {self.tcp}")
+        self.assertTrue(self.tcp_free(self.tcp), f"TCP {self.tcp} cannot be bound again")
+        self.assertTrue(direct_link.udp_free(self.udp), f"UDP {self.udp} still taken")
+        self.assertEqual(self.router.maps, {}, "router forwards left behind")
+
+    def test_host_then_close_leaves_nothing(self):
+        th = self.tabs[0]
+        th.b_direct.invoke()
+        w = th.direct
+        self.windows = (w,)
+        w.host_button.invoke()
+        ph = w.play
+        self.assertEqual(type(ph).__name__, "DirectPlay")
+        self.spin(lambda: ph.state == "hosting" and ph.info.get("ports") == "open", what="hosting, ports open")
+        self.assertEqual(set(self.router.maps), {("TCP", self.tcp), ("UDP", self.udp)})
+        self.assertFalse(self.refused(self.tcp), "the host listens")
+        w.window.destroy()                            # the window closed from outside (the title bar's X)
+        self.root.update()
+        self.assertIsNone(th.direct)
+        self.assert_nothing_left()
+
     def test_loopback_pair_host_join_result_leave(self):
         th, tj = self.tabs
         for tab in self.tabs:
@@ -690,7 +729,9 @@ class TkDirectPairTest(TkBase):
         ph = wh.play
         self.assertEqual(type(ph).__name__, "DirectPlay", "the window made the real controller")
         self.assertEqual(ph.build, BUILD.build_id, "the tab's BuildInfo reaches the controller as its build id")
-        self.spin(lambda: ph.state == "hosting" and ph.info.get("tcp") == self.tcp, what="hosting")
+        self.spin(lambda: ph.state == "hosting" and ph.info.get("tcp") == self.tcp
+                  and ph.info.get("ports") == "open", what="hosting, ports open")
+        self.assertEqual(set(self.router.maps), {("TCP", self.tcp), ("UDP", self.udp)})
         wj.addr_var.set(f"127.0.0.1:{self.tcp}")
         wj.join_button.invoke()
         pj = wj.play
@@ -722,11 +763,7 @@ class TkDirectPairTest(TkBase):
             w.close()
         self.assertIsNone(th.direct)
         self.assertIsNone(tj.direct)
-        end = time.monotonic() + 8.0
-        while self.t5direct_threads() and time.monotonic() < end:
-            self.root.update()
-            time.sleep(0.05)
-        self.assertEqual([t.name for t in self.t5direct_threads()], [], "t5direct threads left behind")
+        self.assert_nothing_left()
 
 
 @unittest.skipIf(tk is None, "no tkinter")

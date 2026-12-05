@@ -340,8 +340,12 @@ class Base(unittest.TestCase):
         data = dict(winner=winner, score=list(score), hash="c0ffee", frames=3600, desync=0, **extra)
         mids = {p.result(**data) for p in (h, j)}
         self.assertEqual(len(mids), 1)
-        self.wait(lambda: h.play.state == "result" and j.play.state == "result"
-                  and h.play.status[0].startswith("result_") and j.play.status[0].startswith("result_"),
+        # A status shows only after that player's tick, and wait() ticks the host before the joiner: the host's
+        # verdict can reach the joiner's tick while the host's own window still says result_wait. So wait for the
+        # verdict on both sides, not for any result_ status.
+        def judged(p):
+            return p.play.status[0].startswith("result_") and p.play.status[0] != "result_wait"
+        self.wait(lambda: h.play.state == "result" and j.play.state == "result" and judged(h) and judged(j),
                   what="both results")
         return mids.pop()
 
@@ -397,7 +401,8 @@ class FlowTest(Base):
             self.assertIsNone(p.drv.ticket)                              # the driver took the verdict
         # play again: host first, then the joiner
         h.play.play_again()
-        self.wait(lambda: j.play.status[0] == "again_offer" and j.play.info.get("again"), what="again_offer")
+        self.wait(lambda: j.play.status[0] == "again_offer" and j.play.info.get("again")
+                  and h.play.status[0] == "again_wait", what="again_offer")   # (the host's tick may come later)
         self.assertEqual(h.play.status[0], "again_wait")
         seq = {p.play.role: p.cmd()["seq"] for p in (h, j)}
         j.play.play_again()

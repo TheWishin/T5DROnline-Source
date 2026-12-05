@@ -133,8 +133,8 @@ class ScenarioListTest(unittest.TestCase):
                 self.assertFalse(s.game, f"{s.name}: the quick suite needs no game")
         groups = {s.group.split(" ")[0] for s in scenarios.SCENARIOS}
         # (12: spectating and the 1.1.2 scenarios, 13: the 1.1.3 integration, 14: private and community rooms,
-        # 15: the 1.2.0 opt-in features)
-        self.assertEqual(groups, {str(i) for i in range(1, 16)})
+        # 15: the 1.2.0 opt-in features, 16: Play by IP (1.2.5))
+        self.assertEqual(groups, {str(i) for i in range(1, 17)})
 
     def test_unmerged_features_skip(self):
         feats = scenarios.features()

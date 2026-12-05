@@ -361,7 +361,7 @@ class PackageScan(unittest.TestCase):
                 os.makedirs(os.path.dirname(p), exist_ok=True)
                 with open(p, "wb") as f:
                     f.write(data)
-            bad, count, _ = pr.scan_files(pr.iter_dir(tmp), [], {})
+            bad, count, _ = pr.scan_files(pr.iter_dir(tmp), [], {}, pr.NO_UPSTREAM)
             return bad, count
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

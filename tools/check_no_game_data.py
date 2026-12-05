@@ -5,6 +5,8 @@
     python tools/check_no_game_data.py --history A..B     # every file added or changed in commits A..B
     python tools/check_no_game_data.py --history HEAD     # ... in the whole history
     python tools/check_no_game_data.py --keys keys/ps3.keys   # also look for the real key bytes (local only)
+    python tools/check_no_game_data.py --upstream deps/ps3recomp [--history A..B]
+                                       # also look for the pinned ps3recomp's key constants
 
 Run it before you commit; CI runs it on every push and pull request.
 
@@ -24,6 +26,10 @@ What counts as game-derived (see docs/CI.md):
            decryption key name next to a long hex value or byte list
   --keys   the actual bytes of each key in a local keys file, as raw bytes,
            hex text or a C byte list -- the values are never printed
+  --upstream  the key constants of the pinned ps3recomp, derived at run time from a local
+           clone that holds the pin (tools/upstream_keys.py: never stored, never printed),
+           searched in every checked blob in five views; exit code 2 when the clone does
+           not hold the pin or the derivation fails, or with an empty --history
 
 The checks read the blobs git would commit (the index, or the commits in
 --history), not the working tree.
@@ -39,6 +45,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = ROOT         # --repo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import profile_check  # noqa: E402 -- the one exempt path: the lifted code's PGO profile (names and counts)
+import upstream_keys  # noqa: E402 -- --upstream: the pinned ps3recomp's key constants, derived at run time
 LIMIT = 1 << 20     # 1 MiB
 
 # Paths exempt from the binary / magic checks -- only for fixtures we made
@@ -104,7 +111,7 @@ B64_RUN = re.compile(r"[A-Za-z0-9+/]{2048,}")
 KEY_NAME = re.compile(
     r"\b(?:NP_KLIC_KEY|NP_KLIC_FREE|NP_RIF_KEY|NP_IDPS_CONST|NP_OMAC_KEY_\d|NP_PSP_KEY_\d|"
     r"RAP_KEY|RAP_PBOX|RAP_E1|RAP_E2|EDAT_KEY_\d|EDAT_HASH_\d|EDAT_IV|SDAT_KEY|"
-    r"PKG_AES_KEY\w*|\w*_ERK|\w*_RIV|\w*KLICENSEE\w*)\b")
+    r"PKG_AES_KEY\w*|\w*_ERK|\w*_RIV|\w*KLICENSEE\w*|NP_PSX_KEY|KLIC_CANDIDATES|PS3_GPKG_KEY|PSP_PKG_KEY)\b")
 LONG_HEX = re.compile(r"[0-9A-Fa-f]{32,}")
 BYTE_LIT = re.compile(r"0x[0-9A-Fa-f]{2}\b")
 
@@ -268,17 +275,39 @@ def check_keys(b, keys):
     return found
 
 
+def upstream_error(msg):
+    """--upstream could not be used: exit code 2 (a check that cannot run is not a pass)."""
+    print(f"[check_no_game_data] {msg}", file=sys.stderr)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::error::game-data guard: {msg}")
+    sys.exit(2)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--history", metavar="RANGE",
                     help="check the files added or changed by these commits (git rev-list syntax) instead of the index")
     ap.add_argument("--keys", metavar="FILE", help="a local NAME=HEX keys file; fail if any key value is tracked")
     ap.add_argument("--repo", default=ROOT, help="repository to check (default: this one)")
+    ap.add_argument("--upstream", metavar="DIR",
+                    help="a local ps3recomp clone that holds the pinned commit: also search every checked file for "
+                         "its key constants (derived at run time, never printed)")
     a = ap.parse_args()
     global REPO
     REPO = a.repo
     if a.keys and not os.path.isfile(a.keys):
         sys.exit(f"[check_no_game_data] no keys file at {a.keys}")
+    matcher = None
+    if a.upstream is not None:
+        if a.history is not None and not a.history.strip():
+            upstream_error("--history is empty: no commit range to check (with --upstream this is an error)")
+        if not upstream_keys.holds_pin(a.upstream):
+            upstream_error(f"--upstream {a.upstream}: not a ps3recomp clone that holds the pinned commit "
+                           f"{upstream_keys.pin()[:7]}")
+        try:
+            matcher = upstream_keys.Matcher(upstream_keys.derive(a.upstream))
+        except upstream_keys.UpstreamKeysError as e:
+            upstream_error(f"--upstream {a.upstream}: {e}")
 
     entries = history_entries(a.history) if a.history else index_entries()
     blobs = read_blobs(sha for _, sha in entries)
@@ -289,6 +318,11 @@ def main():
         problems = check_path(path) + check_content(path, blobs[sha])
         if keys:
             problems += check_keys(blobs[sha], keys)
+        if matcher is not None:
+            try:
+                problems += [str(f) for f in matcher.find(path.split(" @")[0], blobs[sha])]
+            except upstream_keys.UpstreamKeysError as e:
+                upstream_error(f"{path}: {e}")
         for p in problems:
             bad += 1
             print(f"{path}: {p}")
@@ -297,6 +331,8 @@ def main():
 
     what = f"commits {a.history}" if a.history else "the index"
     extra = f", {len(keys)} local key(s)" if keys else ""
+    if matcher is not None:
+        extra += f", {matcher.count} upstream key constant(s)"
     if bad:
         print(f"\n{bad} problem(s) in {len(entries)} file(s) of {what}{extra}. "
               "This repository is public: nothing game-derived may be committed (see docs/CI.md).")

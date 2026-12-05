@@ -27,7 +27,7 @@ class ReleasePlayerData(unittest.TestCase):
         # Signature prefixes only: no game data, saved match or log is created.
         for prefix in (b"T5REPLAY ", b"T5LIVE ", b"T5RP"):
             with self.subTest(prefix=prefix):
-                bad, count, size = package.scan_files([("custom/renamed.data", prefix)], [], {})
+                bad, count, size = package.scan_files([("custom/renamed.data", prefix)], [], {}, package.NO_UPSTREAM)
                 self.assertTrue(bad)
                 self.assertEqual((count, size), (1, len(prefix)))
 

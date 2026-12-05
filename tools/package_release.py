@@ -58,6 +58,8 @@ fails if any check fails:
     T55DATA, lifted ppu_recomp*/spu_recomp*, keys/, game/, native/, build/, logs, launcher.json)
   * game files by content (PPC64/SPU ELF, SELF "SCE\\0", PKG, PARAM.SFO magic)
   * any decryption key from --keys (raw bytes, hex in either case, C array form)
+  * the key constants of the pinned ps3recomp (tools/upstream_keys.py derives them from a local clone
+    at run time: --ps3recomp, deps/ps3recomp, or the clone a staging run prepares); no source = failure
   * with --game-dir: any file byte-identical to a file in those folders
 """
 import argparse
@@ -82,6 +84,7 @@ import check_binaries  # noqa: E402
 import profile_check  # noqa: E402
 import code_signing  # noqa: E402
 import prereqs     # noqa: E402
+import upstream_keys  # noqa: E402 -- the pinned ps3recomp's key constants, derived at run time (never stored)
 
 OUR_FILES = [
     "CMakeLists.txt",
@@ -131,7 +134,9 @@ PS3_KEEP_DIRS = ["include", "libs", "runtime", "third_party"]
 PS3_KEEP_FILES = ["CMakeLists.txt", "LICENSE", "CONTRIBUTORS.md", "requirements.txt"]
 PS3_TOOLS_GLOBS = ["tools/*.py", "tools/*.json"]
 PS3_SKIP = ["*/__pycache__/*", "*.pyc", "*.prx", "*.sprx", "*.elf", "*.self", "*/spu_recomp.c", "*/spu_recomp.h",
-            "*.m", "*.mm"]
+            "*.m", "*.mm",
+            # ps3recomp's job-module scripts: T5DR does not use them, and extract_jobmods.py carries key constants
+            "tools/extract_jobmods.py", "tools/lift_jobmods.py"]
 
 FORBIDDEN_NAMES = ["*.pkg", "*.rap", "*.rif", "*.edat", "*.sdat", "*.self", "*.sprx", "*.prx", "*.elf",
                    "eboot.bin", "eboot.elf", "param.sfo", "t55data*", "*.keys", "ppu_recomp*", "spu_recomp*",
@@ -331,9 +336,29 @@ def strip_pkg_keys(path):
     open(path, "w", encoding="utf-8", newline="\n").write(s)
 
 
-def add_ps3recomp(stage, src):
+# The upstream files patch 0129 makes unused: its stubs (libs/filesystem/edat_stub.c, runtime/ppu/sdata_stub.h)
+# are compiled instead. They hold ps3recomp's EDAT / SDAT decryptor and its key constants, so they never ship.
+PS3_EDAT_FILES = ["libs/filesystem/edat.c", "runtime/ppu/sdata_decrypt.h"]
+
+
+def drop_edat_files(dst):
+    """Remove PS3_EDAT_FILES from the staged ps3recomp tree before the runtimes are compiled from it. Both must
+    be there: a missing one means the upstream layout changed (look again, as strip_pkg_keys does).
+    Returns how many were removed."""
+    missing = [rel for rel in PS3_EDAT_FILES if not os.path.isfile(os.path.join(dst, *rel.split("/")))]
+    if missing:
+        fail("ps3recomp changed upstream: " + ", ".join(missing) + " not in the staged tree -- "
+             "update PS3_EDAT_FILES / drop_edat_files() and patch 0129")
+    for rel in PS3_EDAT_FILES:
+        os.remove(os.path.join(dst, *rel.split("/")))
+    return len(PS3_EDAT_FILES)
+
+
+def add_ps3recomp(stage, src, on_tree=None):
     """ps3recomp at the pin with patches/ps3recomp/*.patch applied in name order -- by
-    tools/prepare_ps3recomp.py, the same code CI and build_game.py's users rely on."""
+    tools/prepare_ps3recomp.py, the same code CI and build_game.py's users rely on.
+    on_tree(tree), when given, is called with the prepared clone before it is removed (the release run
+    derives the upstream key constants there when it has no other source)."""
     tmp = tempfile.mkdtemp(prefix="t5dr_ps3recomp_")
     try:
         tree = os.path.join(tmp, "ps3recomp")
@@ -347,6 +372,8 @@ def add_ps3recomp(stage, src):
         for line in r.stdout.splitlines():
             if line.startswith("applied "):
                 log(f"  {line}")
+        if on_tree:
+            on_tree(tree)
         dst = os.path.join(stage, "deps", "ps3recomp")
         picked = []
         for d in PS3_KEEP_DIRS:
@@ -364,6 +391,7 @@ def add_ps3recomp(stage, src):
             copy(f, os.path.join(dst, rel))
             n += 1
         strip_pkg_keys(os.path.join(dst, "tools", "pkg_extract.py"))
+        n -= drop_edat_files(dst)
         patches = sorted(p for p in os.listdir(os.path.join(ROOT, "patches", "ps3recomp")) if p.endswith(".patch"))
         with open(os.path.join(dst, ".t5dr-vendored.json"), "w") as f:
             json.dump({"commit": build_game.PS3RECOMP_COMMIT, "patches": build_game.patch_digest(),
@@ -894,8 +922,38 @@ def is_profile_path(name):
                                                and n.count("/") == profile_check.PROFILE_PATH.count("/") + 1)
 
 
-def scan_files(items, key_pats, game_index):
-    """items: iterable of (relative name, bytes). Returns list of (name, reason)."""
+# The only way to run a scan without the upstream key constants: tests of other checks. No path of this tool
+# passes it (tests/test_keys_out_release.py reads the calls with ast).
+NO_UPSTREAM = object()
+
+
+def upstream_source(ps3recomp):
+    """Where the upstream key constants come from, in this order: --ps3recomp when it is a local clone that
+    holds the pin, then deps/ps3recomp of this checkout. None when neither does (a staging run then uses the
+    clone it prepares; --scan-only and --sign-stage finish fail)."""
+    cands = []
+    if ps3recomp and os.path.isdir(ps3recomp):
+        cands.append(ps3recomp)
+    cands.append(os.path.join(ROOT, "deps", "ps3recomp"))
+    return upstream_keys.pick_source(cands)
+
+
+def load_upstream(clone):
+    """The matcher for the upstream key constants of the pin in `clone`; the run stops when the derivation
+    fails or finds fewer than upstream_keys.FLOOR values. Nothing of a value is ever printed."""
+    try:
+        m = upstream_keys.Matcher(upstream_keys.derive(clone))
+    except upstream_keys.UpstreamKeysError as e:
+        fail(f"upstream key constants: {e} -- pass --ps3recomp <a local ps3recomp clone that holds the pin>")
+    log(f"upstream key constants: {m.count} values from {clone} at {upstream_keys.pin()[:7]}")
+    return m
+
+
+def scan_files(items, key_pats, game_index, upstream):
+    """items: iterable of (relative name, bytes). Returns (list of (name, reason), file count, bytes).
+    upstream: the upstream_keys.Matcher searched on every file (required; NO_UPSTREAM only in tests)."""
+    if upstream is not NO_UPSTREAM and not isinstance(upstream, upstream_keys.Matcher):
+        fail("scan_files needs the upstream key matcher (upstream_keys.Matcher)")
     bad = []
     count = size = 0
     for name, data in items:
@@ -910,7 +968,20 @@ def scan_files(items, key_pats, game_index):
             h = hashlib.sha1(data).hexdigest()
             if h in game_index[len(data)]:
                 bad.append((name, f"identical to game-derived file {game_index[len(data)][h]}"))
+        if upstream is not NO_UPSTREAM:
+            try:
+                found = upstream.find(name, data)
+            except upstream_keys.UpstreamKeysError as e:
+                fail(f"{name}: {e}")
+            for f in found:
+                bad.append((name, str(f)))
     return bad, count, size
+
+
+def scan_zip(zpath, key_pats, game_index, upstream, label="zip"):
+    """Scan every entry of a zip (scan_files) and report it. True when nothing was found."""
+    return report(label, *scan_files(iter_zip(zpath), key_pats, game_index, upstream), upstream,
+                  local_keys=bool(key_pats))
 
 
 def iter_dir(d):
@@ -948,7 +1019,7 @@ def index_game(dirs):
     return idx
 
 
-def report(label, bad, count, size):
+def report(label, bad, count, size, upstream, local_keys=False):
     if bad:
         log(f"\nSCAN FAILED ({label}): {len(bad)} problem(s)")
         if os.environ.get("GITHUB_ACTIONS") == "true":
@@ -956,7 +1027,10 @@ def report(label, bad, count, size):
         for n, r in bad[:50]:
             log(f"  {n}: {r}")
         return False
-    log(f"scan OK ({label}): {count} files, {mb(size)} -- no game files, no lifted code, no keys")
+    searched = ("upstream key constants: NOT searched" if upstream is NO_UPSTREAM
+                else f"{upstream.count} upstream key constants searched")
+    log(f"scan OK ({label}): {count} files, {mb(size)} -- no game files, no lifted code, no keys "
+        f"({searched}; local keys file: {'searched' if local_keys else 'not present'})")
     return True
 
 
@@ -1012,7 +1086,7 @@ def install_signed(stage, signed_dir, accept_untrusted=False):
     return done
 
 
-def check_stage(stage, clang, release, key_pats, game_index):
+def check_stage(stage, clang, release, key_pats, game_index, upstream):
     """The checks on the staged folder before it becomes a zip (or before it is sent to be signed)."""
     sweep_pycache(stage)
     llvm_bin = os.path.dirname(clang[0]) if clang[0] else None
@@ -1030,7 +1104,8 @@ def check_stage(stage, clang, release, key_pats, game_index):
                if f.lower().endswith((".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta"))]
     if scripts and release:
         fail("script files in the release (virus scanners flag them): " + ", ".join(sorted(scripts)[:20]))
-    ok = report("folder", *scan_files(iter_dir(stage), key_pats, game_index))
+    ok = report("folder", *scan_files(iter_dir(stage), key_pats, game_index, upstream), upstream,
+                local_keys=bool(key_pats))
     if not ok:
         fail("refusing to package: see the scan above")
     log(f"folder: {mb(dir_size(stage))}")
@@ -1081,12 +1156,25 @@ def main():
 
     key_pats = load_key_patterns(a.keys)
     if not key_pats:
-        log(f"note: no key file at {a.keys}; the key-bytes scan is skipped (pass --keys on a PC that has one)")
+        log(f"note: no key file at {a.keys}; the scan for the local keys file's keys is skipped (pass --keys on a "
+            "PC that has one). The upstream key constants are searched on every run.")
     game_index = index_game(a.game_dir)
 
+    # The upstream key constants are searched on every path: --scan-only and --sign-stage finish need a local
+    # clone that holds the pin; a staging run may take them from the clone it prepares (add_ps3recomp).
+    src = upstream_source(a.ps3recomp)
+    upstream = load_upstream(src) if src else None
+    if upstream is None and (a.scan_only or a.sign_stage == "finish"):
+        fail("no source for the upstream key constants: pass --ps3recomp <a local ps3recomp clone that holds the "
+             f"pinned commit {build_game.PS3RECOMP_COMMIT[:7]}> (deps/ps3recomp of this checkout does not hold it)")
+
     if a.scan_only:
-        it = iter_zip(a.scan_only) if a.scan_only.lower().endswith(".zip") else iter_dir(a.scan_only)
-        sys.exit(0 if report(a.scan_only, *scan_files(it, key_pats, game_index)) else 1)
+        if a.scan_only.lower().endswith(".zip"):
+            ok = scan_zip(a.scan_only, key_pats, game_index, upstream, label=a.scan_only)
+        else:
+            ok = report(a.scan_only, *scan_files(iter_dir(a.scan_only), key_pats, game_index, upstream), upstream,
+                        local_keys=bool(key_pats))
+        sys.exit(0 if ok else 1)
 
     version = parse_version(a.version)
     if a.release:
@@ -1120,7 +1208,12 @@ def main():
         os.makedirs(stage)
         log(f"staging {stage}")
         add_our_files(stage)
-        patches = add_ps3recomp(stage, a.ps3recomp)
+        derived = []
+        patches = add_ps3recomp(stage, a.ps3recomp,
+                                on_tree=None if upstream else (lambda tree: derived.append(load_upstream(tree))))
+        upstream = upstream or (derived[0] if derived else None)
+        if upstream is None:
+            fail("no source for the upstream key constants (the prepared ps3recomp clone gave none)")
         py_ver = add_python(stage) if a.bundle_python else None
         if a.llvm:
             add_llvm(stage, a.llvm)
@@ -1139,7 +1232,7 @@ def main():
         with open(release_json, "w") as f:
             json.dump(info, f, indent=1)
 
-    check_stage(stage, clang, a.release, key_pats, game_index)
+    check_stage(stage, clang, a.release, key_pats, game_index, upstream)
     if a.sign_stage == "prepare":
         export_to_sign(stage, os.path.join(out, "to-sign"))
         log("prepare done: sign the files in to-sign/, then run again with --sign-stage finish --signed-dir DIR")
@@ -1147,7 +1240,7 @@ def main():
     if a.zip:
         zpath = os.path.join(out, name + ".zip")
         write_zip(stage, zpath, name)
-        if not report("zip", *scan_files(iter_zip(zpath), key_pats, game_index)):
+        if not scan_zip(zpath, key_pats, game_index, upstream):
             os.remove(zpath)
             fail("zip removed: see the scan above")
         digest = sha256_file(zpath)

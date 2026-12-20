@@ -692,6 +692,9 @@ output under DIR.
 
 ## Building on macOS
 
+The easiest way: the release's `T5DR-Online-<version>-macOS.zip` -- unzip it, double-click `T5DR Online.command`
+(its README.txt has the steps). From a checkout:
+
 Apple silicon, macOS 13 or newer, Xcode command line tools and
 `brew install cmake ninja sdl2 glslang spirv-cross` (glslang and spirv-cross translate the game's
 shaders for Metal). Python 3.10+ with pycryptodome; Homebrew's Python refuses a plain `pip install`,

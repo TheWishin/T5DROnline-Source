@@ -3,6 +3,18 @@
 All notable changes, newest first. The project is a test release. Short commit hashes are in parentheses. The state of each
 part is in the README's status table.
 
+## v1.2.6 (not released yet)
+
+### macOS
+- **A macOS package** (`T5DR-Online-<version>-macOS.zip`, `tools/package_release.py --macos`): unzip, double-click
+  `T5DR Online.command`, pick your own .pkg/.rap and press BUILD GAME -- the launcher builds the game on the Mac. It
+  needs Apple's command line tools and Homebrew's python@3.12, python-tk@3.12, cmake, ninja, sdl2, glslang and
+  spirv-cross (the starter names whatever is missing); the first start sets up Python in `.venv`. Builds made from
+  the package can play online (matches with other Macs of the same version; Windows players need a PC that built
+  the same version from source); `--macos-no-online` makes a package whose builds stay offline.
+- The launcher's build-tools list shows what a Mac needs (Xcode command line tools, CMake + Ninja, glslang +
+  spirv-cross) instead of Visual Studio, the Windows SDK and clang-cl (in all languages).
+
 ## v1.2.5 (2026-12-05)
 
 ### Online

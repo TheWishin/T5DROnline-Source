@@ -1333,6 +1333,18 @@ def mac_modules(a):
     return sys.platform == "darwin" and not getattr(a, "macos_offline", False)
 
 
+def mac_package_online():
+    """1.2.6: a macOS package (package_release.py --macos) says in its release.json whether its builds may play
+    online ("macos_online"); the launcher's BUILD GAME passes no --macos-online. A developer checkout has no such
+    release.json, and a Windows release says nothing about it: False there."""
+    try:
+        with open(os.path.join(ROOT, "release.json"), encoding="utf-8") as f:
+            info = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return info.get("platform") == "macos" and info.get("macos_online") is True
+
+
 def write_stamp(compiler, extra=None):
     prog = built_program() or US_PROGRAM
     keys = {"code_id": code_id(), "elf_sha1": next(h for h, p in PROGRAMS.items() if p is prog),
@@ -1382,7 +1394,7 @@ def compile_unix(a):
     if not (cmake and ninja):
         fail("CMake and Ninja were not found. On macOS: brew install cmake ninja sdl2 glslang spirv-cross")
     modules = mac_modules(a)
-    online = modules and bool(getattr(a, "macos_online", False))
+    online = modules and (bool(getattr(a, "macos_online", False)) or mac_package_online())
     configure = [cmake, "-S", ROOT, "-B", P.cmake, "-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={ninja}",
                  "-DCMAKE_BUILD_TYPE=Release", f"-DPS3RECOMP_DIR={P.deps}", f"-DRECOMP_DIR={P.recomp}",
                  f"-DSPU_DIR={P.spu}", f"-DPython3_EXECUTABLE={PY}", "-DT5DR_REQUIRE_SHADERS=ON",

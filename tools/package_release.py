@@ -6,6 +6,7 @@
                                     [--keys FILE] [--game-dir DIR ...]
     python tools/package_release.py [--version V] [--bundle-python] [--llvm DIR] [--prebuilt-host] [--zip] ...
     python tools/package_release.py --scan-only PATH      (a folder or a zip)
+    python tools/package_release.py --macos --version V --zip [--macos-no-online]   (the macOS package, 1.2.6)
     python tools/package_release.py --release ... --stub-compiler msvc|clang
     python tools/package_release.py --release ... --sign-stage prepare       (code signing, 1st half)
     python tools/package_release.py --release ... --sign-stage finish --signed-dir DIR   (2nd half)
@@ -355,7 +356,7 @@ def drop_edat_files(dst):
     return len(PS3_EDAT_FILES)
 
 
-def add_ps3recomp(stage, src, on_tree=None):
+def add_ps3recomp(stage, src, on_tree=None, macos=False):
     """ps3recomp at the pin with patches/ps3recomp/*.patch applied in name order -- by
     tools/prepare_ps3recomp.py, the same code CI and build_game.py's users rely on.
     on_tree(tree), when given, is called with the prepared clone before it is removed (the release run
@@ -384,10 +385,12 @@ def add_ps3recomp(stage, src, on_tree=None):
         picked += [os.path.join(tree, f) for f in PS3_KEEP_FILES if os.path.exists(os.path.join(tree, f))]
         for g in PS3_TOOLS_GLOBS:
             picked += sorted(glob.glob(os.path.join(tree, g)))
+        # (the macOS package keeps the Objective-C sources: the Metal backend, rsx_metal_backend.m)
+        skip = [p for p in PS3_SKIP if not (macos and p in ("*.m", "*.mm"))]
         n = 0
         for f in picked:
             rel = os.path.relpath(f, tree).replace("\\", "/")
-            if any(fnmatch.fnmatch("/" + rel, pat) or fnmatch.fnmatch(rel, pat) for pat in PS3_SKIP):
+            if any(fnmatch.fnmatch("/" + rel, pat) or fnmatch.fnmatch(rel, pat) for pat in skip):
                 continue
             copy(f, os.path.join(dst, rel))
             n += 1
@@ -815,6 +818,90 @@ def build_stub(stage, clang, version="0.0.0", compiler=None, variant=None):
     return None
 
 
+# --------------------------------------------------------------------------- the macOS package (1.2.6)
+# A source package: no bundled Python, no prebuilt runtime, no LLVM -- the player's Mac builds everything with its own
+# compiler (Xcode command line tools) and Homebrew's CMake, Ninja, SDL2, glslang and spirv-cross; the launcher's
+# BUILD GAME runs tools/build_game.py, whose compile step on macOS is compile_unix(). It can be made on any OS (no
+# compiler is used here), so the Windows release run can produce it too.
+MACOS_FILES = ["src/rollback/hook_slots.txt",   # the hook slots the lift needs for the src/ modules on a Mac
+               "tools/release-requirements.txt"]   # the pycryptodome version the Windows zip ships (the starter reads it)
+MACOS_STARTER = "T5DR Online.command"
+MACOS_STARTER_TEXT = """#!/bin/bash
+# T5DR Online for macOS (Apple silicon): double-click to start the launcher (README.txt, "macOS").
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"   # a double-clicked .command gets a bare login PATH
+cd "$(dirname "$0")" || exit 1
+fail() { echo; echo "$1"; echo; [ -t 0 ] && { read -n 1 -s -r -p "Press any key to close."; echo; }; exit 1; }
+xcode-select -p >/dev/null 2>&1 || fail "T5DR Online needs Apple's command line tools: xcode-select --install"
+PY=""
+for c in python3.13 python3.12 python3.11 python3.10 python3; do
+  p=$(command -v "$c" 2>/dev/null) || continue
+  "$p" -c 'import sys, tkinter; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null && { PY="$p"; break; }
+done
+[ -n "$PY" ] || fail "T5DR Online needs Python 3.10 or newer with Tk: brew install python@3.12 python-tk@3.12"
+missing=""
+for t in cmake ninja glslangValidator spirv-cross; do command -v "$t" >/dev/null 2>&1 || missing="$missing $t"; done
+sdl=""; for f in /opt/homebrew/lib/libSDL2*.dylib /usr/local/lib/libSDL2*.dylib; do [ -e "$f" ] && sdl=1; done
+[ -n "$sdl" ] || missing="$missing sdl2"
+[ -z "$missing" ] || fail "Missing:$missing -- install them with: brew install cmake ninja sdl2 glslang spirv-cross"
+# a .venv whose Python is gone (Homebrew upgraded it) or whose pip never finished is made again
+if [ -e .venv ] && ! .venv/bin/python -c 'import Crypto, tkinter' >/dev/null 2>&1; then rm -rf .venv; fi
+if [ ! -x .venv/bin/python ]; then
+  pin=$(sed -n 's/^pycryptodome==\\([0-9][0-9.]*\\).*/\\1/p' tools/release-requirements.txt 2>/dev/null)
+  echo "First start: setting up Python in .venv (pycryptodome ${pin:-latest}) ..."
+  "$PY" -m venv .venv && .venv/bin/python -m pip install -q --disable-pip-version-check "pycryptodome${pin:+==$pin}" || {
+    rm -rf .venv; fail "Could not set up .venv (python -m venv, pip install pycryptodome)."; }
+fi
+[ -n "$T5DR_STARTER_CHECK" ] && { echo "starter: ok ($(.venv/bin/python --version))"; exit 0; }
+nohup .venv/bin/python launcher/t5dr_launcher.pyw > launcher-start.log 2>&1 &
+"""
+MACOS_README = """T5DR Online {version} for macOS (Apple silicon)
+=====================================================
+
+1. Once: Apple's command line tools and Homebrew's packages (https://brew.sh), in Terminal:
+       xcode-select --install
+       brew install python@3.12 python-tk@3.12 cmake ninja sdl2 glslang spirv-cross
+2. Double-click "T5DR Online.command". The first time macOS refuses it (it is not signed): open System
+   Settings > Privacy & Security, press "Open Anyway" next to T5DR Online.command, and double-click it again
+   (macOS 14 and older: right-click it > Open > Open). The first start sets up Python in .venv (a minute);
+   launcher-start.log in this folder says why, if the launcher does not open.
+3. In the launcher: pick your own .pkg and .rap (Tekken 5: Dark Resurrection Online, PS3 PSN, NPUB30009
+   v01.00) and press BUILD GAME. It builds the game on this Mac (about 2-3 minutes); nothing of the game
+   leaves this folder.
+4. Play offline from the launcher, or online from its Online tab.
+
+Online on a Mac: {online}
+Keyboard: arrow keys (d-pad), Space (cross), Q (circle), E (square), R (triangle), U/O (L1/R1), Return
+(start), Tab (select); a controller works too. The training overlay (input display, frame data) is not drawn on
+the Mac yet; the practice tools work. Updates: download the next ...-macOS.zip from the releases page (a Mac
+package does not update itself).
+
+"""
+MACOS_ONLINE_ON = ("matches with other Macs of the same version. Matches with Windows players need a PC that built "
+                   "the same version from source (docs/MACOS_ONLINE_TEST.md); the Windows release zip is another build. "
+                   "A Mac plays in lockstep (no rollback yet).")
+MACOS_ONLINE_OFF = "off in this package (offline play only)."
+
+
+def add_macos_files(stage):
+    for rel in MACOS_FILES:
+        src = os.path.join(ROOT, rel)
+        if not os.path.isfile(src):
+            fail(f"--macos: {rel} is missing from this checkout")
+        copy(src, os.path.join(stage, rel))
+    with open(os.path.join(stage, MACOS_STARTER), "w", newline="\n") as f:
+        f.write(MACOS_STARTER_TEXT)
+    os.chmod(os.path.join(stage, MACOS_STARTER), 0o755)
+
+
+def add_macos_docs(stage, version, online):
+    """The macOS steps in front of README.txt's player section (add_docs wrote it)."""
+    path = os.path.join(stage, "README.txt")
+    body = open(path, encoding="utf-8").read() if os.path.exists(path) else ""
+    text = MACOS_README.format(version=version, online=MACOS_ONLINE_ON if online else MACOS_ONLINE_OFF)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text + body.replace("\r\n", "\n"))
+
+
 def add_docs(stage, version):
     readme = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
     m = re.search(r"<!-- players:start -->(.*?)<!-- players:end -->", readme, re.S)
@@ -867,7 +954,10 @@ CLANG_FOREIGN_FILES = (
     "wasm_simd128.h", "opencl-c*.h", "omp*.h",
 )
 TRIM_RULES = ("ps3-tests", "ps3-tools", "tk-demos", "clang-foreign")
-TRIM_ALWAYS = ("ps3-jobmods",)              # never switched off: the zip's key scan relies on it
+TRIM_ALWAYS = ("ps3-jobmods",)
+# The macOS package configures ps3recomp's own CMakeLists.txt (no prebuilt runtime), which on APPLE also adds test
+# programs (libs/video/tests/test_shader_msl.c, runtime/ppu/tests/smoke/...): it keeps ps3recomp's tests.
+MACOS_TRIM_RULES = tuple(r for r in TRIM_RULES if r != "ps3-tests")              # never switched off: the zip's key scan relies on it
 TOOL_IMPORTS_OK = frozenset({"Crypto"})     # what a kept tool may import besides the standard library and its neighbours
 TRIM_ROOTS = (("deps", "ps3recomp"), ("python", "tcl"), ("toolchain", "llvm", "lib", "clang"))
 
@@ -1029,7 +1119,16 @@ def write_zip(stage, zpath, name):
             dns.sort()
             for f in sorted(fns):
                 p = os.path.join(dp, f)
-                zf.write(p, os.path.join(name, os.path.relpath(p, stage)))
+                arc = os.path.join(name, os.path.relpath(p, stage))
+                if f == MACOS_STARTER:            # macOS package: the starter must stay executable after unzip
+                    zi = zipfile.ZipInfo.from_file(p, arc)
+                    zi.create_system = 3          # Unix: Info-ZIP unzip ignores the mode of an MS-DOS entry
+                    zi.external_attr = (0o100755 & 0xFFFF) << 16
+                    zi.compress_type = zipfile.ZIP_DEFLATED
+                    with open(p, "rb") as fh:
+                        zf.writestr(zi, fh.read())
+                    continue
+                zf.write(p, arc)
 
 
 # --------------------------------------------------------------------------- the scan
@@ -1270,10 +1369,10 @@ def install_signed(stage, signed_dir, accept_untrusted=False):
     return done
 
 
-def check_stage(stage, clang, release, key_pats, game_index, upstream):
+def check_stage(stage, clang, release, key_pats, game_index, upstream, rules=TRIM_RULES):
     """The checks on the staged folder before it becomes a zip (or before it is sent to be signed)."""
     sweep_pycache(stage)
-    check_trimmed(stage)
+    check_trimmed(stage, rules)
     llvm_bin = os.path.dirname(clang[0]) if clang[0] else None
     if llvm_bin and os.path.exists(os.path.join(llvm_bin, "llvm-readobj.exe")):
         log("checking the binaries for a clean Windows 10/11 (tools/check_binaries.py)")
@@ -1319,6 +1418,12 @@ def main():
                     help="key file whose keys must not appear anywhere (default keys/ps3.keys)")
     ap.add_argument("--game-dir", action="append", help="folder of game-derived files to cross-check (repeatable)")
     ap.add_argument("--zip", action="store_true", help="also write the zip and SHA256SUMS")
+    ap.add_argument("--macos", action="store_true",
+                    help="the macOS package (1.2.6): T5DR-Online-<version>-macOS, a source package the player's Mac "
+                         "builds (no bundled Python, runtime or LLVM); SHA256SUMS-macOS instead of SHA256SUMS. Runs "
+                         "on any OS")
+    ap.add_argument("--macos-no-online", action="store_true",
+                    help="with --macos: builds made from the package stay offline (release.json macos_online false)")
     ap.add_argument("--scan-only", metavar="PATH", help="only scan this folder or zip")
     ap.add_argument("--stub-compiler", choices=STUB_COMPILERS, default=default_stub_compiler(),
                     help="what builds T5DR Online.exe: msvc = cl.exe + link.exe (default; falls back to clang-cl "
@@ -1362,6 +1467,10 @@ def main():
         sys.exit(0 if ok else 1)
 
     version = parse_version(a.version)
+    if a.macos_no_online and not a.macos:
+        fail("--macos-no-online belongs to --macos")
+    if a.macos and (a.release or a.bundle_python or a.prebuilt_host or a.llvm or a.sign_stage):
+        fail("--macos is a source package: no --release, --bundle-python, --prebuilt-host, --llvm or --sign-stage")
     if a.release:
         if not a.llvm:
             fail("--release needs --llvm (python tools/fetch_llvm.py --dest DIR gets the pinned LLVM)")
@@ -1373,7 +1482,7 @@ def main():
     clang = find_clang(a.llvm)
 
     out = os.path.abspath(a.out)
-    name = f"T5DR-Online-{version}"
+    name = f"T5DR-Online-{version}" + ("-macOS" if a.macos else "")
     stage = os.path.join(out, name)
     release_json = os.path.join(stage, "release.json")
 
@@ -1395,7 +1504,8 @@ def main():
         add_our_files(stage)
         derived = []
         patches = add_ps3recomp(stage, a.ps3recomp,
-                                on_tree=None if upstream else (lambda tree: derived.append(load_upstream(tree))))
+                                on_tree=None if upstream else (lambda tree: derived.append(load_upstream(tree))),
+                                macos=a.macos)
         upstream = upstream or (derived[0] if derived else None)
         if upstream is None:
             fail("no source for the upstream key constants (the prepared ps3recomp clone gave none)")
@@ -1404,21 +1514,30 @@ def main():
             add_llvm(stage, a.llvm)
         if a.prebuilt_host:
             add_prebuilt_host(stage, clang, a.jobs, version)
-        stub = build_stub(stage, clang, version, a.stub_compiler, a.stub_variant)
+        if a.macos:
+            add_macos_files(stage)                 # hook slots + T5DR Online.command (no Windows starter)
+            stub = None
+        else:
+            stub = build_stub(stage, clang, version, a.stub_compiler, a.stub_variant)
         if not stub and a.release:
             fail("--release needs the native starter T5DR Online.exe (MSVC or clang-cl)")
         add_docs(stage, version)
-        trim_stage(stage)
+        if a.macos:
+            add_macos_docs(stage, version, not a.macos_no_online)
+        trim_stage(stage, MACOS_TRIM_RULES if a.macos else TRIM_RULES)
         info = {"name": "T5DR Online", "version": version, "code_id": staged_code_id(stage),
                 "crossplay": {"group": staged_crossplay_group(stage), "editions": ["US", "EU-Online"]},
                 "ps3recomp": build_game.PS3RECOMP_COMMIT, "patches": patches, "game": build_game.GAME_NAME,
                 "commit": source_commit(), "built": build_time(),
                 "llvm": clang[1] if a.llvm else None, "python": py_ver, "prebuilt_host": bool(a.prebuilt_host),
                 "stub_compiler": stub, "stub_variant": a.stub_variant, "signed": []}
+        if a.macos:   # build_game.mac_package_online() reads macos_online (the launcher passes no --macos-online)
+            info.update(platform="macos", macos_online=not a.macos_no_online, stub_variant=None)
         with open(release_json, "w") as f:
             json.dump(info, f, indent=1)
 
-    check_stage(stage, clang, a.release, key_pats, game_index, upstream)
+    check_stage(stage, clang, a.release, key_pats, game_index, upstream,
+                MACOS_TRIM_RULES if a.macos else TRIM_RULES)
     if a.sign_stage == "prepare":
         export_to_sign(stage, os.path.join(out, "to-sign"))
         log("prepare done: sign the files in to-sign/, then run again with --sign-stage finish --signed-dir DIR")
@@ -1430,7 +1549,8 @@ def main():
             os.remove(zpath)
             fail("zip removed: see the scan above")
         digest = sha256_file(zpath)
-        with open(os.path.join(out, "SHA256SUMS"), "w", newline="\n") as f:
+        # (the macOS package has its own file: SHA256SUMS is the Windows zip's, and the release signs it)
+        with open(os.path.join(out, "SHA256SUMS-macOS" if a.macos else "SHA256SUMS"), "w", newline="\n") as f:
             f.write(f"{digest}  {name}.zip\n")
         log(f"zip: {zpath} ({mb(os.path.getsize(zpath))})")
         log(f"sha256: {digest}")

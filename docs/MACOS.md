@@ -1,5 +1,19 @@
 # macOS port: inventory, plan and groundwork
 
+## Status 1.2.6 (branch `mac-126`, 2026-12-20)
+
+- **A macOS package for players**: `tools/package_release.py --macos --version X --zip` makes
+  `T5DR-Online-X-macOS.zip` (a source package: the Mac builds the game; docs/RELEASING.md "The macOS package").
+  Double-click `T5DR Online.command` -> it checks the tools, sets up `.venv`, starts the launcher; BUILD GAME builds.
+  Checked end to end on an M5 Pro (fresh folder, build, fight at 59.9 fps, lobby login).
+- Builds from the package play online (`release.json` `macos_online`, read by `build_game.mac_package_online()`):
+  Macs of the same version match each other; Windows release players do not (their code ID and crossplay group
+  hash the prebuilt `runtime/t5dr.exe`). Opening that up needs a Mac-vs-PC match with 0 mismatching frames first.
+- The launcher's build-tools list shows the Mac's tools (Xcode command line tools, CMake + Ninja, glslang +
+  spirv-cross) instead of Visual Studio, the Windows SDK and clang-cl.
+- Still open: the training overlay on Metal, the Mac-vs-PC sync test, signing/notarizing the starter (the player
+  allows it once in Privacy & Security).
+
 ## Status 1.1.9 (2026-10-29)
 
 Mac work of 1.1.9 (branch `mac-119`; Mac17,9, Apple M5 Pro, macOS 26.6.2, Apple clang 21; Windows unchanged):

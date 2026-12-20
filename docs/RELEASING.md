@@ -202,6 +202,38 @@ enable the lobby path. That endpoint never returns drafts or pre-releases, so:
 - the release notes' "Code ID" line tells the launcher whether players must build the game once
   after the update (it says so in the offer).
 
+## The macOS package (1.2.6)
+
+`python tools/package_release.py --macos --version X.Y.Z --zip [--out DIR]` writes `T5DR-Online-X.Y.Z-macOS/`, its
+zip and `SHA256SUMS-macOS` (never `SHA256SUMS`: that file is the Windows zip's and the release signs it). It is a
+source package -- no bundled Python, prebuilt runtime or LLVM -- so it can be made on any OS, Windows CI included; the
+player's Mac compiles everything (`build_game.py` `compile_unix`). What differs from the Windows layout:
+
+- `T5DR Online.command` instead of `T5DR Online.exe` / `.cmd`: checks Apple's command line tools, Python 3.10+ with
+  Tk and Homebrew's cmake, ninja, glslang, spirv-cross and SDL2 (it names what is missing), sets up `.venv` with
+  pycryptodome on the first start and starts the launcher. Executable in the zip (`write_zip`). Not signed: macOS
+  asks the player to confirm it once (right-click > Open, README.txt).
+- `src/rollback/hook_slots.txt` (the lift's hook slots for the `src/` modules, which a Mac builds itself).
+- README.txt starts with the macOS steps; `release.json` has `"platform": "macos"` and `"macos_online"`
+  (`--macos-no-online` makes it false). `build_game.mac_package_online()` reads it: the launcher's BUILD GAME passes
+  no `--macos-online`, so a package's builds get `"online": true` in their stamp only through it.
+- The scans are the same (game files, lifted code, keys) on the folder and on the zip.
+- A Mac package never updates itself: `updater.is_release_install()` wants the bundled Python, which it has not.
+
+Online: a Mac build's code ID equals a source build's of the same commit, but not the Windows release's (that hashes
+the prebuilt `runtime/t5dr.exe`), and so does its crossplay group. So Macs match each other (exact build ID) and PCs
+that built the same commit from source, not Windows release players. Matching those would need the crossplay group to
+leave out the runtime binary (or the Mac to declare the release's group) -- only after a Mac-vs-PC match has proven 0
+mismatching frames (docs/MACOS_ONLINE_TEST.md); not done.
+
+Checked on the Mac (M5 Pro, macOS 26) for 1.2.6, from the branch's package: the zip scanned clean (861 files, 6.1 MB),
+unzipped to a fresh folder with the starter still executable; the starter set up `.venv` (pycryptodome 4.0.0); the
+launcher's build command (`build_game.py --out native --pkg --rap`) built the game in 78 s, stamp `online: true`,
+`modules: true` and the source build's code ID; a direct fight on stage 19 ran at 59.9 fps; the lobby client registered
+and logged in against a local lobby (`T5L_CHAT_FILTER=0`, as Host for friends runs without the term list); the starter
+opened the launcher. Not checked: a quarantined download (Gatekeeper's "Open Anyway"), a Mac without Homebrew's
+packages (the starter's messages), and an Intel Mac.
+
 ## Update drill (tools/update_drill.py)
 
 The update a player makes, for real, from an older release to the new one -- the path 1.1.5 broke (its launcher

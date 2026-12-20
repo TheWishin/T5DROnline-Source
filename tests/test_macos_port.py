@@ -174,7 +174,8 @@ class SourceLayout(unittest.TestCase):
         self.assertIn("if(WIN32 OR T5DR_MACOS_ONLINE)", cm)
         bg = read(os.path.join(ROOT, "tools", "build_game.py"))
         self.assertIn('f"-DT5DR_MACOS_ONLINE={\'ON\' if modules else \'OFF\'}"', bg)
-        self.assertIn('online = modules and bool(getattr(a, "macos_online", False))', bg)
+        # 1.2.6: or a macOS package whose release.json says macos_online (tests/test_package_macos.py)
+        self.assertIn('online = modules and (bool(getattr(a, "macos_online", False)) or mac_package_online())', bg)
         self.assertIn('write_stamp((cc[0] if cc else "cc") + " (CMake)", '
                       '{"online": online and need_program()["online"], "modules": modules})', bg)
         self.assertIn('ap.add_argument("--macos-online", action="store_true"', bg)

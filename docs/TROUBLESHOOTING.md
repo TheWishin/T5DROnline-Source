@@ -795,7 +795,27 @@ device = dinput:054C:0CE6
 (`054C:0CE6` = DualSense, `054C:0DF2` = DualSense Edge, `054C:09CC` or
 `054C:05C4` = DualShock 4; the `[pad] found HID` line shows yours.) If the other
 controller is an Xbox-type one you never use, `xinput = 0` under `[general]`
-does the same. A pinned port 1 stays the only online player in 1.1.2 too.
+does the same. An explicit XInput/DirectInput device pinned to player 1 stays
+the only online player; `device = none` does not pin the online player.
+
+### Two players on one PC, and online input
+
+In **Settings -> Set up controllers... -> Players on this PC**, choose
+**Keyboard and controller**, **Two on the keyboard**, or **Two controllers**
+for local Versus. The window shows the actual keys. **Two on the keyboard**
+does not use controllers. Leaving that setup restores the first player's old
+keys unless you changed them yourself, including after saving and reopening.
+Controller settings and a chosen device follow the controller when you swap
+players. Choosing a setup keeps controller types you switched off; the window
+explains which controllers are therefore not read.
+
+Online, only one of you plays. The game follows the keys or controller pressed
+last, so nobody should touch the other player's keys or controller during an
+online match. To fix it to one local player, put `T5_NET_PADPORT=1` (player 1)
+or `T5_NET_PADPORT=2` (player 2) in **Settings -> Extra settings**. These are the
+local player assignments, regardless of the side you play online. Remove that
+line to follow presses again. Reserving a keyboard player with `device = none`
+does not fix online input to that player.
 
 ### The Controls screen (Settings -> Set up controllers...)
 

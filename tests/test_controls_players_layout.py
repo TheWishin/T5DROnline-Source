@@ -43,6 +43,13 @@ class PlayersLayout(unittest.TestCase):
                         dialog._on_players()
                         self.assertEqual(dialog.editor.detect_players(), (mode, 0))
                         self.assertEqual(dialog.players_var.get(), i18n.t(title))
+                        self.assertNotRegex(dialog.players_text.get(), r'\[keys[12]\]|\[general\]|\bport\b')
+                        if mode in ('one', 'keyboard'):
+                            self.assertEqual(dialog.pad_note.cget('text'), '')
+                        if mode == 'keyboard':
+                            self.assertIn('W A S D', dialog.players_text.get())
+                            self.assertIn(i18n.t('arrow keys'), dialog.players_text.get())
+                            self.assertIn(i18n.t('Controllers are not used in this setup.'), dialog.players_text.get())
                         dialog.top.update_idletasks()
                         cuts = i18n_layout.problems(dialog.top)
                         self.assertEqual(cuts, [], (language, scale, mode, cuts))

@@ -178,7 +178,6 @@ MESSAGES = {
     'Keyboard: pick a game button, then Set selected (or double-click it) and press the key. Esc stops. The game reads the keyboard while its window has the focus.': 'Teclado: elige un botón del juego, luego "Asignar seleccionado" (o doble clic) y presiona la tecla. Esc detiene. El juego lee el teclado mientras su ventana tiene el foco.',
     "Press only that one key. Esc stops.": "Presiona solo esa tecla. Esc detiene.",
     "Press the key for {button}...": "Presiona la tecla para {button}...",
-    "The keyboard ([{section}] in controls.ini)": "El teclado ([{section}] en controls.ini)",
     "W A S D move; U I are 1 2, J K are 3 4, O is 1+2, L is 3+4. Y P are L1 R1, H and ; are L2 R2, Enter is Start, Backspace is Select.": "W A S D mueven; U I son 1 2, J K son 3 4, O es 1+2, L es 3+4. Y P son L1 R1, H y ; son L2 R2, Enter es Start, Retroceso es Select.",
     "{key} is the game's own key; press another one.": '{key} es una tecla del propio juego; presiona otra.',
     "{source} is also {other} for the second keyboard player.": "{source} también es {other} para el segundo jugador del teclado.",
@@ -216,13 +215,6 @@ MESSAGES = {
     "This controller is": "Este control es",
     "Left stick": "Stick izquierdo",
     "Opposite directions": "Direcciones opuestas",
-    "Left stick, 8-way d-pad: a hitbox or stick in left-stick mode sends the direction "
-    "as a stick; the game then reads it as d-pad presses. Left+Right (or Up+Down) at "
-    "once happens on keyboards and hitboxes; the game cannot take both. Stick and "
-    "opposite directions belong to the player's port.":
-        "Stick izquierdo, cruceta de 8 direcciones: un hitbox o stick en modo stick izquierdo envía la dirección "
-        "como stick; el juego la lee como cruceta. Izquierda+Derecha (o Arriba+Abajo) a la vez pasa en teclados y "
-        "hitboxes; el juego no puede tomar ambas. Stick y direcciones opuestas pertenecen al puerto del jugador.",
     "Skip": "Omitir",
     "Stop": "Detener",
     "Save": "Guardar",
@@ -232,14 +224,11 @@ MESSAGES = {
     "Controllers cannot be read on this PC.": "No se pueden leer controles en esta PC.",
     "No controller found. Plug one in; it shows up here by itself.":
         "No se encontró ningún control. Conecta uno; aparecerá aquí solo.",
-    "switched off in [general]": "desactivado en [general]",
-    "no free player port": "no hay puerto de jugador libre",
     "No controller chosen": "Ningún control elegido",
     "This controller model ({vid}:{pid})": "Este modelo de control ({vid}:{pid})",
     "This controller model (no USB ID)": "Este modelo de control (sin ID USB)",
     "All DirectInput controllers": "Todos los controles DirectInput",
     "All Xbox pads (XInput)": "Todos los controles Xbox (XInput)",
-    "Only the controller on player {n}'s port": "Solo el control en el puerto del jugador {n}",
     "no player": "sin jugador",
     "player {n}": "jugador {n}",
     "yours": "tuyo",
@@ -3238,14 +3227,11 @@ MESSAGES.update({
     "Keyboard and controller": "Teclado y mando",
     "Two on the keyboard": "Dos en el teclado",
     "Two controllers": "Dos mandos",
-    "Existing bindings for [{section}] kept.": "Se conserva la asignación de [{section}].",
     "Your keyboard layouts share these keys: {keys}. Change them below.": "Tus configuraciones de teclado comparten estas teclas: {keys}. Cámbialas abajo.",
     "Players on this PC": "Jugadores en este PC",
     "Swap players": "Intercambiar jugadores",
-    "Choose Two on the keyboard above to turn it on.": "Elige «Dos en el teclado» arriba para activarlo.",
     "Custom": "Personalizado",
     "Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.": "Jugador {keyboard}: teclado. Jugador {controller}: mando. Intercambia los jugadores para cambiar de lado.",
-    "Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.": "Jugador 1: [keys1]. Jugador 2: [keys2]. Se conservan las asignaciones de teclado existentes.",
     "Player 1: first controller or keyboard. Player 2: second controller.": "Jugador 1: primer mando o teclado. Jugador 2: segundo mando.",
     "Player 1: keyboard and first controller, as usual.": "Jugador 1: teclado y primer mando, como siempre.",
     "Custom player assignments. Choose a setup above or edit each controller below.": "Asignación de jugadores personalizada. Elige una opción arriba o edita cada mando abajo.",
@@ -3253,3 +3239,34 @@ MESSAGES.update({
 })
 
 MESSAGES.update({"No keys bound": "Sin teclas asignadas"})
+
+# Reviewed local-player controls.
+MESSAGES.update({
+    "Second keyboard player: choose \"Two on the keyboard\" above.": "Segundo jugador de teclado: elige «Dos en el teclado» arriba.",
+    "Keyboard, player {n}": "Teclado, jugador {n}",
+    "not used in this setup": "no se usa en esta configuración",
+    "Only the controller assigned to player {n}": "Solo el mando asignado al jugador {n}",
+    "arrow keys": "teclas de flecha",
+    "number pad {keys} (Num Lock on)": "teclado numérico {keys} (Bloq Num activado)",
+    "Space": "Espacio",
+    "Backspace": "Retroceso",
+    "Up arrow": "Flecha arriba",
+    "Left arrow": "Flecha izquierda",
+    "Down arrow": "Flecha abajo",
+    "Right arrow": "Flecha derecha",
+    "none": "ninguna",
+    "Player {n}: {directions} and {attacks}. Start: {start}; Select: {select}.": "Jugador {n}: {directions} y {attacks}. Start: {start}; Select: {select}.",
+    "Controllers are not used in this setup.": "Los mandos no se usan en esta configuración.",
+    "One player gives you your old keys back.": "«Un jugador» recupera tus teclas anteriores.",
+    "Online, one of you plays: the last keys or controller pressed take over. Leave the other one alone. Extra settings: T5_NET_PADPORT=1 fixes player 1; =2 fixes player 2.": "En línea juega uno de vosotros: toman el control las últimas teclas o el mando pulsado. No toquéis el otro. Ajustes adicionales: T5_NET_PADPORT=1 fija el jugador 1; =2 el jugador 2.",
+    "Xbox controllers": "mandos Xbox",
+    "DirectInput controllers": "mandos DirectInput",
+    "PlayStation controllers read directly": "mandos PlayStation leídos directamente",
+    "Not read: {controllers}. To enable them, set {setting} = 1 in controls.ini.": "No se leen: {controllers}. Para activarlos, establece {setting} = 1 en controls.ini.",
+    "A controller assigned to player {player} is now assigned automatically so the first two players can use it.": "Un mando del jugador {player} pasa a asignarse automáticamente para que los dos primeros jugadores puedan usarlo.",
+    "Left stick, 8-way d-pad: a hitbox or stick in left-stick mode sends the direction as a stick; the game then reads it as d-pad presses. Left+Right (or Up+Down) at once happens on keyboards and hitboxes; the game cannot take both. These settings follow the controller when you swap players.": "Stick izquierdo, cruceta de 8 direcciones: una hitbox o un stick en modo stick envía la dirección como stick; el juego la lee como pulsaciones de cruceta. Izquierda+Derecha (o Arriba+Abajo) a la vez puede ocurrir en teclados y hitboxes; el juego no admite ambas. Estos ajustes siguen al mando al intercambiar jugadores.",
+})
+
+MESSAGES.update({"number pad {keys}": "teclado numérico {keys}"})
+
+MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "No hay un grupo de teclas libre. Cambia las teclas existentes abajo y vuelve a intentarlo."})

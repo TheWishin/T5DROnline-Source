@@ -177,7 +177,6 @@ MESSAGES = {
     "Keyboard: pick a game button, then Set selected (or double-click it) and press the key. Esc stops. The game reads the keyboard while its window has the focus.": "キーボード: ゲームのボタンを選び、「選択したボタンを設定」（またはダブルクリック）を押してからキーを押してください。Esc で中止。ゲームはウィンドウにフォーカスがある間キーボードを読みます。",
     "Press only that one key. Esc stops.": "そのキーだけを押してください。Esc で中止。",
     "Press the key for {button}...": "{button} に使うキーを押してください...",
-    "The keyboard ([{section}] in controls.ini)": "キーボード（controls.ini の [{section}]）",
     "W A S D move; U I are 1 2, J K are 3 4, O is 1+2, L is 3+4. Y P are L1 R1, H and ; are L2 R2, Enter is Start, Backspace is Select.": "W A S D で移動。U I が 1 2、J K が 3 4、O が 1+2、L が 3+4。Y P が L1 R1、H と ; が L2 R2、Enter が Start、Backspace が Select。",
     "{key} is the game's own key; press another one.": '{key} はゲーム自体が使うキーです。別のキーを押してください。',
     "{source} is also {other} for the second keyboard player.": "{source} は2人目のキーボードプレイヤーでは {other} でもあります。",
@@ -214,13 +213,6 @@ MESSAGES = {
     "This controller is": "このコントローラーは",
     "Left stick": "左スティック",
     "Opposite directions": "反対方向の同時入力",
-    "Left stick, 8-way d-pad: a hitbox or stick in left-stick mode sends the direction "
-    "as a stick; the game then reads it as d-pad presses. Left+Right (or Up+Down) at "
-    "once happens on keyboards and hitboxes; the game cannot take both. Stick and "
-    "opposite directions belong to the player's port.":
-        "左スティック、8方向十字キー：左スティックモードの Hitbox やアケコンは方向をスティックとして送り、ゲームはそれ"
-        "を十字キー入力として読み取ります。左+右（または上+下）の同時押しはキーボードや Hitbox で起こり、ゲームは両方"
-        "を受け付けられません。スティックと反対方向の設定はプレイヤーのポートごとです。",
     "Skip": "スキップ",
     "Stop": "停止",
     "Save": "保存",
@@ -230,14 +222,11 @@ MESSAGES = {
     "Controllers cannot be read on this PC.": "このPCではコントローラーを読み取れません。",
     "No controller found. Plug one in; it shows up here by itself.":
         "コントローラーが見つかりません。接続すると自動でここに表示されます。",
-    "switched off in [general]": "[general] でオフ",
-    "no free player port": "空きプレイヤーポートなし",
     "No controller chosen": "コントローラー未選択",
     "This controller model ({vid}:{pid})": "このコントローラーの機種（{vid}:{pid}）",
     "This controller model (no USB ID)": "このコントローラーの機種（USB IDなし）",
     "All DirectInput controllers": "すべてのDirectInputコントローラー",
     "All Xbox pads (XInput)": "すべてのXboxパッド（XInput）",
-    "Only the controller on player {n}'s port": "プレイヤー{n}のポートのコントローラーのみ",
     "no player": "プレイヤーなし",
     "player {n}": "プレイヤー{n}",
     "yours": "自分で設定",
@@ -3201,14 +3190,11 @@ MESSAGES.update({
     "Keyboard and controller": "キーボードとコントローラー",
     "Two on the keyboard": "キーボードで2人",
     "Two controllers": "コントローラー2台",
-    "Existing bindings for [{section}] kept.": "[{section}] の既存のキー設定を保持しました。",
     "Your keyboard layouts share these keys: {keys}. Change them below.": "キーボード設定で次のキーが重複しています: {keys}。下で変更してください。",
     "Players on this PC": "このPCのプレイヤー",
     "Swap players": "プレイヤーを入れ替え",
-    "Choose Two on the keyboard above to turn it on.": "上の「キーボードで2人」を選ぶと有効になります。",
     "Custom": "カスタム",
     "Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.": "プレイヤー{keyboard}: キーボード。プレイヤー{controller}: コントローラー。入れ替えボタンで左右を変更できます。",
-    "Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.": "プレイヤー1: [keys1]。プレイヤー2: [keys2]。既存のキー設定は保持されます。",
     "Player 1: first controller or keyboard. Player 2: second controller.": "プレイヤー1: 1台目のコントローラーまたはキーボード。プレイヤー2: 2台目のコントローラー。",
     "Player 1: keyboard and first controller, as usual.": "プレイヤー1: キーボードと1台目のコントローラー（従来どおり）。",
     "Custom player assignments. Choose a setup above or edit each controller below.": "カスタムのプレイヤー割り当てです。上で構成を選ぶか、下で各コントローラーを編集してください。",
@@ -3216,3 +3202,34 @@ MESSAGES.update({
 })
 
 MESSAGES.update({"No keys bound": "キー未設定"})
+
+# Reviewed local-player controls.
+MESSAGES.update({
+    "Second keyboard player: choose \"Two on the keyboard\" above.": "キーボードの2人目：上で「キーボードで2人」を選んでください。",
+    "Keyboard, player {n}": "キーボード、プレイヤー{n}",
+    "not used in this setup": "この設定では使用しません",
+    "Only the controller assigned to player {n}": "プレイヤー{n}のコントローラーのみ",
+    "arrow keys": "矢印キー",
+    "number pad {keys} (Num Lock on)": "テンキー {keys}（Num Lockオン）",
+    "Space": "スペース",
+    "Backspace": "バックスペース",
+    "Up arrow": "上矢印",
+    "Left arrow": "左矢印",
+    "Down arrow": "下矢印",
+    "Right arrow": "右矢印",
+    "none": "なし",
+    "Player {n}: {directions} and {attacks}. Start: {start}; Select: {select}.": "プレイヤー{n}：{directions} と {attacks}。Start：{start}、Select：{select}。",
+    "Controllers are not used in this setup.": "この設定ではコントローラーを使用しません。",
+    "One player gives you your old keys back.": "「1人プレイ」に戻すと以前のキーに戻ります。",
+    "Online, one of you plays: the last keys or controller pressed take over. Leave the other one alone. Extra settings: T5_NET_PADPORT=1 fixes player 1; =2 fixes player 2.": "オンラインでは1人だけがプレイします。最後に押したキーかコントローラーに操作が切り替わるので、もう一方に触れないでください。追加設定のT5_NET_PADPORT=1でプレイヤー1、=2でプレイヤー2に固定できます。",
+    "Xbox controllers": "Xboxコントローラー",
+    "DirectInput controllers": "DirectInputコントローラー",
+    "PlayStation controllers read directly": "直接読み取るPlayStationコントローラー",
+    "Not read: {controllers}. To enable them, set {setting} = 1 in controls.ini.": "読み取り無効：{controllers}。有効にするにはcontrols.iniで{setting} = 1を設定してください。",
+    "A controller assigned to player {player} is now assigned automatically so the first two players can use it.": "プレイヤー{player}のコントローラーを自動割り当てに戻しました。最初の2人で使用できます。",
+    "Left stick, 8-way d-pad: a hitbox or stick in left-stick mode sends the direction as a stick; the game then reads it as d-pad presses. Left+Right (or Up+Down) at once happens on keyboards and hitboxes; the game cannot take both. These settings follow the controller when you swap players.": "左スティック、8方向十字キー：左スティックモードのhitboxやアーケードスティックは方向をスティックとして送り、ゲームは十字キーの入力として読み取ります。キーボードやhitboxでは左右（または上下）が同時に押される場合がありますが、ゲームは両方を扱えません。プレイヤーを交換すると、この設定もコントローラーと一緒に移動します。",
+})
+
+MESSAGES.update({"number pad {keys}": "テンキー {keys}"})
+
+MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "空いているキーの組がありません。下で既存のキーを変更してから、もう一度お試しください。"})

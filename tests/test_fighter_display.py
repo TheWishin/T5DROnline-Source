@@ -39,6 +39,19 @@ class DisplayCodes(unittest.TestCase):
             self.assertEqual(table.fighter_display_code("random"), i18n.t("Random"))
         self.assertEqual(table.fighter_display_code("future_fighter"), "future_fighter")
 
+    def test_virtual_desktop_uses_windows_bounds_and_tk_fallback(self):
+        if tk is None:
+            self.skipTest("no tkinter")
+        widget = mock.Mock()
+        for name, value in (("x", -1000), ("y", -500), ("width", 5000), ("height", 2500)):
+            getattr(widget, "winfo_vroot" + name).return_value = value
+        with mock.patch.object(theme.os, "name", "nt"), \
+                mock.patch.object(theme.ctypes, "windll", create=True) as windll:
+            windll.user32.GetSystemMetrics.side_effect = (-1920, -1080, 5760, 3240)
+            self.assertEqual(theme._virtual_desktop(widget), (-1920, -1080, 5760, 3240))
+            windll.user32.GetSystemMetrics.side_effect = (0, 0, 0, 0)
+            self.assertEqual(theme._virtual_desktop(widget), (-1000, -500, 5000, 2500))
+
 
 @unittest.skipIf(tk is None, "no tkinter")
 class PortraitNames(unittest.TestCase):
@@ -124,6 +137,48 @@ class PortraitNames(unittest.TestCase):
         root.update_idletasks()
         self.assertIsNone(portrait._tooltip)
 
+    def test_same_name_redraw_preserves_open_tooltip(self):
+        root, portrait = self.portrait()
+        portrait.set("kazuya", "Kazuya")
+        portrait._tooltip_show()
+        tooltip = portrait._tooltip
+        portrait.set("kazuya", "Kazuya")
+        root.update_idletasks()
+        self.assertIs(portrait._tooltip, tooltip)
+        self.assertTrue(tooltip.winfo_exists())
 
+    def test_same_name_redraw_preserves_pending_tooltip(self):
+        root, portrait = self.portrait()
+        portrait.set("kazuya", "Kazuya")
+        portrait._tooltip_schedule()
+        pending = portrait._tooltip_after
+        portrait.set("kazuya", "Kazuya")
+        self.assertEqual(portrait._tooltip_after, pending)
+        self.assertIn(pending, root.tk.call("after", "info"))
+        portrait.set("jin", "Jin")
+        self.assertIsNone(portrait._tooltip_after)
+        self.assertNotIn(pending, root.tk.call("after", "info"))
+
+    def test_tooltip_uses_virtual_desktop_including_negative_coordinates(self):
+        root, portrait = self.portrait()
+        portrait.set("kazuya", "Kazuya")
+        desktop = (-1920, -1080, 5760, 3240)
+        for x, y in ((2500, 300), (-1500, 300), (400, -700), (400, 300),
+                     (3830, 2150), (-2000, -1200)):
+            with self.subTest(x=x, y=y), \
+                    mock.patch.object(theme, "_virtual_desktop", return_value=desktop), \
+                    mock.patch.object(portrait, "winfo_rootx", return_value=x), \
+                    mock.patch.object(portrait, "winfo_rooty", return_value=y):
+                portrait._tooltip_show()
+                root.update_idletasks()
+                tip = portrait._tooltip
+                expected_x = max(-1920, min(x, 3840 - tip.winfo_reqwidth()))
+                expected_y = y + portrait.h + portrait.th.px(4)
+                if expected_y + tip.winfo_reqheight() > 2160:
+                    expected_y = y - tip.winfo_reqheight() - portrait.th.px(4)
+                expected_y = max(-1080, min(expected_y, 2160 - tip.winfo_reqheight()))
+                self.assertEqual(tip.winfo_rootx(), expected_x)
+                self.assertEqual(tip.winfo_rooty(), expected_y)
+                portrait._tooltip_hide()
 if __name__ == "__main__":
     unittest.main()

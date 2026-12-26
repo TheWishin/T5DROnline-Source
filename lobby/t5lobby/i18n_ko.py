@@ -177,7 +177,6 @@ MESSAGES = {
     'Keyboard: pick a game button, then Set selected (or double-click it) and press the key. Esc stops. The game reads the keyboard while its window has the focus.': '키보드: 게임 버튼을 고른 뒤 "선택한 버튼 설정"(또는 더블 클릭)을 누르고 키를 누르세요. Esc로 중지합니다. 게임은 창에 포커스가 있을 때 키보드를 읽습니다.',
     "Press only that one key. Esc stops.": "그 키 하나만 누르세요. Esc로 중지합니다.",
     "Press the key for {button}...": "{button}에 쓸 키를 누르세요...",
-    "The keyboard ([{section}] in controls.ini)": "키보드 (controls.ini의 [{section}])",
     "W A S D move; U I are 1 2, J K are 3 4, O is 1+2, L is 3+4. Y P are L1 R1, H and ; are L2 R2, Enter is Start, Backspace is Select.": "W A S D로 이동. U I가 1 2, J K가 3 4, O가 1+2, L이 3+4. Y P가 L1 R1, H와 ;가 L2 R2, Enter가 Start, Backspace가 Select.",
     "{key} is the game's own key; press another one.": '{key}은(는) 게임 자체가 쓰는 키입니다. 다른 키를 누르세요.',
     "{source} is also {other} for the second keyboard player.": "{source}은(는) 두 번째 키보드 플레이어에게는 {other}이기도 합니다.",
@@ -214,13 +213,6 @@ MESSAGES = {
     "This controller is": "이 컨트롤러는",
     "Left stick": "왼쪽 스틱",
     "Opposite directions": "반대 방향 동시 입력",
-    "Left stick, 8-way d-pad: a hitbox or stick in left-stick mode sends the direction "
-    "as a stick; the game then reads it as d-pad presses. Left+Right (or Up+Down) at "
-    "once happens on keyboards and hitboxes; the game cannot take both. Stick and "
-    "opposite directions belong to the player's port.":
-        "왼쪽 스틱, 8방향 방향 패드: 왼쪽 스틱 모드의 Hitbox나 스틱은 방향을 스틱 입력으로 보내고, 게임은 이를 방향 "
-        "패드 입력으로 읽습니다. 왼쪽+오른쪽(또는 위+아래) 동시 입력은 키보드와 Hitbox에서 생기며, 게임은 둘 다 받을 "
-        "수 없습니다. 스틱과 반대 방향 설정은 플레이어 포트에 속합니다.",
     "Skip": "건너뛰기",
     "Stop": "중지",
     "Save": "저장",
@@ -230,14 +222,11 @@ MESSAGES = {
     "Controllers cannot be read on this PC.": "이 PC에서는 컨트롤러를 읽을 수 없습니다.",
     "No controller found. Plug one in; it shows up here by itself.":
         "컨트롤러가 없습니다. 연결하면 여기에 자동으로 나타납니다.",
-    "switched off in [general]": "[general]에서 꺼짐",
-    "no free player port": "빈 플레이어 포트 없음",
     "No controller chosen": "선택한 컨트롤러 없음",
     "This controller model ({vid}:{pid})": "이 컨트롤러 모델 ({vid}:{pid})",
     "This controller model (no USB ID)": "이 컨트롤러 모델 (USB ID 없음)",
     "All DirectInput controllers": "모든 DirectInput 컨트롤러",
     "All Xbox pads (XInput)": "모든 Xbox 패드 (XInput)",
-    "Only the controller on player {n}'s port": "플레이어 {n} 포트의 컨트롤러만",
     "no player": "플레이어 없음",
     "player {n}": "플레이어 {n}",
     "yours": "직접 설정",
@@ -3168,14 +3157,11 @@ MESSAGES.update({
     "Keyboard and controller": "키보드와 컨트롤러",
     "Two on the keyboard": "키보드로 2인",
     "Two controllers": "컨트롤러 2개",
-    "Existing bindings for [{section}] kept.": "[{section}]의 기존 키 설정을 유지했습니다.",
     "Your keyboard layouts share these keys: {keys}. Change them below.": "키보드 설정에서 다음 키가 겹칩니다: {keys}. 아래에서 변경하세요.",
     "Players on this PC": "이 PC의 플레이어",
     "Swap players": "플레이어 교체",
-    "Choose Two on the keyboard above to turn it on.": "위에서 «키보드로 2인»을 선택하면 켤 수 있습니다.",
     "Custom": "사용자 지정",
     "Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.": "플레이어 {keyboard}: 키보드. 플레이어 {controller}: 컨트롤러. 플레이어 교체로 좌우를 바꿀 수 있습니다.",
-    "Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.": "플레이어 1: [keys1]. 플레이어 2: [keys2]. 기존 키 설정은 유지됩니다.",
     "Player 1: first controller or keyboard. Player 2: second controller.": "플레이어 1: 첫 번째 컨트롤러 또는 키보드. 플레이어 2: 두 번째 컨트롤러.",
     "Player 1: keyboard and first controller, as usual.": "플레이어 1: 이전처럼 키보드와 첫 번째 컨트롤러.",
     "Custom player assignments. Choose a setup above or edit each controller below.": "사용자 지정 플레이어 배정입니다. 위에서 구성을 선택하거나 아래에서 각 컨트롤러를 편집하세요.",
@@ -3183,3 +3169,34 @@ MESSAGES.update({
 })
 
 MESSAGES.update({"No keys bound": "키 설정 없음"})
+
+# Reviewed local-player controls.
+MESSAGES.update({
+    "Second keyboard player: choose \"Two on the keyboard\" above.": "두 번째 키보드 플레이어: 위에서 “키보드로 두 명”을 선택하세요.",
+    "Keyboard, player {n}": "키보드, 플레이어 {n}",
+    "not used in this setup": "이 설정에서 사용하지 않음",
+    "Only the controller assigned to player {n}": "플레이어 {n}의 컨트롤러만",
+    "arrow keys": "방향키",
+    "number pad {keys} (Num Lock on)": "숫자 키패드 {keys} (Num Lock 켜기)",
+    "Space": "스페이스",
+    "Backspace": "백스페이스",
+    "Up arrow": "위쪽 방향키",
+    "Left arrow": "왼쪽 방향키",
+    "Down arrow": "아래쪽 방향키",
+    "Right arrow": "오른쪽 방향키",
+    "none": "없음",
+    "Player {n}: {directions} and {attacks}. Start: {start}; Select: {select}.": "플레이어 {n}: {directions} 및 {attacks}. Start: {start}; Select: {select}.",
+    "Controllers are not used in this setup.": "이 설정에서는 컨트롤러를 사용하지 않습니다.",
+    "One player gives you your old keys back.": "“한 명”으로 돌아가면 이전 키가 복원됩니다.",
+    "Online, one of you plays: the last keys or controller pressed take over. Leave the other one alone. Extra settings: T5_NET_PADPORT=1 fixes player 1; =2 fixes player 2.": "온라인에서는 한 명만 플레이합니다. 마지막으로 누른 키나 컨트롤러로 전환되므로 다른 쪽은 만지지 마세요. 추가 설정에서 T5_NET_PADPORT=1은 플레이어 1, =2는 플레이어 2로 고정합니다.",
+    "Xbox controllers": "Xbox 컨트롤러",
+    "DirectInput controllers": "DirectInput 컨트롤러",
+    "PlayStation controllers read directly": "직접 읽는 PlayStation 컨트롤러",
+    "Not read: {controllers}. To enable them, set {setting} = 1 in controls.ini.": "읽지 않음: {controllers}. 사용하려면 controls.ini에서 {setting} = 1로 설정하세요.",
+    "A controller assigned to player {player} is now assigned automatically so the first two players can use it.": "플레이어 {player}의 컨트롤러를 자동 할당으로 변경하여 처음 두 플레이어가 사용할 수 있게 했습니다.",
+    "Left stick, 8-way d-pad: a hitbox or stick in left-stick mode sends the direction as a stick; the game then reads it as d-pad presses. Left+Right (or Up+Down) at once happens on keyboards and hitboxes; the game cannot take both. These settings follow the controller when you swap players.": "왼쪽 스틱, 8방향 십자키: 왼쪽 스틱 모드의 hitbox나 아케이드 스틱은 방향을 스틱으로 보내며 게임은 십자키 입력으로 읽습니다. 키보드와 hitbox에서는 좌+우(또는 상+하)가 동시에 눌릴 수 있지만 게임은 둘 다 받을 수 없습니다. 플레이어를 바꾸면 이 설정도 컨트롤러와 함께 이동합니다.",
+})
+
+MESSAGES.update({"number pad {keys}": "숫자 키패드 {keys}"})
+
+MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "사용 가능한 키 묶음이 없습니다. 아래에서 기존 키를 변경한 후 다시 시도하세요."})

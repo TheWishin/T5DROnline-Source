@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 
 def read(*parts):
@@ -45,7 +45,7 @@ __declspec(noinline) void avx_call(void* d, const void* a, const void* b, const 
             exit_op = re.search(boundary, body)
             return bool(ymm and clear and exit_op and ymm[-1].end() < clear[-1].start() < exit_op.start())
 
-        with tempfile.TemporaryDirectory() as tmp:
+        with NativeTemporaryDirectory() as tmp:
             src = os.path.join(tmp, "probe.c")
             with open(src, "w", encoding="utf-8") as f:
                 f.write(source)
@@ -115,7 +115,7 @@ int main(void) {
     return 0;
 }
 '''
-        with tempfile.TemporaryDirectory() as tmp:
+        with NativeTemporaryDirectory() as tmp:
             src, exe = os.path.join(tmp, "guard.c"), os.path.join(tmp, "guard.exe")
             with open(src, "w", encoding="utf-8") as f:
                 f.write(source)

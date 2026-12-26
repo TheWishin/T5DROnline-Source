@@ -20,7 +20,7 @@ import sys
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_netplay_fuzz import LLVM, asan_runtime_dir
 from test_ps_hid import find_vcvars
 
@@ -38,7 +38,7 @@ class CostumeLogic(unittest.TestCase):
                                              if os.path.isfile(os.path.join(LLVM, "bin", "clang-cl.exe")) else None)
         if not vcvars or not clang:
             raise unittest.SkipTest("no clang-cl / Visual Studio build tools")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.asan = asan_runtime_dir(clang)
         exe = os.path.join(cls.tmp.name, "costume_test.exe")

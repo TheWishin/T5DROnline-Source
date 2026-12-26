@@ -18,7 +18,7 @@ import threading
 import time
 import unittest
 
-from helpers import ROOT, ps3recomp_series_problem
+from helpers import ROOT, ps3recomp_series_problem, NativeTemporaryDirectory
 
 sys.path.insert(0, os.path.join(ROOT, "launcher"))
 sys.path.insert(0, os.path.join(ROOT, "lobby"))
@@ -666,7 +666,7 @@ class RuntimeDifferentialTest(unittest.TestCase):
                                              if os.path.isfile(r"C:\Program Files\LLVM\bin\clang-cl.exe") else None)
         if not vcvars or not (clang or shutil.which("cl")):
             raise unittest.SkipTest("no Windows C compiler")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         exe = os.path.join(cls.tmp.name, "pad_table_dump.exe")
         inc = [os.path.join(cls.tree, *p) for p in (("libs", "input"), ("libs",), ("runtime",), ("include",))]
@@ -1044,14 +1044,21 @@ class PollerTest(unittest.TestCase):
     def test_the_real_thread_polls(self):
         pad = FakePad()
         poller = cu.DevicePoller([pad], foreground=lambda: True)
+        first_poll = threading.Event()
+        step = poller.step
+
+        def ready_step(now):
+            result = step(now)
+            first_poll.set()
+            return result
+
+        poller.step = ready_step
         poller.start()
         try:
-            time.sleep(0.15)
+            self.assertTrue(first_poll.wait(2), "the poller never initialized")
             pad.held = {"B5"}
-            deadline = time.time() + 2
-            while time.time() < deadline and not poller.edges.qsize():
-                time.sleep(0.02)
-            self.assertEqual([e.source for e in poller.drain()], ["B5"])
+            self.assertEqual(poller.edges.get(timeout=2).source, "B5")
+            self.assertEqual(poller.drain(), [])
         finally:
             poller.stop()
 

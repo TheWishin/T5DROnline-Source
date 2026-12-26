@@ -114,14 +114,14 @@ class TkBase(unittest.TestCase):
         self.tab = self.root = None
         gc.collect()
 
-    def pump(self, cond, timeout=15.0):
+    def pump(self, cond, timeout=15.0, status=None):
         t_end = time.monotonic() + timeout
         while time.monotonic() < t_end:
             self.root.update()
             if cond():
                 return True
             time.sleep(0.02)
-        self.fail(f"timed out; status: {self.tab.status_var.get()!r}")
+        self.fail(f"timed out; status: {(status() if status else self.tab.status_var.get())!r}")
 
     def bar_button(self, label):
         for w in self.tab.bar_buttons.winfo_children():
@@ -393,7 +393,20 @@ class TkTabTest(TkBase):
             self.tab = tab2
             self.assertTrue(tab2.search_on_start(mode))
             tab2.on_show()                                              # (the launcher selects the tab)
-            self.pump(lambda: "Searching for an opponent" in tab2.status_var.get())
+            def searching():
+                c = tab2.client
+                if c is None or not c.me or c.me.get("status") != "queue":
+                    return False
+                # The successful call's initial text can already have been
+                # replaced by a lobby broadcast's live queue counts. Require
+                # actual server/client acknowledgement of the requested queue.
+                acknowledged = self.s.call(lambda: (
+                    (p.id, p.status, p.queue_mode) if (p := self.s.srv.by_name.get("searcher")) else None))
+                return (acknowledged == (c.me["id"], "queue", queue)
+                        and tab2.status_var.get().startswith(("Searching for an opponent", "Searching... (")))
+
+            self.pump(searching, status=tab2.status_var.get)
+            self.assertTrue(tab2.status_var.get().startswith(("Searching for an opponent", "Searching... (")))
             self.assertEqual(tab2.cfg.get("last_search"), queue)
             self.pump(lambda: self.s.call(lambda: self.s.srv.by_name["searcher"].status) == "queue")
             tab2.on_close()

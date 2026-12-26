@@ -1431,9 +1431,11 @@ deadline = threading.Timer(45, lambda: os._exit(90))
 deadline.daemon = True
 deadline.start()
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-with open(os.path.join(here, "native", "old-launcher-started"), "w") as f:
+marker = os.path.join(here, "native", "old-launcher-started")
+with open(marker + ".tmp", "w") as f:
     info = json.loads(open(os.path.join(here, "release.json")).read())
     json.dump(dict(info, pid=os.getpid()), f)
+os.replace(marker + ".tmp", marker)
 '''
 
 # The new release's launcher: a real Tk main loop with the real Updater of this tree (launcher/updater.py is
@@ -1445,8 +1447,10 @@ deadline = threading.Timer(2 if MODE == "deadline" else 45, lambda: os._exit(90)
 deadline.daemon = True
 deadline.start()
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-with open(os.path.join(here, "native", "new-launcher-process.json"), "w") as f:
+marker = os.path.join(here, "native", "new-launcher-process.json")
+with open(marker + ".tmp", "w") as f:
     json.dump({"pid": os.getpid()}, f)
+os.replace(marker + ".tmp", marker)
 import tkinter as tk
 sys.path.insert(0, os.path.join(here, "launcher"))
 import updater
@@ -1471,8 +1475,10 @@ def stop_if_requested():
 app.after(100, stop_if_requested)
 
 def note():                         # what a game or a build started now would inherit
-    with open(os.path.join(here, "native", "new-launcher.json"), "w") as f:
+    marker = os.path.join(here, "native", "new-launcher.json")
+    with open(marker + ".tmp", "w") as f:
         json.dump({"env": os.environ.get(updater.CONFIRM_ENV), "pid": os.getpid()}, f)
+    os.replace(marker + ".tmp", marker)
 
 app.after(1000, note)
 if MODE == "deadline":              # a blocked Tk callback cannot prevent the child watchdog
@@ -1582,12 +1588,12 @@ class ConfirmAfterStart(unittest.TestCase):
 
     def native(self, name, timeout=20.0):
         p = os.path.join(self.install, "native", name)
-        end = time.time() + timeout
-        while time.time() < end and not os.path.exists(p):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and not os.path.exists(p):
             time.sleep(0.1)
         if not os.path.exists(p):
             return None
-        time.sleep(0.2)                         # (written at once, but let the writer close it)
+        # The child publishes its closed marker atomically; existence is ready.
         with open(p, encoding="utf-8") as f:
             return f.read()
 

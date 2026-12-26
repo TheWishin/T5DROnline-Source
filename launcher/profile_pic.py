@@ -20,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -200,9 +201,13 @@ def run_game_once(out, fighter_id, opponent_id, button, save_path, stop=None, co
         import run_game
         command = run_game.game_command
     cwd_out = cwd or out
-    work_rel = FOLDER + "/work"
-    work = os.path.join(cwd_out, FOLDER, "work")
-    shutil.rmtree(work, ignore_errors=True)        # whatever a killed run left behind
+    work_root = os.path.join(cwd_out, FOLDER, "work")
+    shutil.rmtree(work_root, ignore_errors=True)  # whatever a killed run left behind
+    os.makedirs(work_root, exist_ok=True)
+    # A scanner can still hold a previous capture's files after its process
+    # exits. Never overwrite those retained files if their cleanup was blocked.
+    work = tempfile.mkdtemp(prefix="capture-", dir=work_root)
+    work_rel = FOLDER + "/work/" + os.path.basename(work)
     os.makedirs(os.path.join(work, "save"), exist_ok=True)
     save_copy = os.path.join(work, "SYS-DATA")
     try:
@@ -267,8 +272,13 @@ def run_game_once(out, fighter_id, opponent_id, button, save_path, stop=None, co
                 return {"error": "stopped"}
             time.sleep(max(0.0, intro + at - time.monotonic()))
             name = f"f{i}.ppm"
-            with open(req, "w", encoding="ascii") as f:
+            # The game polls for this name. Publish only the closed, complete
+            # path: opening shot.req directly lets it consume an empty request
+            # when this thread is descheduled between open() and write().
+            req_tmp = req + ".tmp"
+            with open(req_tmp, "w", encoding="ascii") as f:
                 f.write(work_rel + "/" + name)
+            os.replace(req_tmp, req)
             t_end = time.monotonic() + SHOT_WAIT
             while os.path.exists(req) and time.monotonic() < t_end and proc.poll() is None:
                 time.sleep(0.02)

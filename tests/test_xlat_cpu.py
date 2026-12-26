@@ -19,7 +19,7 @@ import sys
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import fight_bench  # noqa: E402
@@ -157,7 +157,7 @@ class SpanDispatch(unittest.TestCase):
                                              if os.path.isfile(r"C:\Program Files\LLVM\bin\clang-cl.exe") else None)
         if not vcvars or not (clang or shutil.which("cl")):
             raise unittest.SkipTest("no Windows C compiler")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         exe = os.path.join(cls.tmp.name, "xlat_dispatch_test.exe")
         inc = [os.path.join(cls.tree, *p) for p in (("libs", "video"), ("libs",), ("runtime",), ("include",))]

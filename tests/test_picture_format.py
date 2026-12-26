@@ -18,7 +18,7 @@ import sys
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 sys.path.insert(0, os.path.join(ROOT, "launcher"))
 import core  # noqa: E402
@@ -75,7 +75,7 @@ class Rectangles(unittest.TestCase):
                                              if os.path.isfile(r"C:\Program Files\LLVM\bin\clang-cl.exe") else None)
         if not vcvars or not (clang or shutil.which("cl")):
             raise unittest.SkipTest("no Windows C compiler")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         exe = os.path.join(cls.tmp.name, "picture_rect_test.exe")
         src = os.path.join(ROOT, "tests", "c", "picture_rect_test.c")

@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 PATCH = os.path.join(ROOT, "patches", "ps3recomp", "0084-weak-cpu-117.patch")
 OLD_THROTTLE = re.compile(r"if \(__atomic_fetch_add\(&_n, 1, __ATOMIC_RELAXED\) < 24\)\s*\n[^;{}]*\([^{}]*?\);\s*fflush\(stderr\);")
@@ -94,7 +94,7 @@ class Tree(unittest.TestCase):
         return exe
 
     def setUp(self):
-        self._td = tempfile.TemporaryDirectory()
+        self._td = NativeTemporaryDirectory()
         self.tmp = self._td.name
         self.addCleanup(self._td.cleanup)
 

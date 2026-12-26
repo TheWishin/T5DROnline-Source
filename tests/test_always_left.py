@@ -25,7 +25,7 @@ import sys
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 from test_stage_blur import find_ps3recomp
 
@@ -67,6 +67,12 @@ def series_header(patch_text, directory):
     with open(hdr, "w", encoding="utf-8", newline="\n") as f:
         f.write(new_file_from_patch(patch_text, "libs/video/rsx_always_left.h"))
     if os.path.isfile(SPLIT_PATCH):
+        # A scratch directory can be below this checkout. Without its own git
+        # root, apply can discover the ancestor worktree and silently skip the
+        # header because its path is outside the current-directory prefix.
+        r = subprocess.run(["git", "init", "-q"], cwd=root, capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            raise AssertionError("could not initialize the header fixture: " + r.stderr[-1500:])
         r = subprocess.run(["git", "apply", "--include=libs/video/rsx_always_left.h", "--whitespace=nowarn",
                             SPLIT_PATCH], cwd=root, capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
@@ -95,7 +101,7 @@ def build(vcvars, clang, src, exe, flags=""):
 class GameLayer(unittest.TestCase):
     def test_c_unit_test_passes(self):
         vcvars, clang = compiler()
-        with tempfile.TemporaryDirectory() as d:
+        with NativeTemporaryDirectory() as d:
             exe = os.path.join(d, "always_left_test.exe")
             build(vcvars, clang, os.path.join(ROOT, "tests", "c", "always_left_test.cpp"), exe, "/std:c++17 /EHsc")
             r = subprocess.run([exe], capture_output=True, text=True, timeout=120)
@@ -111,7 +117,7 @@ class Renderer(unittest.TestCase):
 
     def test_c_unit_test_passes(self):
         vcvars, clang = compiler()
-        with tempfile.TemporaryDirectory() as d:
+        with NativeTemporaryDirectory() as d:
             hdr_dir = series_header(self.patch, d)
             with open(os.path.join(hdr_dir, "rsx_always_left.h"), encoding="utf-8") as f:
                 hdr = f.read()
@@ -127,6 +133,16 @@ class Renderer(unittest.TestCase):
             r = subprocess.run([exe], capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout[-3000:])
         self.assertRegex(r.stdout, r"(?m)^PASS \d+ checks$")
+
+    def test_series_header_applies_when_scratch_is_inside_checkout(self):
+        scope = os.path.join(ROOT, "build", "always-left-fixture-tests")
+        os.makedirs(scope, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=scope) as directory:
+            hdr_dir = series_header(self.patch, directory)
+            with open(os.path.join(hdr_dir, "rsx_always_left.h"), encoding="utf-8") as f:
+                hdr = f.read()
+        self.assertIn("al_vp_eval", hdr)
+        self.assertIn("al_hud_layout_frame", hdr, "0110 must actually patch the nested fixture")
 
     def test_patch_is_presentation_only(self):
         added = [l[1:] for l in self.patch.splitlines() if l.startswith("+") and not l.startswith("+++")]

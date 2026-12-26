@@ -5,14 +5,14 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 
 class ViewerModel(unittest.TestCase):
     def test_controller(self):
         scratch = os.path.join(ROOT, "build", "tests")
         os.makedirs(scratch, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix="replay-viewer-", dir=scratch) as tmp:
+        with NativeTemporaryDirectory(prefix="replay-viewer-", dir=scratch) as tmp:
             env = dict(os.environ, APPDATA=tmp, LOCALAPPDATA=tmp, OPENRECOMP_HOME=tmp)
             src = os.path.join(ROOT, "tests", "c", "replay_viewer_test.cpp")
             exe = os.path.join(tmp, "viewer.exe" if os.name == "nt" else "viewer")

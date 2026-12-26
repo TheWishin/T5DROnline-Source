@@ -28,7 +28,8 @@ exit 0 = every instruction matches x86-64; 1 = a list of those that do not,
 each worth a `--dump <mnemonic> --count 20` on both machines and a diff.
 
 Windows: run it inside the MSVC environment (vcvars64), it compiles with
-clang-cl. Elsewhere: clang (Apple's or LLVM's).
+clang-cl. CLANG_CL, then CC_CLANG_CL, select it before PATH; --cc overrides
+both. Elsewhere: clang (Apple's or LLVM's).
 """
 import argparse
 import hashlib
@@ -244,7 +245,10 @@ def generate(ps3recomp, out_dir):
 
 def default_cc():
     if os.name == "nt":
-        return shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe"
+        # vcvars can prepend VS's bundled compiler after CI selected the
+        # checksum-verified LLVM. Explicit pins survive those PATH changes.
+        return (os.environ.get("CLANG_CL") or os.environ.get("CC_CLANG_CL")
+                or shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe")
     return shutil.which("clang++") or shutil.which("c++") or "clang++"
 
 

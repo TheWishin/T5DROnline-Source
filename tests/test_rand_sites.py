@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 
 
@@ -16,7 +16,7 @@ class RandSites(unittest.TestCase):
         vcvars = find_vcvars() if os.name == "nt" else None
         if not vcvars or not os.path.isfile(clang):
             self.skipTest("requires clang-cl and Visual Studio build tools")
-        with tempfile.TemporaryDirectory() as tmp:
+        with NativeTemporaryDirectory() as tmp:
             exe = pathlib.Path(tmp) / "rand_site_test.exe"
             obj = pathlib.Path(tmp) / "rand_site_test.obj"
             source = pathlib.Path(ROOT) / "tests/c/rand_site_test.cpp"

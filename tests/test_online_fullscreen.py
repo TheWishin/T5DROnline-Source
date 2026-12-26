@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 sys.path.insert(0, os.path.join(ROOT, "launcher"))
 import core
@@ -62,7 +62,7 @@ class RuntimeFullscreen(unittest.TestCase):
         clang = shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe"
         if not os.path.isfile(clang):
             raise unittest.SkipTest("no clang-cl")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         patch = PATCH.read_text(encoding="utf-8")
         # Compile the actual function added to the runtime, without loading the game,

@@ -99,10 +99,39 @@ class RuntimeForThisPc(unittest.TestCase):
 
 
 def find_clang_bin():
+    explicit = os.environ.get("CLANG_CL")
+    if explicit:
+        if not os.path.isfile(explicit):
+            raise AssertionError(f"CLANG_CL does not name a compiler: {explicit}")
+        return os.path.dirname(explicit)
+    clang = shutil.which("clang-cl")
+    if clang:
+        return os.path.dirname(clang)
     for d in (os.path.join(ROOT, "toolchain", "llvm", "bin"), r"C:\Program Files\LLVM\bin"):
         if os.path.isfile(os.path.join(d, "clang-cl.exe")):
             return d
     return None
+
+
+class CompilerSelection(unittest.TestCase):
+    def test_explicit_ci_compiler_wins_over_installed_copies(self):
+        compiler = os.path.join(ROOT, "build", "pinned-llvm", "bin", "clang-cl.exe")
+        with mock.patch.dict(os.environ, {"CLANG_CL": compiler}), \
+                mock.patch.object(os.path, "isfile", return_value=True), \
+                mock.patch.object(shutil, "which", return_value="old-clang-cl.exe"):
+            self.assertEqual(find_clang_bin(), os.path.dirname(compiler))
+
+    def test_path_compiler_wins_over_installed_copies(self):
+        compiler = os.path.join(ROOT, "build", "path-llvm", "bin", "clang-cl.exe")
+        with mock.patch.dict(os.environ, {"CLANG_CL": ""}), \
+                mock.patch.object(shutil, "which", return_value=compiler):
+            self.assertEqual(find_clang_bin(), os.path.dirname(compiler))
+
+    def test_invalid_explicit_compiler_is_an_error(self):
+        with mock.patch.dict(os.environ, {"CLANG_CL": "no-such-ci-compiler.exe"}), \
+                mock.patch.object(os.path, "isfile", return_value=False):
+            with self.assertRaisesRegex(AssertionError, "CLANG_CL does not name a compiler"):
+                find_clang_bin()
 
 
 @unittest.skipUnless(os.name == "nt" and find_clang_bin(), "needs clang-cl on Windows")
@@ -326,9 +355,18 @@ class NormalBuildUnchanged(unittest.TestCase):
             for side in ("old", "new"):
                 shutil.copytree(os.path.join(tree, "runtime", "spu"), os.path.join(tmp, side, "runtime", "spu"),
                                 ignore=shutil.ignore_patterns("tests", "*.c", "*.cpp"))
+            # TEMP can be inside this checkout. Give the fixture its own root:
+            # otherwise git apply discovers the ancestor repository and can
+            # silently skip paths outside this nested working-directory prefix.
+            r = subprocess.run(["git", "init", "-q"], cwd=os.path.join(tmp, "old"),
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
             r = subprocess.run(["git", "apply", "-R", "--include=runtime/spu/spu_helpers.h", patch],
                                cwd=os.path.join(tmp, "old"), capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
+            with open(os.path.join(tmp, "old", "runtime", "spu", "spu_helpers.h"), "rb") as old, \
+                    open(os.path.join(tmp, "new", "runtime", "spu", "spu_helpers.h"), "rb") as new:
+                self.assertNotEqual(old.read(), new.read(), "the reverse patch must change the fixture header")
             src = os.path.join(tmp, "t.c")
             with open(src, "w") as f:
                 f.write('#include "spu_helpers.h"\n')

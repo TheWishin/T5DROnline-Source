@@ -60,6 +60,7 @@ class ServerThread:
         self.loop = proto.new_event_loop()
         self.srv = None
         self.thread = threading.Thread(target=self._run, daemon=True)
+        self._constructed = threading.Event()
         self._ready = threading.Event()
         self._startup_error = None
 
@@ -67,6 +68,7 @@ class ServerThread:
         asyncio.set_event_loop(self.loop)
         try:
             self.srv = LobbyServer(self.cfg)
+            self._constructed.set()
             self.loop.run_until_complete(self.srv.start())
         except BaseException as error:
             # LobbyServer.start() cleans up a partial startup before raising.
@@ -76,6 +78,7 @@ class ServerThread:
             try:
                 self.loop.close()
             finally:
+                self._constructed.set()
                 self._ready.set()
             return
         self._ready.set()
@@ -83,6 +86,10 @@ class ServerThread:
 
     def start(self):
         self.thread.start()
+        # File-backed Store creation performs synchronous, durable schema IO.
+        # It is not a socket-start latency test. Let the enclosing ci_unittest
+        # process deadline bound construction, then retain the listener bound.
+        self._constructed.wait()
         if not self._ready.wait(10):
             raise RuntimeError("server did not start")
         if self._startup_error is not None:

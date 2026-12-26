@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 from test_clips_ring import ROOT, PATCH, find_vcvars
+from helpers import NativeTemporaryDirectory
 
 
 def live_section():
@@ -51,7 +52,7 @@ class LiveClipWiring(unittest.TestCase):
         release = source[start:end]
         scratch = ROOT / "build/clips/live-tests"
         scratch.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=scratch) as directory:
+        with NativeTemporaryDirectory(dir=scratch) as directory:
             work = Path(directory)
             (work / "clips_live_release.h").write_text(declarations + release, encoding="utf-8")
             clang = shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe"

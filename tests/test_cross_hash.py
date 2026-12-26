@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 
 
@@ -18,7 +18,7 @@ class CrossHash(unittest.TestCase):
         clang = shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe"
         if not vcvars or not os.path.isfile(clang):
             raise unittest.SkipTest("no clang-cl / Visual Studio build tools")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.exe = os.path.join(cls.tmp.name, "cross_hash_test.exe")
         src = os.path.join(ROOT, "tests", "c", "cross_hash_test.cpp")

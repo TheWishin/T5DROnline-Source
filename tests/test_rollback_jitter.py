@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT, load_tool
+from helpers import ROOT, load_tool, NativeTemporaryDirectory
 
 report = load_tool("rollback_jitter_report")
 
@@ -44,7 +44,7 @@ class Policy(unittest.TestCase):
         # Same compiler discovery as the existing no-game C++ harnesses.
         from test_always_left import compiler, build
         vcvars, clang = compiler()
-        with tempfile.TemporaryDirectory() as directory:
+        with NativeTemporaryDirectory() as directory:
             exe = os.path.join(directory, "rollback_delay_test.exe")
             build(vcvars, clang, os.path.join(ROOT, "tests", "c", "rollback_delay_test.cpp"),
                   exe, "/std:c++17 /EHsc")

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from helpers import NativeTemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -59,7 +60,7 @@ int main(int argc,char** argv) {
                 self.skipTest("requires clang-cl and Visual Studio build tools")
         elif not compiler:
             self.skipTest("requires a C++17 compiler")
-        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as directory:
+        with NativeTemporaryDirectory(dir=ROOT / "tests") as directory:
             work = Path(directory)
             src = work / "audio.cpp"
             src.write_text(source, encoding="utf-8")

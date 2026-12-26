@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 PATCH = os.path.join(ROOT, "patches", "ps3recomp", "0114-vmx-four-lanes.patch")
 
@@ -69,7 +69,7 @@ class Bits(unittest.TestCase):
             raise unittest.SkipTest("no clang-cl")
 
     def setUp(self):
-        self._td = tempfile.TemporaryDirectory()
+        self._td = NativeTemporaryDirectory()
         self.tmp = self._td.name
         self.addCleanup(self._td.cleanup)
 

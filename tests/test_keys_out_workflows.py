@@ -125,6 +125,7 @@ class CiWorkflow(unittest.TestCase):
         st = self.steps[k]
         self.assertEqual(st.shell, "bash", "under PowerShell \"$GUARD_RANGE\" is an unset PowerShell variable")
         lines = [ln.strip() for ln in st.run.splitlines() if ln.strip()]
+        self.assertEqual(lines.pop(0), "set -e", "a failed value guard must stop the step")
         self.assertEqual(lines[0], GUARD_UPSTREAM)
         self.assertTrue(lines[1].startswith('if [ -z "$GUARD_RANGE" ]; then') and lines[1].endswith("exit 1; fi"),
                         lines[1])
@@ -163,7 +164,8 @@ class CiBashBodies(unittest.TestCase):
             gh_env = os.path.join(tmp, "github_env")
             open(gh_env, "w").close()
             script = os.path.join(tmp, "step.sh")
-            stub = 'python() { printf "%s\\n" "$*" >> "$CALLS"; }\n'
+            stub = ('python() { printf "%s\\n" "$*" >> "$CALLS"; '
+                    'return "${T5DR_TEST_PYTHON_STATUS:-0}"; }\n')
             with open(script, "w", encoding="utf-8", newline="\n") as f:
                 f.write(stub + body)
             e = {k: v for k, v in os.environ.items() if k not in ("GUARD_RANGE",)}
@@ -201,6 +203,12 @@ class CiBashBodies(unittest.TestCase):
             self.assertIn("::error::no commit range", r.stdout)
             self.assertEqual(calls, ["tools/check_no_game_data.py --upstream deps/ps3recomp"],
                              "the history check never runs with an empty range")
+
+    def test_failed_tracked_value_guard_stops_before_history(self):
+        r, calls, _ = self.run_body(self.keys_body, {"GUARD_RANGE": "aaa..bbb", "T5DR_TEST_PYTHON_STATUS": "7"})
+        self.assertEqual(r.returncode, 7)
+        self.assertEqual(calls, ["tools/check_no_game_data.py --upstream deps/ps3recomp"],
+                         "a failed guard must not be hidden by a later successful command")
 
 
 class ReleaseWorkflow(unittest.TestCase):

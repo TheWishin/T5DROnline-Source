@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 class FirstBlock(unittest.TestCase):
     def test_native_prefix_guard(self):
@@ -12,7 +12,7 @@ class FirstBlock(unittest.TestCase):
         vcvars = find_vcvars()
         clang = shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe"
         if not vcvars or not os.path.isfile(clang): self.skipTest("no native compiler")
-        with tempfile.TemporaryDirectory() as directory:
+        with NativeTemporaryDirectory() as directory:
             exe = os.path.join(directory, "first_block_hash_test.exe")
             obj = os.path.join(directory, "first_block_hash_test.obj")
             src = os.path.join(ROOT, "tests", "c", "first_block_hash_test.cpp")

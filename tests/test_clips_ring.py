@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from helpers import NativeTemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "patches/ps3recomp/0119-clips.patch"
@@ -43,7 +44,7 @@ class ClipsRing(unittest.TestCase):
         # All compiler output and executable artifacts stay in this worktree.
         scratch = ROOT / "build/clips/ring-tests"
         scratch.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=scratch) as temporary:
+        with NativeTemporaryDirectory(dir=scratch) as temporary:
             tmp = Path(temporary)
             (tmp / "rsx_clips_ring.h").write_text(ring_header(), encoding="utf-8")
             source = ROOT / "tests/c/clips_ring_test.cpp"

@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 
 class LatencyWriter(unittest.TestCase):
@@ -103,7 +103,7 @@ int main(void) {
     return 0;
 }
 '''
-        with tempfile.TemporaryDirectory() as folder:
+        with NativeTemporaryDirectory() as folder:
             tmp = Path(folder)
             (tmp / "driver.c").write_text(driver, encoding="utf-8")
             vcvars = Path(r"C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat")

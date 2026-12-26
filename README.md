@@ -256,6 +256,10 @@ It is game data. Do not share it. To uninstall, delete the whole folder.
     after about 50 fights, a few Arcade runs) are there in Arcade, VS, Practice
     and the rest, without clearing Arcade. Your save is not changed: switched off, the
     game is as before.
+  - **Arcade Mode with the Tekken 5 stages**: offline Arcade gives each opponent
+    an associated Tekken 5 stage with that stage's own music, with Jinpachi on the
+    Final Stage. The associations were created for this option; ending movies
+    are not shown.
   - **Unlock Jinpachi and Random select**: the character select has Jinpachi
     (top row, right end) and the random cell (top row, left end) without
     clearing Arcade. Your save is not changed. Online you do not need it: casual

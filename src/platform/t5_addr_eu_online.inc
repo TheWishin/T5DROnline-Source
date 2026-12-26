@@ -10,6 +10,8 @@ static constexpr Span kEuOnline[] = {
     { 0x00019944u, 0x2A0u, 0x000199CCu },   /* code: function 19944, same instructions (masked), 168 words */
     { 0x00039964u, 0xF0u, 0x00039D34u },   /* code: function 39964, same instructions (masked), 60 words */
     { 0x0004E9DCu, 0x64u, 0x0004EE4Cu },   /* code: function 4E9DC, same instructions (masked), 25 words */
+    { 0x00053C88u, 0x370u, 0x000540F8u },   /* code: unique matched encounter setup, 220 masked words; CPU remains +0x27; same run pointer has position +0x30 in matched init 5DB14/5DDB0 and advance 53104/53574 */
+    { 0x0006146Cu, 0x1Cu, 0x000616F4u },   /* code: matched music getter, same 7 masked words; both read stage*16 +12 */
     { 0x00066784u, 0x60u, 0x00066A0Cu },   /* code: function 66784, same instructions (masked), 24 words */
     { 0x00080F10u, 0x2Cu, 0x00081298u },   /* code: function 80F10, same instructions (masked), 11 words */
     { 0x000816D4u, 0xD0u, 0x000817CCu },   /* code: function 816D4, same instructions (masked), 52 words */
@@ -19,6 +21,7 @@ static constexpr Span kEuOnline[] = {
     { 0x0009DC04u, 0x24u, 0x0009F130u },   /* code: function 9DC04, same instructions (masked), 9 words */
     { 0x000A25A8u, 0x6Cu, 0x000A3AD4u },   /* code: function A25A8, same instructions (masked), 27 words */
     { 0x000A9140u, 0x140u, 0x000AA66Cu },   /* code: function A9140, same instructions (masked), 80 words */
+    { 0x000AAFECu, 0x140u, 0x000AC5C8u },   /* code: matched stream dispatcher, same 80 masked words; channel 2 and music arguments unchanged */
     { 0x000AC594u, 0x1D8u, 0x000ADB70u },   /* code: function AC594, same instructions (masked), 118 words */
     { 0x000DB2A4u, 0x5ECu, 0x000DCB28u },   /* code: function DB2A4, same instructions (masked), 379 words */
     { 0x000E859Cu, 0x2Cu, 0x000E9EB0u },   /* code: function E859C, same instructions (masked), 11 words */
@@ -101,6 +104,7 @@ static constexpr Span kEuOnline[] = {
     { 0x003AFC3Cu, 0x4u, 0x003BF2E0u },   /* code: entry; every aligned call site (130) calls it there */
     { 0x003C6F00u, 0x20u, 0x003D7684u },   /* code: function 3C6F00, same instructions (masked), 8 words */
     { 0x003C6F20u, 0x20u, 0x003D76A4u },   /* code: function 3C6F20, same instructions (masked), 8 words */
+    { 0x004410BCu, 0x4u, 0x004510C4u },   /* data: descriptor base paired 5x from own TOC loads; getters 6146C/616F4 both use stage*16 +12 */
     { 0x004686E4u, 0x4u, 0x004791A8u },   /* TOC slot: the same r2-relative load in 2 aligned instruction(s) */
     { 0x004686E8u, 0x4u, 0x004791ACu },   /* TOC slot: the same r2-relative load in 28 aligned instruction(s) */
     { 0x004686ECu, 0x4u, 0x004791B0u },   /* TOC slot: the same r2-relative load in 2 aligned instruction(s) */
@@ -121,9 +125,10 @@ static constexpr Span kEuOnline[] = {
     { 0x10088F10u, 0x4u, 0x1008974Cu },   /* data: this word, paired 35x (+0x83C) */
     { 0x10088F88u, 0x4u, 0x100897C8u },   /* data: this word, paired 25x (+0x840) */
     { 0x10088F8Cu, 0x4u, 0x100897CCu },   /* data: this word, paired 32x (+0x840) */
-    { 0x1008EB80u, 0x550u, 0x1008F388u },   /* data: +0x808 from 1008EB80 (4x) to 1008F0CC (3x) */
+    { 0x1008EB80u, 0x550u, 0x1008F388u },   /* data: +0x808 from 1008EB80 (4x) to 1008F0CC (3x); own-code pairs also prove battle type 1008EBAC (506x), scene 1008F074 (40x), stage 1008F088 (62x) */
     { 0x1008F0D0u, 0x347Cu, 0x1008F8E0u },   /* data: +0x810 from 1008F0D0 (221x) to 10092548 (1x) */
     { 0x1009322Cu, 0x4u, 0x10093A3Cu },   /* data: this word, paired 12x (+0x810) */
+    { 0x10093F50u, 0x8u, 0x10094760u },   /* data: selected models; paired getters 5AB2C/5ADC8 and setters 5AB44/5ADE0 load their own TOC base, both use index*4 lwzx/stwx */
     { 0x10093F58u, 0x4u, 0x10094768u },   /* data: this word, paired 1x (+0x810) */
     { 0x1009442Cu, 0x4u, 0x10094C3Cu },   /* data: this word, paired 3x (+0x810) */
     { 0x100947A8u, 0x104u, 0x10094FB8u },   /* data: +0x810 from 100947A8 (4x) to 100948A8 (3x) */

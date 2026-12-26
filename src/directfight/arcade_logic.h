@@ -8,6 +8,10 @@ namespace arcade {
 
 constexpr bool allowed(bool enabled, bool blocked) { return enabled && !blocked; }
 
+// Arcade's type also covers a local challenger match. Only one human means
+// the selected opponent belongs to the CPU ladder and retry state may change.
+constexpr bool single_human(unsigned humans) { return humans == 1; }
+
 /* A themed home for each regular character in the public character-id order.
  * DR newcomers use the same themed fallback. Jinpachi is handled separately. */
 constexpr int kHome[] = {

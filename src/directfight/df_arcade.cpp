@@ -48,13 +48,24 @@ void h_setup(ppu_context* ctx)
 {
     const uint32_t run = (uint32_t)ctx->gpr[4];
     o_setup(ctx);
-    if (blocked() || !run || !vm_base || (uint32_t)ctx->gpr[3] != 1 ||
+    if (!run || !vm_base || (uint32_t)ctx->gpr[3] != 1 ||
         df::rd32(T5A(0x1008EBAC)) != 0 || df::rd32(T5A(0x1008F074)) != 3) return;
+    // Both programs retain the human-count byte at +0x24. A challenger keeps
+    // game type 0, but has no CPU opponent; leave the interrupted ladder's
+    // stage/retry memory intact until its one-human fight resumes.
+    const uint32_t humans = df::rd8(run + 0x24);
+    if (!arcade::single_human(humans)) {
+        if (g_trace || g_enabled)
+            df::note("arcade-t5: ignored setup run 0x%08X humans %u (requires exactly one human); stage and retry state unchanged",
+                     run, humans);
+        return;
+    }
+    if (blocked()) return;
     const uint32_t cpu = df::rd8(run + 0x27);
     if (cpu > 1) return;
     // The fixed live fighter blocks are populated later by loading. Use the
     // selected-model array read by the native 0x5AB2C at this boundary.
-    const uint32_t model = df::rd32(T5_US(0x10093F50) + cpu * 4);
+    const uint32_t model = df::rd32(T5A(0x10093F50) + cpu * 4);
     const int opponent = model >= 0x51 && model <= 0x53 ? 35 : df::model_char((int)model);
     const uint32_t position = df::rd32(run + 0x30);
     const uint32_t picked = df::rd32(T5A(0x1008F088));
@@ -90,7 +101,7 @@ void h_stream(ppu_context* ctx)
         // This also proves the actual stream selection when the tiny getter's
         // optimized host prologue cannot be detoured on this compiler.
         if (stage < 38) {
-            const uint32_t expected = df::rd32(T5_US(0x004410BC) + stage * 16 + 12);
+            const uint32_t expected = df::rd32(T5A(0x004410BC) + stage * 16 + 12);
             df::note("arcade-t5: music stream channel %u id %u stage %u expected %u match %d",
                      channel, music, stage, expected, music == expected);
             if (music == expected)
@@ -119,20 +130,20 @@ extern "C" void t5_arcade_install(void)
         df::note("arcade-t5: ignored -- online, replay or direct-fight process");
         return;
     }
-    // New entry points lack proven spans in t5_addr_eu_online.inc.
-    if (!t5game::us_only("Arcade Tekken 5 stages")) return;
-    if (!rb::detour(T5_US(0x0004E9DC), h_start, &o_start) ||
-        !rb::detour(T5_US(0x00053C88), h_setup, &o_setup)) {
+    // Both Online programs have code-proven spans and the same run fields.
+    if (!t5game::hooks_ok("Arcade Tekken 5 stages")) return;
+    if (!rb::detour(T5A(0x0004E9DC), h_start, &o_start) ||
+        !rb::detour(T5A(0x00053C88), h_setup, &o_setup)) {
         df::note("arcade-t5: off -- setup entry is not detourable");
         return;
     }
     if (g_trace) {
-        const bool music = rb::detour(T5_US(0x0006146C), h_music, &o_music);
-        const bool stream = rb::detour(T5_US(0x000AAFEC), h_stream, &o_stream);
+        const bool music = rb::detour(T5A(0x0006146C), h_music, &o_music);
+        const bool stream = rb::detour(T5A(0x000AAFEC), h_stream, &o_stream);
         df::note("arcade-t5: music tracing getter %d stream %d", music, stream);
     }
-    df::note("arcade-t5: %s; setup 0x053C88 before stage loading; save unchanged by the switch",
-             g_enabled ? "on (offline Arcade only)" : "trace only (native stages)");
+    df::note("arcade-t5: %s; setup 0x%06X before stage loading; save unchanged by the switch",
+             g_enabled ? "on (offline Arcade only)" : "trace only (native stages)", T5A(0x00053C88));
 }
 
 namespace {

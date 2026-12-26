@@ -30,6 +30,21 @@ SELECTION = re.compile(r"arcade-t5: selection (\d+) run 0x([0-9A-Fa-f]+) positio
                        r"model (\d+) picked (\d+) -> stage (\d+) previous (-?\d+) retry (\d+) enabled (\d+)")
 
 
+def guest_address(address, program="us", size=1):
+    """Use the production evidence spans; never infer a missing EU shift."""
+    if program == "us":
+        return address
+    if program != "eu-online":
+        raise ValueError("unsupported Arcade check program")
+    source = (ROOT / "src" / "platform" / "t5_addr_eu_online.inc").read_text(encoding="utf-8")
+    source = source.split("static constexpr Span kEuOnline[] = {", 1)[1].split("};", 1)[0]
+    for us, length, eu in re.findall(r"\{\s*0x([0-9A-Fa-f]+)u,\s*0x([0-9A-Fa-f]+)u,\s*0x([0-9A-Fa-f]+)u\s*\}", source):
+        us, length, eu = int(us, 16), int(length, 16), int(eu, 16)
+        if size > 0 and us <= address and address + size <= us + length:
+            return eu + address - us
+    raise ValueError(f"no proven EU Online span for 0x{address:08X} (+0x{size:X})")
+
+
 def native_vm_rva(text):
     preferred = re.search(r"Preferred load address is\s+([0-9A-Fa-f]+)", text)
     symbol = re.search(r"^\s*[0-9A-Fa-f]+:[0-9A-Fa-f]+\s+_?vm_base\s+([0-9A-Fa-f]+)\b", text, re.M)
@@ -43,9 +58,10 @@ def native_vm_rva(text):
 
 class ChildHealth:
     """Documented health pokes, bounded to the process launched by this tool."""
-    def __init__(self, process, exe):
+    def __init__(self, process, exe, program="us"):
         from ctypes import wintypes as w
         self.handle = int(process._handle)
+        self.program = program
         self.k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         self.k32.ReadProcessMemory.argtypes = [w.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t,
                                                ctypes.POINTER(ctypes.c_size_t)]
@@ -72,7 +88,8 @@ class ChildHealth:
     def health(self, side, value):
         if side not in (0, 1) or not 0 <= value <= 145:
             raise ValueError("only P1/P2 current health, 0..145, may be poked")
-        address = self.vm + (0x100906EC if side == 0 else 0x10090FBC)
+        address = self.vm + guest_address(0x100906EC if side == 0 else 0x10090FBC,
+                                          getattr(self, "program", "us"), 2)
         data = value.to_bytes(2, "big")
         buffer = ctypes.create_string_buffer(data)
         done = ctypes.c_size_t()
@@ -87,12 +104,13 @@ class ArcadeGame(Game):
         return argv, env, cwd
 
 
-def private_environment(out, vfs, enabled, seconds, health_pokes=True):
+def private_environment(out, vfs, enabled, seconds, health_pokes=True, program="us"):
     """Explicit isolation wins over every inherited game/session setting."""
     out, vfs = Path(out), Path(vfs)
-    private = out / "vfs" / "dev_hdd0" / "game" / "NPUB30009" / "USRDIR"
+    title = "NPEA00019" if program == "eu-online" else "NPUB30009"
+    private = out / "vfs" / "dev_hdd0" / "game" / title / "USRDIR"
     private.mkdir(parents=True, exist_ok=True)
-    source = vfs / "dev_hdd0" / "game" / "NPUB30009" / "USRDIR"
+    source = vfs / "dev_hdd0" / "game" / title / "USRDIR"
     for src in source.iterdir():
         if not src.is_file():
             continue
@@ -111,22 +129,28 @@ def private_environment(out, vfs, enabled, seconds, health_pokes=True):
     # low half of 16.16 health stays untouched, so 1 health still needs a hit.
     end_frame = min(30000, int(seconds * 65) + 6000)
     pokes = []
+    p1 = guest_address(0x100906EC, program, 2)
+    p2 = guest_address(0x10090FBC, program, 2)
     for f in range(900, end_frame, 120):
-        pokes.extend((f"{f}:10090FBC:2:1", f"{f}:100906EC:2:91"))
+        pokes.extend((f"{f}:{p2:X}:2:1", f"{f}:{p1:X}:2:91"))
     env.update({
         "PS3_VFS_ROOT": str(vfs), "PS3_HDD0_ROOT": str(out / "vfs" / "dev_hdd0"),
         "PS3_AUDIO_MUTE": "1", "PS3_WINDOW_BACKGROUND": "1", "PS3_NET_BIND": "127.0.0.1",
         "T5_ARCADE_T5_STAGES": "1" if enabled else "0", "T5_ARCADE_T5_TRACE": "1",
         "T5_DF_PROBE": "1", "T5_DF_LOG": str(out / "df_frames.log"),
-        "T5_DF_WATCH": "1008EBAC,1008F074,1008F088,10053A08,1008EBD8,100906EC,10090FBC",
+        "T5_DF_WATCH": ",".join(f"{guest_address(a, program, 4):X}" for a in
+                                 (0x1008EBAC, 0x1008F074, 0x1008F088, 0x10053A08,
+                                  0x1008EBD8, 0x100906EC, 0x10090FBC)),
         "T5_DF_POKE": ",".join(pokes) if health_pokes else None, "PS3_PAD_LOG": "1",
         "RSX_SHADER_CACHE_DIR": str(ROOT / "build" / "arcade-shader-cache"),
     })
     return env
 
 
-def stage_events(text):
-    return [{"frame": int(f), "stage": int(s, 16)} for f, s in WATCH_STAGE.findall(text)
+def stage_events(text, program="us"):
+    address = guest_address(0x10053A08, program, 4)
+    pattern = re.compile(rf"frame (\d+): \[0x{address:08X}\] 0x[0-9A-F]+ -> 0x([0-9A-F]+)")
+    return [{"frame": int(f), "stage": int(s, 16)} for f, s in pattern.findall(text)
             if 0 <= int(s, 16) <= 34]
 
 
@@ -148,6 +172,11 @@ def confirmed_stream_ids(records, stage):
                    stream["id"] == stream["expected"]})
 
 
+def stream_records(text):
+    return [{"id": int(mid), "stage": int(stage), "expected": int(expected), "match": bool(int(match))}
+            for mid, stage, expected, match in STREAM.findall(text)]
+
+
 def save_snapshot(save_root):
     result = []
     for p in sorted(Path(save_root).rglob("SYS-DATA")):
@@ -159,12 +188,23 @@ def save_snapshot(save_root):
     return result
 
 
-def selected_opponent(memory, selection):
+def selected_opponent(memory, selection, program="us"):
     side = memory.read(memory.vm + int(selection["run"], 16) + 0x27, 1)[0]
     if side > 1:
         raise ValueError("loaded CPU side is outside P1/P2")
-    model = int.from_bytes(memory.read(memory.vm + 0x10093F50 + side * 4, 4), "big")
+    model = int.from_bytes(memory.read(memory.vm + guest_address(0x10093F50, program, 8) + side * 4, 4), "big")
     return {"cpu_side": side, "native_selected_model": model}
+
+
+def retry_snapshot(memory, selection, program="us"):
+    evidence = dict(selection, **selected_opponent(memory, selection, program))
+    if evidence["native_selected_model"] != selection["model"]:
+        raise ValueError("retry setup model disagrees with the native selected-model array")
+    evidence["loaded_stage"] = int.from_bytes(
+        memory.read(memory.vm + guest_address(0x10053A08, program, 4), 4), "big")
+    if evidence["loaded_stage"] != selection["stage"]:
+        raise ValueError("retry selected stage disagrees with loaded stage at fight HUD")
+    return evidence
 
 
 def save_evidence(g, shots, label):
@@ -185,11 +225,11 @@ def run(opts):
     shot_prefix = out.name
     out.mkdir(parents=True, exist_ok=True)
     env = private_environment(out, opts.vfs, opts.enabled, opts.seconds,
-                              health_pokes=not (opts.continue_once or opts.complete))
+                              health_pokes=not (opts.continue_once or opts.complete), program=opts.program)
     g = ArcadeGame(str(out), exe=opts.exe, root=str(ROOT), env=env, dump_every=30,
                    abort_hang=30, boot_timeout=90,
                    creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == "nt" else 0)
-    summary = {"enabled": opts.enabled, "requested_fights": opts.fights, "fights": [], "error": None,
+    summary = {"program": opts.program, "enabled": opts.enabled, "requested_fights": opts.fights, "fights": [], "error": None,
                "continued": False, "completed": False}
     try:
         g.start()
@@ -202,18 +242,20 @@ def run(opts):
         pick_mode(g, ARCADE, wait=3)
         if not start_fight(g):
             raise Abort("first Arcade fight not reached")
-        memory = ChildHealth(g.proc, opts.exe)
+        memory = ChildHealth(g.proc, opts.exe, opts.program)
         health = memory if opts.continue_once or opts.complete else None
         g.phase("arcade-fight-1", "fight")
         text = g.log_bytes().decode("utf-8", "replace")
-        events = stage_events(text)
+        events = stage_events(text, opts.program)
         if not events:
             raise Abort("no loaded-stage watch evidence")
         first = selections(text)
         if not first:
             raise Abort("no Arcade setup trace; cannot distinguish ladder fights from stage reloads")
         current = first[-1]
-        current.update(selected_opponent(memory, current))
+        current.update(selected_opponent(memory, current, opts.program))
+        if current["native_selected_model"] != current["model"]:
+            raise Abort("setup model disagrees with the native selected-model array")
         if current["stage"] != events[-1]["stage"]:
             raise Abort("selected stage disagrees with loaded stage at first fight")
         summary["initial_save"] = save_snapshot(env["PS3_SAVEDATA_DIR"])
@@ -246,11 +288,33 @@ def run(opts):
             text = g.log_bytes().decode("utf-8", "replace")
             selected = selections(text)
             if losing and selected and selected[-1]["retry"] and selection_key(selected[-1]) == seen_selection:
-                summary["continued"] = True
-                summary["continue_selection"] = selected[-1]
                 if selected[-1]["stage"] != summary["fights"][0]["stage"]:
                     raise Abort("continue changed the current encounter's stage")
-                g.event("continued", "same opponent/ladder position and stage after forced loss")
+                # Keep this retry pending while loading; no further forced-loss
+                # health pokes or inputs may leak into its new fight.
+                retry = selected[-1]
+                retry_log_end = list(SELECTION.finditer(text))[-1].end()
+                hud = g.wait_frame(lambda f: f.get("fight", {}).get("is_fight"), timeout=35)
+                if not hud:
+                    raise Abort("retry fight HUD not reached")
+                evidence = retry_snapshot(memory, retry, opts.program)
+                music_deadline = g.now() + 5
+                while True:
+                    after_retry = g.log_bytes().decode("utf-8", "replace")[retry_log_end:]
+                    evidence["streams"] = stream_records(after_retry)
+                    evidence["stream_ids"] = confirmed_stream_ids(evidence["streams"], retry["stage"])
+                    if evidence["stream_ids"]:
+                        break
+                    if g.now() >= music_deadline:
+                        raise Abort("no matching native music stream after retry selection")
+                    g.wait(0.25)
+                evidence["hud"] = {"t": hud["t"], "file": hud.get("file")}
+                evidence["shot"] = save_evidence(g, Path(opts.shots), f"{shot_prefix}-retry")
+                if not evidence["shot"]:
+                    raise Abort("retry fight picture not recorded")
+                summary["continue_selection"] = evidence
+                summary["continued"] = True
+                g.event("continued", "retry HUD, native model, loaded stage and new music stream confirmed")
             modes = re.findall(r"frame (\d+): mode cur=(\d+)", text)
             if opts.complete and any(f["opponent"] == 35 for f in summary["fights"]) and modes and modes[-1][1] == "1":
                 summary["completed"] = True
@@ -261,7 +325,7 @@ def run(opts):
             current = selected[-1]
             load_deadline = g.now() + 35
             while g.now() < load_deadline:
-                loaded = stage_events(g.log_bytes().decode("utf-8", "replace"))
+                loaded = stage_events(g.log_bytes().decode("utf-8", "replace"), opts.program)
                 if loaded and loaded[-1]["frame"] > seen_frame and loaded[-1]["stage"] == current["stage"]:
                     break
                 g.wait(0.25)
@@ -271,11 +335,13 @@ def run(opts):
                 continue
             # Loading may briefly clear the stage word. Keep the final value
             # seen by the time the fight HUD appears, not that transient zero.
-            event = stage_events(g.log_bytes().decode("utf-8", "replace"))[-1]
+            event = stage_events(g.log_bytes().decode("utf-8", "replace"), opts.program)[-1]
             seen_frame = event["frame"]
             if event["stage"] != current["stage"]:
                 raise Abort("selected stage disagrees with loaded stage at fight HUD")
-            current.update(selected_opponent(memory, current))
+            current.update(selected_opponent(memory, current, opts.program))
+            if current["native_selected_model"] != current["model"]:
+                raise Abort("setup model disagrees with the native selected-model array")
             seen_selection = selection_key(current)
             n = len(summary["fights"]) + 1
             g.phase(f"arcade-fight-{n}", "fight")
@@ -283,8 +349,7 @@ def run(opts):
         summary["music_log"] = WATCH_MUSIC.findall(g.log_bytes().decode("utf-8", "replace"))
         summary["music"] = [{"stage": int(stage), "id": int(mid)}
                             for stage, mid in MUSIC.findall(g.log_bytes().decode("utf-8", "replace"))]
-        summary["streams"] = [{"id": int(mid), "stage": int(stage), "expected": int(expected), "match": bool(int(match))}
-                              for mid, stage, expected, match in STREAM.findall(g.log_bytes().decode("utf-8", "replace"))]
+        summary["streams"] = stream_records(g.log_bytes().decode("utf-8", "replace"))
         summary["selection_log"] = [line for line in g.log_bytes().decode("utf-8", "replace").splitlines()
                                     if "arcade-t5:" in line]
         summary["pass"] = len(summary["fights"]) >= opts.fights
@@ -337,6 +402,7 @@ def main():
     p.add_argument("--exe", required=True)
     p.add_argument("--vfs", required=True)
     p.add_argument("--out", required=True)
+    p.add_argument("--program", choices=("us", "eu-online"), default="us")
     p.add_argument("--enabled", action="store_true")
     p.add_argument("--fights", type=int, default=3)
     p.add_argument("--seconds", type=float, default=360)

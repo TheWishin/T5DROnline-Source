@@ -12,7 +12,7 @@ texts to paste into the right group.
 
 MESSAGES = {
     "Arcade Mode with the Tekken 5 stages":
-        "Arcade-Modus mit den Tekken-5-Arenen",
+        "Arcade-Modus mit den Tekken-5-Stages",
     "OpenRecomp-FGC is open: you can be online in one launcher at a time.":
         "OpenRecomp-FGC ist geöffnet: Du kannst jeweils in einem Launcher online sein.",
     "Search stopped because the game is running in another launcher. You are still logged in.":

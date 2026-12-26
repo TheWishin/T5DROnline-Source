@@ -98,6 +98,70 @@ No timing claim follows from a build or a model test. The synthetic state harnes
 own blank VM and tests real snapshot/restore, exclusion changes, preserved live bytes and rejected
 truncation/bad page maps; it contains no game data.
 
+## Replay-lag follow-up (issue 35)
+
+The former unmeasured checkpoint-cost point is now measured. The released viewer paused at
+every 300-frame checkpoint; capture, a second full-state copy and compression ran synchronously
+on the game thread. On eight processors, the common steady-window medians are:
+
+| Metric | Released viewer | Released plain | Patched viewer |
+|---|---:|---:|---:|
+| Game-thread cycle-equivalent CPU | 1,262.083 ms | 3.939 ms | 4.908 ms |
+| Release-to-flip wall | 1,315.824 ms | 4.244 ms | 5.759 ms |
+| Frame interval | 1,359.013 ms | 16.514 ms | 17.932 ms |
+| Isolated copy/serialization | Not isolated | N/A | Not timed (profile OFF) |
+
+The primary profile-OFF common window has nine released checkpoint positions and eight patched
+periodic captures: 8/8 future virtual deadlines met, maximum release-to-flip 6.253 ms. Separate
+instrumented captures measured seven periodic delta copies at 0.524..1.244 ms. Game-thread CPU is calibrated
+cycle-equivalent `PS3_GAME_THREAD_LOG` time, while worker codec CPU uses GetThreadTimes.
+The first full copy took 8.940 ms; functional seek-forced full copies reached 9.560 ms. Live
+start-capsule full copies remained 4.462..13.208 ms under pair load. Full-copy costs and visible
+frame deadlines therefore remain limitations, despite the sub-millisecond steady delta path.
+
+The game thread serializes once into initialized reusable storage and captures dirty pages
+without consuming rollback's write watch. One BelowNormal worker materializes each packet into
+its owned full baseline, then produces independent quality-5 compressed checkpoints; eviction
+cannot break a delta chain. Frame APIs try-lock and swap ownership. One immutable pending capture
+keeps its original frame through contention. Fixed retirement queues move large frees off-thread;
+metadata capacity is reused. Atomic generation/stop tokens cancel obsolete compression, and
+callback ownership preserves the baseline through shutdown/join. Command/status files use a
+separate bounded I/O worker. Recording/capsules retain their original quality-8 compressor;
+start-capsule ownership moves to the writer without a second full copy. No runtime patch.
+
+The quality-5 experiment on the same local 103,329,604-byte snapshot used about 30% less actual
+calling-thread CPU with about 0.3% more packed bytes than quality 8. Two full-capacity raw buffers,
+eight independent packed entries and bounded in-flight/retirement scratch remain budgeted.
+The eight-entry plus seek stress private peak was 2.049 GiB, versus released regular-viewer
+1.924 GiB; different workloads do not establish a matched reduction. Actual 4-GB hardware is
+untested. Background presentation was OCCLUDED with no eligible visible display samples. A
+167.233-ms wall outlier and adjacent slow ordinary frames have no proven causal attribution;
+the separate profile-OFF pass found no comparable periodic checkpoint stall in its eight-event
+window. This does not identify the earlier outlier's cause. Strict zero visible vblank misses
+remain unproven. Primary timing evidence: `build/no-profile-timing.json`; its intentional partial
+quit is not a full identical-playback verdict.
+
+Final replay-family tests: 128 total, 121 pass, seven missing-Tcl GUI skips; the latest pure
+6/6 probe rerun overlaps that family. Controls prove eight-entry eviction, busy seek, round
+jumps, exact steps/speeds and busy quit with 449 hashes/zero mismatches and identical verdict.
+P1/P2 takeover preserves the expected unverified provenance after return to recorded inputs;
+its branch verdict is intentionally not identical. Both fresh two-match pairs have zero
+mismatching frames. Both full-session viewers are identical (rollback 69 hashes/3 sync points;
+lockstep 61 hashes/19 sync points). Independent rollback match-2 controls passed with
+36 hashes/zero mismatches, identical result and seven capsule-proof checks; the initial restore
+at 2244 preceded the first probe seek. Independent lockstep match-2 controls passed with
+37 hashes/zero mismatches, identical and seven capsule-proof checks; initial restore 2223
+preceded the probe seek. Both capsule cases quit cleanly while checkpoint work was busy.
+
+Evidence and exact scopes: [REPLAYS.md](REPLAYS.md#checkpoint-cost-and-threads),
+`build/after-viewer-matrix-final/`, `build/qa-rollback-final/`, and
+`build/qa-lockstep-final/full-viewer-clean/result.json`. The clean lockstep full viewer is a
+shared-load functional check; timing/pairs/controls/takeover reserved all three heavy slots.
+The profile-OFF eight-entry/eviction run peaked at 1.810 GiB sampled private memory, while the
+longer seek stress remained 2.049 GiB; run lengths and workloads differ. Every intermediate/
+failed/superseded run remains in `build/REPLAY_LAG_REPORT.md` and
+`build/run-index.json`. The original replay2 sections below retain their historical state.
+
 ## Exact real-game gates
 
 Completed subsets are recorded above; do not repeat unchanged successful gates just to broaden

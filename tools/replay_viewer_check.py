@@ -71,6 +71,14 @@ def validate_status(data):
     provenance = data.get("unverified_from")
     if provenance is not None and (type(provenance) is not int or not 0 <= provenance <= 0xFFFFFFFF):
         raise ProbeError("invalid unverified provenance")
+    if "checkpoint_busy" in data and type(data["checkpoint_busy"]) is not bool:
+        raise ProbeError("invalid checkpoint worker state")
+    if "checkpoints" in data:
+        frames = data["checkpoints"]
+        if (not isinstance(frames, list) or len(frames) > 8 or
+                any(type(f) is not int or not 0 <= f <= data["end"] for f in frames) or
+                any(a >= b for a, b in zip(frames, frames[1:]))):
+            raise ProbeError("invalid checkpoint index")
     return data
 
 
@@ -137,6 +145,7 @@ class Probe:
         self.last = None
         self._last_stamp = None
         self.speed_checks = []
+        self.checkpoint_checks = []
 
     def event(self, kind, **values):
         row = {"seconds": round(time.monotonic() - self.started, 3), "kind": kind, **values}
@@ -207,7 +216,71 @@ class Probe:
         self.event("check", label="clean quit", exit_code=0)
 
 
-def exercise(probe, scenario):
+def exercise_checkpoints(probe, paused):
+    """Require observable worker overlap and eviction; never infer them from time."""
+    if "checkpoint_busy" not in paused or "checkpoints" not in paused:
+        raise ProbeError("extended checks require checkpoint worker status fields")
+    origin = paused["start"]
+    probe.command("speed 1", "normal speed for checkpoint overlap", lambda s: s["paused"] and s["speed"] == 1)
+    probe.command("resume", "resume until checkpoint in flight", lambda s: not s["paused"])
+    busy = probe.wait("checkpoint in flight", lambda s: s.get("checkpoint_busy") is True and seekable(s))
+    probe.checkpoint_checks.append({"kind": "seek_while_checkpoint_busy", "frame": busy["frame"],
+                                    "target": origin, "checkpoint_busy": busy["checkpoint_busy"]})
+    paused = probe.seek(origin, "seek origin while checkpoint in flight")
+    probe.pause("pause while in-flight checkpoint finishes")
+    paused = probe.wait("checkpoint compression settled", lambda s:
+                        s["paused"] and not s["seeking"] and not s.get("checkpoint_busy"))
+    first_origin = paused["checkpoints"][0]
+    first_later = paused["checkpoints"][1] if len(paused["checkpoints"]) >= 2 else None
+    # A seek can leave newer complete checkpoints ahead of the current frame.
+    # Rejoin that frontier before filling the cache, and give each compression
+    # job time to publish while paused rather than racing it to the replay end.
+    frontier = paused["checkpoints"][-1] + 1
+    if frontier > paused["end"]:
+        raise ProbeError("fixture ends before the latest checkpoint's next input frame")
+    if paused["frame"] < frontier:
+        paused = probe.seek(frontier, "seek latest published checkpoint for cache fill")
+    probe.command("speed 0.5", "advance to checkpoint eviction", lambda s: s["paused"] and s["speed"] == 0.5)
+    while True:
+        frames = paused["checkpoints"]
+        if first_later is None and len(frames) >= 2:
+            first_later = frames[1]
+        if len(frames) == 8 and frames[0] == first_origin and frames[1] > first_later:
+            break
+        latest = frames[-1]
+        due = latest + 300
+        if due + 1 > paused["end"]:
+            raise ProbeError("fixture ends before another checkpoint can complete the eviction check")
+        if paused["frame"] < latest + 1:
+            paused = probe.seek(latest + 1, "rejoin latest cache frontier")
+        probe.command("resume", "resume next cache-fill slice", lambda s: not s["paused"])
+        advanced = probe.wait("capture next cache boundary " + str(due), lambda s:
+                              (s["frame"] >= due and (s.get("checkpoint_busy") or
+                               s["checkpoints"][-1] > latest)) or s["frame"] >= s["end"])
+        probe.pause("pause next cache-fill compression")
+        if advanced["frame"] >= advanced["end"] and advanced["checkpoints"][-1] <= latest and not advanced.get("checkpoint_busy"):
+            raise ProbeError("fixture ended before the next cache-fill checkpoint started")
+        paused = probe.wait("publish cache checkpoint after " + str(latest), lambda s:
+                            s["paused"] and not s["seeking"] and not s.get("checkpoint_busy") and
+                            s["checkpoints"][-1] > latest)
+    probe.checkpoint_checks.append({"kind": "eviction", "evicted_frame": first_later,
+                                    "checkpoints": paused["checkpoints"]})
+    paused = probe.seek(origin, "seek retained origin after eviction")
+    for delta in (600, -600):
+        target = min(paused["end"], max(origin, paused["frame"] + delta))
+        paused = probe.seek(target, "seek " + str(delta) + " after eviction")
+    marks = sorted({f for f in paused.get("rounds", []) if origin <= f <= paused["end"]})
+    if len(marks) < 2:
+        raise ProbeError("extended fixture requires at least two seekable round starts")
+    for number, target in enumerate(marks, 1):
+        paused = probe.seek(target, "round jump " + str(number) + " after eviction")
+        probe.checkpoint_checks.append({"kind": "round_jump", "target": target})
+    paused = probe.seek(paused["end"], "seek recorded end after eviction")
+    paused = probe.seek(origin, "return to origin after end seek")
+    return paused
+
+
+def exercise(probe, scenario, extended_checkpoints=False):
     ready = probe.wait("checkpoint ready", seekable)
     anchor = ready["start"]
     probe.wait("120 frames after checkpoint start", lambda s: seekable(s) and s["frame"] >= anchor + 120)
@@ -237,6 +310,8 @@ def exercise(probe, scenario):
         probe.speed_checks.append({"speed": speed, "from": start, "to": advanced["frame"], "functional_only": True})
     provenance = None
     if scenario == "controls":
+        if extended_checkpoints:
+            paused = exercise_checkpoints(probe, paused)
         probe.command("speed 4", "finish playback at 4x", lambda s: s["paused"] and s["speed"] == 4)
         probe.command("resume", "resume to recorded end", lambda s: not s["paused"])
         probe.wait("recorded end parked", lambda s: s["paused"] and s["frame"] >= s["end"] and not s["seeking"])
@@ -265,9 +340,13 @@ def main(argv=None):
     parser.add_argument("--build-id", default="", help="same build ID used to record start capsules")
     parser.add_argument("--timeout", type=float, default=900, help="whole-run timeout in seconds")
     parser.add_argument("--command-timeout", type=float, default=120, help="maximum seconds for each wait")
+    parser.add_argument("--extended-checkpoints", action="store_true",
+                        help="controls: require observed in-flight seek, eight-entry eviction, round/origin/end jumps")
     args = parser.parse_args(argv)
     if args.match < 1 or not math.isfinite(args.timeout) or args.timeout <= 0 or not math.isfinite(args.command_timeout) or args.command_timeout <= 0:
         parser.error("--match and both timeouts must be positive")
+    if args.extended_checkpoints and args.scenario != "controls":
+        parser.error("--extended-checkpoints requires --scenario controls")
     args.out = args.out.resolve()
     inherited = dict(os.environ)
     before = config_hash(inherited)
@@ -298,9 +377,10 @@ def main(argv=None):
             probe = Probe(args, process, events, commands, statuses)
             probe.event("start", pid=process.pid, scenario=args.scenario, functional_only=True)
             try:
-                provenance = exercise(probe, args.scenario)
+                provenance = exercise(probe, args.scenario, args.extended_checkpoints)
                 verdict = replays.read_result(str(args.out / "verdict.json"))
-                result.update(verdict=verdict, unverified_from=provenance, speed_checks=probe.speed_checks)
+                result.update(verdict=verdict, unverified_from=provenance, speed_checks=probe.speed_checks,
+                              checkpoint_checks=probe.checkpoint_checks)
                 verify_verdict(verdict, args.scenario, provenance)
                 result["ok"] = True
             except Exception as error:

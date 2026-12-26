@@ -11,6 +11,7 @@
 
 #include "rb.h"
 #include "rb_state.h"
+#include "../replay/copy.h"
 #include "../netplay/cross_hash.h"
 #include "../netplay/first_block_hash.h"
 #include "../platform/t5_addr.h"   /* T5A(): this program's address of a US address (EU Online) */
@@ -118,6 +119,8 @@ const Range kHashExclude[] = {
 };
 const size_t kHashExcludeN = sizeof kHashExclude / sizeof kHashExclude[0];
 static std::vector<Range> g_hash_exclude_dyn, g_exclude_dyn;
+static bool g_checkpoint_on = false, g_checkpoint_full = true, g_checkpoint_shared = true;
+static void checkpoint_invalidate() { if (g_checkpoint_on) g_checkpoint_full = true; }
 
 /* Pages the title's SPURS jobs fill completely (the vertex skinning's output
  * buffers: render data only the RSX reads) are not game state: left out of
@@ -178,6 +181,7 @@ bool state_add_exclude(uint32_t ea, uint32_t len)
     const uint32_t a = ea & ~0xFFFu, e = (ea + len + 0xFFFu) & ~0xFFFu;
     for (const Range& r : g_exclude_dyn) if (r.base == a && r.len == e - a) return false;
     g_exclude_dyn.push_back({ a, e - a });
+    checkpoint_invalidate();
     return true;
 }
 bool hash_excluded_page(uint32_t ea)
@@ -213,6 +217,18 @@ static constexpr uint32_t kPages = 1u << 20;
 static uint64_t* g_page_hash = nullptr;
 static uint64_t  g_hash = 0;
 static std::vector<void*> g_ww;
+/* A second observer of the rollback watch. Save returned pages before any
+ * reset/rollback exclusion discards them, including render and SPURS output. */
+static uint64_t g_checkpoint_dirty[kPages / 64] = {};
+static std::vector<void*> g_checkpoint_ww;
+static void checkpoint_mark(uint32_t ea)
+{
+    if (g_checkpoint_on) g_checkpoint_dirty[ea >> 18] |= 1ull << ((ea >> 12) & 63);
+}
+static bool checkpoint_dirty(uint32_t ea)
+{
+    return (g_checkpoint_dirty[ea >> 18] & (1ull << ((ea >> 12) & 63))) != 0;
+}
 
 static inline uint64_t mix(uint64_t x) { x ^= x >> 31; x *= 0x9E3779B97F4A7C15ull; x ^= x >> 29; return x; }
 static inline uint64_t weight(uint32_t pg) { return mix((uint64_t)pg * 0xD6E8FEB86659FD93ull + 1); }
@@ -448,6 +464,7 @@ static void ring_reclaim(uint32_t slot)
 void state_init()
 {
     if (g_ready) return;
+    checkpoint_invalidate();
     /* T5_RB_EXCLUDE=addr:len,... (hex): more regions left out of the rollback state */
     if (const char* e = getenv("T5_RB_EXCLUDE")) {
         const char* q = e;
@@ -549,6 +566,7 @@ uint32_t state_commit(uint32_t f, void (*on_page)(uint32_t, uint64_t), double* m
             uint32_t gran = 0;
             LARGE_INTEGER w0, w1; QueryPerformanceCounter(&w0);
             if (t5p_write_watch(1, vm_base + r.base + off, (size_t)len, g_ww.data(), &count, &gran) != 0) {
+                checkpoint_invalidate();
                 note("GetWriteWatch failed (%lu) -- PS3_VM_WRITE_WATCH=1 missing?", (unsigned long)GetLastError());
                 return 0;
             }
@@ -556,6 +574,7 @@ uint32_t state_commit(uint32_t f, void (*on_page)(uint32_t, uint64_t), double* m
             g_cs_range_pages[ri] += count;
             for (ULONG_PTR i = 0; i < count; i++) {
                 const uint32_t ea = (uint32_t)((uint8_t*)g_ww[i] - vm_base);
+                checkpoint_mark(ea);
                 if (ea - 0x40100000u < 0x400000u) g_cs_heap[0]++;          /* stats: render-only parts of the heap */
                 else if (ea - 0x43D00000u < 0x340000u) g_cs_heap[1]++;
                 else if (ea - 0x444F9000u < 0x6E000u) g_cs_heap[2]++;
@@ -613,6 +632,7 @@ uint32_t state_oldest_frame()
  * commit (state_commit(0) records no log). */
 void state_reset()
 {
+    checkpoint_invalidate();
     if (!g_ready) return;
     job_pages_forget();
     g_job_active = false; g_job_spent = false;
@@ -722,6 +742,7 @@ static bool state_rollback_(uint32_t to, uint32_t* pages, double* ms, bool lazy)
         if (g_log[f % kLogFrames].tag != f + 1) return false;
         if (f == to) break;
     }
+    checkpoint_invalidate();
     /* Oldest log first, each page once: a page's content at boundary `to` is
      * the pre-image in the oldest log (from `to` on) that has it -- the same
      * result as applying every log newest-first, without copying the pages
@@ -808,15 +829,26 @@ static uint32_t checkpoint_get(const uint8_t* p)
 {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
-bool state_capture(std::vector<uint8_t>* out)
+size_t state_capture_size()
+{
+    size_t n = 12 + g_exclude_dyn.size() * 8;
+    for (const Range& r : kSave) for (uint32_t off = 0; off < r.len; off += 0x1000)
+        if (!checkpoint_excluded(r.base + off)) n += 0x1004;
+    return n;
+}
+bool state_capture_append(std::vector<uint8_t>* out)
 {
     if (!out) return false;
     PumpHold hold;
     if (!hold.held) return false;
-    std::vector<uint8_t> b;
-    size_t reserve = 8;
-    for (const Range& r : kSave) reserve += (size_t)(r.len >> 12) * 0x1004;
-    b.reserve(reserve);
+    auto& b = *out;
+    const size_t begin = b.size();
+    /* The enclosing replay writer normally supplied a prepared allocation.
+     * Avoid another full page-map scan when its spare capacity already covers
+     * the upper bound; cold callers reserve the exact size instead. */
+    size_t upper = 12 + g_exclude_dyn.size() * 8;
+    for (const Range& r : kSave) upper += (size_t)(r.len >> 12) * 0x1004;
+    if (b.capacity() - b.size() < upper) b.reserve(begin + state_capture_size());
     b.insert(b.end(), { 'T', '5', 'S', '2' });
     checkpoint_u32(b, 0);
     checkpoint_u32(b, (uint32_t)g_exclude_dyn.size());
@@ -829,8 +861,129 @@ bool state_capture(std::vector<uint8_t>* out)
         b.insert(b.end(), vm_base + ea, vm_base + ea + 0x1000);
         ++count;
     }
-    for (int i = 0; i < 4; ++i) b[4 + i] = (uint8_t)(count >> (8 * i));
-    out->swap(b);
+    for (int i = 0; i < 4; ++i) b[begin + 4 + i] = (uint8_t)(count >> (8 * i));
+    return true;
+}
+bool state_capture(std::vector<uint8_t>* out)
+{
+    if (!out) return false;
+    out->clear();
+    return state_capture_append(out);
+}
+bool state_capture_at(std::vector<uint8_t>* out, size_t offset)
+{
+    if (!out || offset > out->size()) return false;
+    const size_t bytes = state_capture_size();
+    if (bytes > out->max_size() - offset) return false;
+    const size_t end = offset + bytes;
+    if (out->size() < end) out->resize(end);
+    PumpHold hold;
+    if (!hold.held) return false;
+    uint8_t* p = out->data() + offset;
+    auto put = [&p](uint32_t v) {
+        p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+        p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); p += 4;
+    };
+    memcpy(p, "T5S2", 4); p += 4;
+    put(0); put((uint32_t)g_exclude_dyn.size());
+    for (const Range& r : g_exclude_dyn) { put(r.base); put(r.len); }
+    uint32_t count = 0;
+    for (const Range& r : kSave) for (uint32_t off = 0; off < r.len; off += 0x1000) {
+        const uint32_t ea = r.base + off;
+        if (checkpoint_excluded(ea)) continue;
+        put(ea); rv::checkpoint_copy(p, vm_base + ea, 0x1000); p += 0x1000; ++count;
+    }
+    rv::checkpoint_copy_fence();
+    p = out->data() + offset + 4; put(count);
+    out->resize(end);
+    return true;
+}
+
+void state_checkpoint_begin(bool shared_rollback_watch)
+{
+    g_checkpoint_on = true;
+    g_checkpoint_shared = shared_rollback_watch;
+    g_checkpoint_full = true;
+    memset(g_checkpoint_dirty, 0, sizeof g_checkpoint_dirty);
+    g_checkpoint_ww.resize(1u << 16);
+}
+
+static bool checkpoint_watch_now()
+{
+    for (const Range& r : kSave) for (uint64_t off = 0; off < r.len; off += (64ull << 20)) {
+        const size_t len = (size_t)std::min<uint64_t>(64ull << 20, r.len - off);
+        uintptr_t count = g_checkpoint_ww.size();
+        uint32_t gran = 0;
+        if (t5p_write_watch(0, vm_base + r.base + off, len, g_checkpoint_ww.data(), &count, &gran) != 0 ||
+            gran != 0x1000 || count > g_checkpoint_ww.size()) return false;
+        for (uintptr_t i = 0; i < count; ++i)
+            checkpoint_mark((uint32_t)((uint8_t*)g_checkpoint_ww[i] - vm_base));
+    }
+    return true;
+}
+
+bool state_checkpoint_capture_at(std::vector<uint8_t>* out, size_t offset)
+{
+    if (!g_checkpoint_on) return state_capture_at(out, offset);
+    if (!out || offset > out->size()) { checkpoint_invalidate(); return false; }
+    PumpHold hold;
+    if (!hold.held) { checkpoint_invalidate(); return false; }
+    /* GetWriteWatch without RESET observes the rollback logger's current
+     * interval. Previously reset intervals are already in our accumulator. */
+    const bool full = g_checkpoint_full || !checkpoint_watch_now();
+    uint32_t count = 0;
+    for (const Range& r : kSave) for (uint32_t off = 0; off < r.len; off += 0x1000) {
+        const uint32_t ea = r.base + off;
+        if ((full || checkpoint_dirty(ea)) && !checkpoint_excluded(ea)) ++count;
+    }
+    const size_t bytes = 12 + g_exclude_dyn.size() * 8 + (size_t)count * 0x1004;
+    if (bytes > out->max_size() - offset) { checkpoint_invalidate(); return false; }
+    const size_t end = offset + bytes;
+    const bool initialized = out->size() >= end;
+    if (initialized) {
+        uint8_t* p = out->data() + offset;
+        auto put = [&p](uint32_t v) {
+            p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+            p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); p += 4;
+        };
+        memcpy(p, full ? "T5S2" : "T5D2", 4); p += 4;
+        put(count); put((uint32_t)g_exclude_dyn.size());
+        for (const Range& r : g_exclude_dyn) { put(r.base); put(r.len); }
+        for (const Range& r : kSave) for (uint32_t off = 0; off < r.len; off += 0x1000) {
+            const uint32_t ea = r.base + off;
+            if ((!full && !checkpoint_dirty(ea)) || checkpoint_excluded(ea)) continue;
+            put(ea);
+            if (full) rv::checkpoint_copy(p, vm_base + ea, 0x1000);
+            else memcpy(p, vm_base + ea, 0x1000);
+            p += 0x1000;
+        }
+        if (full) rv::checkpoint_copy_fence();
+        out->resize(end);
+    } else {
+        /* A larger delta or a forced full state may follow a short delta.
+         * Append into existing capacity instead of zero-filling it first. */
+        out->resize(offset);
+        out->reserve(end);
+        if (full) out->insert(out->end(), {'T', '5', 'S', '2'});
+        else out->insert(out->end(), {'T', '5', 'D', '2'});
+        checkpoint_u32(*out, count); checkpoint_u32(*out, (uint32_t)g_exclude_dyn.size());
+        for (const Range& r : g_exclude_dyn) { checkpoint_u32(*out, r.base); checkpoint_u32(*out, r.len); }
+        for (const Range& r : kSave) for (uint32_t off = 0; off < r.len; off += 0x1000) {
+            const uint32_t ea = r.base + off;
+            if ((!full && !checkpoint_dirty(ea)) || checkpoint_excluded(ea)) continue;
+            checkpoint_u32(*out, ea);
+            out->insert(out->end(), vm_base + ea, vm_base + ea + 0x1000);
+        }
+    }
+    bool reset_failed = false;
+    if (!g_checkpoint_shared) {
+        /* Lockstep owns this watch. Do not consume the rollback logger's
+         * watch on shared mode, including its writes made before capture. */
+        for (const Range& r : kSave)
+            if (t5p_write_watch_reset(vm_base + r.base, r.len) != 0) reset_failed = true;
+    }
+    memset(g_checkpoint_dirty, 0, sizeof g_checkpoint_dirty);
+    g_checkpoint_full = reset_failed;
     return true;
 }
 bool state_restore(const std::vector<uint8_t>& b)
@@ -858,6 +1011,7 @@ bool state_restore(const std::vector<uint8_t>& b)
     if (pos != b.size()) return false;
     PumpHold hold;
     if (!hold.held) return false;
+    checkpoint_invalidate();
     uint8_t keep[sizeof kKeepWords / sizeof kKeepWords[0]][0x10];
     for (size_t i = 0; i < sizeof kKeepWords / sizeof kKeepWords[0]; ++i)
         memcpy(keep[i], vm_base + kKeepWords[i].base, kKeepWords[i].len);

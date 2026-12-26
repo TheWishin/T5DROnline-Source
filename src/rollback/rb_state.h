@@ -104,6 +104,22 @@ const uint8_t* state_shadow(uint32_t ea);
  * Runtime handles, CPU context, reader semaphores and host driver state belong
  * to the caller's checkpoint. Invalid snapshots never modify guest memory. */
 bool state_capture(std::vector<uint8_t>* out);
+/* Append the same T5S2 blob directly into an enclosing checkpoint, retaining
+ * the destination's capacity. Main thread only, like state_capture. */
+size_t state_capture_size();
+bool state_capture_append(std::vector<uint8_t>* out);
+/* Overwrite an already initialized reusable buffer at offset, then truncate to
+ * the snapshot's end. Retaining the buffer's size between captures avoids
+ * zero-filling a full state before copying it. */
+bool state_capture_at(std::vector<uint8_t>* out, size_t offset);
+/* Viewer-only delta producer. begin invalidates its baseline; call again when
+ * the worker discards a generation or a submitted capture cannot be consumed.
+ * T5S2 is a complete state; T5D2 has the same header/exclusions and a sorted
+ * subset of changed pages. Materialize deltas on the worker before compression.
+ * Shared rollback watches are observed without resetting them. Lockstep owns
+ * its watch and resets it only after a successful capture. */
+void state_checkpoint_begin(bool shared_rollback_watch);
+bool state_checkpoint_capture_at(std::vector<uint8_t>* out, size_t offset);
 bool state_restore(const std::vector<uint8_t>& snapshot);
 
 } // namespace rb

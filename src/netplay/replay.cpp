@@ -1406,7 +1406,7 @@ void rec_match_begin(uint32_t f)
     live_match_locked(r);
 }
 
-void rec_capsule(uint32_t frame, const std::vector<uint8_t>& blob)
+void rec_capsule(uint32_t frame, std::vector<uint8_t> blob)
 {
     Rec& r = R();
     if (blob.empty() || blob.size() > kCapsuleLimit) return;
@@ -1415,7 +1415,7 @@ void rec_capsule(uint32_t frame, const std::vector<uint8_t>& blob)
     const size_t k = r.cur->d.matches.size() - 1;
     r.cur->capsules.resize(k + 1);
     if (r.cur->capsules[k].captured) return;
-    r.cur->capsules[k] = { frame, std::make_shared<const std::vector<uint8_t>>(blob), true };
+    r.cur->capsules[k] = { frame, std::make_shared<const std::vector<uint8_t>>(std::move(blob)), true };
     request_write_locked(r);
 }
 void rec_round(uint32_t frame)

@@ -217,9 +217,14 @@ requests a clean verdict before a fallback process stop.
 
 A seek restores the closest earlier checkpoint and runs the recorded inputs up to the requested
 frame. It parks **before that frame's input**; one frame step executes exactly one input frame.
-Checkpoints are taken every 300 frames while a loaded match is undecided. Eight compressed
+Checkpoints become due every 300 frames while a loaded match is undecided. Eight compressed
 checkpoints are retained, including the first, so older intervals can be reached by resimulation.
-A new match clears that cache. The final catch-up frame is presented before parking, so seeking refreshes the picture. The timeline starts one frame after the first safe loaded checkpoint: seek into
+A single compression worker accepts at most one checkpoint at a time. If it is busy when a
+checkpoint is due, capture retries at the next stable frame after the worker finishes; checkpoints
+are therefore sometimes farther apart than 300 frames. A seek uses only completed checkpoints,
+including the earlier fallback while a newer checkpoint is being compressed. A new match clears
+the cache and invalidates any old work without waiting for compression. The final catch-up frame
+is presented before parking, so seeking refreshes the picture. The timeline starts one frame after the first safe loaded checkpoint: seek into
 loading or an earlier match is unavailable. Old files acquire round marks as they are watched;
 new recordings also keep their round marks in the header and a validated `.rounds` sidecar.
 
@@ -236,13 +241,152 @@ paced normally. This replaces the old attempt that only removed the frame wait a
 30?44 fps. **New skipped-present speeds have not yet been measured in a real game; the 2x/4x
 settings are requested rates, not measured performance claims.**
 
+### Checkpoint cost and threads
+
+The frame boundary drains loaders and geometry workers and holds the GCM pump while copying
+guest state. The first checkpoint is a full snapshot. Subsequent captures copy only pages changed
+since the preceding capture, plus complete host metadata. A checkpoint dirty-page accumulator
+observes every page returned by the rollback write watch before its reset or render/job exclusion.
+The boundary also reads the current watch without resetting it, so it cannot steal writes from
+the rollback logger. Lockstep owns its checkpoint watch and resets it only after successful capture.
+Skipped or failed captures retain the accumulated dirt; failures force a full retry.
+
+The worker starts at pad initialization and allocates and touches capture storage before loaded
+gameplay. Completed jobs return initialized storage for reuse. Hot full copies use aligned SSE2
+streaming stores and one final fence on supported x86 hosts; other hosts use normal copies.
+Dirty-page copies use normal stores, and cold growth appends directly without first zero-filling
+a complete snapshot. Serialization places guest pages directly after their host prefix, avoiding
+another full-memory intermediate copy.
+
+The compression worker owns one full raw baseline. It validates each internal changed-page packet,
+applies its pages and host metadata to that baseline, and compresses a complete independent state.
+Only those complete compressed states enter the seek index: no delta chains survive into the cache,
+so eviction never breaks another entry. A new match, seek/restore, session reset, exclusion-map
+change, or failed capture/materialization/packing forces the next capture to be full. A contended
+submission keeps one immutable captured packet and its original frame for retry; it does not
+recapture or lose dirty history accumulated after that boundary.
+
+Only this stable guest-memory copy and small host-state serialization run on the game thread.
+Deflate runs on one BelowNormal worker, outside the frame boundary. Its mailbox holds at most
+one capture and one result, and the game thread publishes the result into the bounded index.
+Frame-side worker APIs try the mailbox lock and return for a later retry on contention, without
+waiting behind a descheduled worker holding it. Clear/stop use atomic tokens.
+Match changes invalidate the mailbox generation; a result from the old match is discarded by the
+worker and cannot enter the new match's index. Checkpoint deflate polls an atomic cancellation
+flag roughly every 16 KiB of input and during checksum/output work, so obsolete work aborts and
+releases its temporary buffers instead of finishing the old compression first. The recorder and
+capsule compressor retain their original uncancelled quality-8 zlib path. The viewer uses the
+portable cancellable quality-5 compressor. In the all-three-slot prototype on the same local
+103,329,604-byte start snapshot, quality 5 used 1,531.250 ms calling-thread CPU versus
+2,187.500 ms for quality 8 (about 30% less), with compressed size 21,205,757 versus 21,137,457
+bytes (about 0.3% more). This is a measured single-input codec comparison, not a universal
+frame-time guarantee. See `build/compress-bench/isolated-final/RESULTS.md`; Windows codec
+experiments remain unshipped. Evicted entries and a cleared match's cache transfer
+ownership to fixed retirement slots on this same worker. A failed try-lock handoff remains owned
+in fixed main-thread slots for retry. One just-evicted entry plus the old eight-entry cache bounds
+the old states to nine. Cache metadata capacity is reused across matches. Pending submission
+or queued/active reclamation keeps capture busy,
+and the worker frees these buffers outside its mutex, so cache eviction and match changes do not
+free large compressed buffers on the game thread. The callback owns its full baseline through
+shutdown and join. Normal shutdown requests cancellation and joins outstanding work; process
+termination lets the operating system release its private buffers.
+
+Viewer command-file polling, status-file writes and atomic status replacement run on a separate
+BelowNormal I/O worker. Its command mailbox holds one command, and its status mailbox keeps
+only the newest status. The frame builds a small status at most every 100 ms, with immediate
+updates after control operations, and consumes commands without doing filesystem I/O.
+
+The state set is 103.625 MiB before exclusions; fixed exclusions reduce the serialized page
+payload to about 98.27 MiB, with live streaming exclusions reducing it further. Eight compressed
+states, one reusable capture buffer, one full worker baseline, and the compressor's temporary output
+are the bounded checkpoint allocations. Thus two full-size raw allocations can remain resident,
+even when an individual changed-page capture is small. Retirement moves existing states rather than copying them, and blocks another capture
+until reclamation finishes. Seek additionally needs decoded restore storage. Compression size and whole-process
+peak memory depend on the match and must be measured, not inferred from these bounds.
+Set `T5_REPLAY_PROFILE=1` to log each capture's raw byte count and game-thread copy time, plus
+each worker pack's compressed size and deflate time. The measured release/new-program timings
+and run artifacts belong in the replay-lag validation report; model tests alone do not establish
+the vblank budget.
+
+The released program reproduced a pause exactly every 300 recorded frames on the eight-processor
+test machine. The common comparison window is recorded frames 300..3100, excluding initial
+loading. The primary profile-OFF comparison contains nine released checkpoint positions and eight
+patched periodic captures; the bounded worker postpones due captures while busy. Isolated copy
+timers come from a separate instrumented run. These sample counts and workloads differ.
+
+| Metric, median in the common window | Released viewer | Released without viewer | Patched viewer |
+|---|---:|---:|---:|
+| Game-thread cycle-equivalent CPU at checkpoint positions | 1,262.083 ms | 3.939 ms | 4.908 ms |
+| Release-to-flip wall time at checkpoint positions | 1,315.824 ms | 4.244 ms | 5.759 ms |
+| Frame interval at checkpoint positions | 1,359.013 ms | 16.514 ms | 17.932 ms |
+| Isolated capture copy/serialization | Not isolated | N/A | Not timed (profile OFF) |
+
+Game-thread CPU comes from calibrated cycle-equivalent `PS3_GAME_THREAD_LOG` values, not
+GetThreadTimes. Worker codec CPU uses GetThreadTimes; copy and release-to-flip values are wall
+timers. Primary timing uses `build/no-profile-timing.json`; the separate isolated-copy evidence
+is pinned to `build/after-viewer-acceptance/`. See also `build/baseline-summary.json` and
+`build/timing-summary.json`.
+
+Across seven separately instrumented periodic captures, copy time was 0.524..1.244 ms (median 0.693 ms). The first full
+copy still took 8.940 ms. In separate functional 0.5x/seek stress, 15 delta copies were
+0.498..1.315 ms and eight full/seek-forced copies reached 9.560 ms. Full copies therefore do
+not meet an all-few-ms guarantee. Slow worker compression postpones checkpoint availability
+rather than accumulating jobs. Command/status frame-side mailbox costs averaged
+0.000313/0.004517 ms, with wall maxima 0.3597/1.1719 ms.
+
+A later checkpoint frame had 167.233 ms release-to-flip wall despite 4.370 ms cycle-equivalent
+CPU and a 1.244 ms timed copy; adjacent ordinary frames were also slow. Existing timestamps do
+not identify the cause of that broader window. Capture diagnostics have synchronous note/flush
+work outside the copy timer. See `build/acceptance-3749-forensics.json`. The separate profile-OFF
+pass measured eight periodic checkpoints: CPU maximum 5.687 ms, release-to-flip maximum
+6.253 ms, interval maximum 18.522 ms, and 8/8 future virtual deadlines met. Its ordinary-frame
+release-to-flip p99/max were 8.156/34.773 ms; the largest interval, 98.247 ms, was ordinary.
+This comparison does not establish the earlier slow window's cause. Mandatory background
+presentation returned `DXGI_STATUS_OCCLUDED`
+and no eligible S_OK/display-statistics samples, so these runs do not prove zero visible vblank
+misses. Virtual tick checks and low CPU cost are insufficient for that claim.
+
+Whole-process private-memory peaks were 2,065,375,232 bytes (1.924 GiB) for the released regular
+viewer, 1,536,778,240 bytes (1.431 GiB) without it, and 1,912,721,408 bytes (1.781 GiB) for the
+patched seven-checkpoint full playback. The shorter profile-OFF run reached eight entries and
+eviction, with private peak 1,943,764,992 bytes (1.810 GiB) and OS commit 1,963,823,104 bytes.
+Eight-entry plus seek stress reached 2,199,552,000 bytes
+(2.049 GiB), OS commit 2,199,588,864 and working set 1,933,455,360 bytes. These different cache/
+seek workloads do not demonstrate a matched memory reduction. Actual 4-GB hardware was not tested.
+
+The final replay family has 128 tests: 121 pass and seven missing-Tcl GUI skips. The latest six
+pure viewer-probe checks are an overlapping rerun, not six additional tests. Saved game proofs:
+
+| Gate | Result and evidence |
+|---|---|
+| Controls, eight-entry eviction, in-flight seek, busy quit | PASS; 449 hashes/zero mismatches, identical result; origin 224 retained, 524 evicted, busy seek restored complete 224; `build/after-viewer-matrix-final/evidence-summary.json` |
+| P1/P2 takeover | PASS; 60 local frames per side; provenance stays unverified from 700 after `control 0`; expected `identical=false`; `build/after-viewer-matrix-final/matrix.json` |
+| Rollback and lockstep pairs, two matches each | PASS; both peers zero mismatches and no FIFO stall/resync; `build/qa-rollback-final/pair/report.json`, `build/qa-lockstep-final/pair/report.json` |
+| Rollback full playback, both matches | PASS; 69 hashes/zero mismatches, 3/3 sync points, identical; `build/qa-rollback-final/full-viewer/result.json` |
+| Lockstep full playback, both matches | PASS; 61 hashes/zero mismatches, 19/19 sync points, identical; `build/qa-lockstep-final/full-viewer-clean/result.json` |
+| Independent rollback match-2 capsule controls | PASS; 36 hashes/zero mismatches, identical; seven capsule proofs, restore 2244 before first probe seek, busy quit clean; `build/qa-rollback-final/capsule-match2/result.json` |
+| Independent lockstep match-2 capsule controls | PASS; 37 hashes/zero mismatches, identical; seven capsule proofs, restore 2223 before first probe seek, busy quit clean; `build/qa-lockstep-final/capsule-match2/result.json` |
+
+Controls, takeover, pairs and instrumented timing reserved all three heavy slots. The final
+lockstep full playback and independent-capsule cases are shared-load functional checks, with
+no performance claims; profile-OFF timing reserved all three. Its intentional quit at frame 3310
+retained verified=true and 56 hashes/zero mismatches; identical=false is expected for this
+partial timing window, not a full-playback verdict. Every run, including intermediate,
+failed and superseded runs, is indexed in `build/REPLAY_LAG_REPORT.md` and `build/run-index.json`.
+Live first-loaded capsule copies are measured separately under [Cost](#cost).
+
 ### Independent match starts
 
 New recordings capture a compressed local start capsule per match as
 `<file>.t5replay.startN`. Capture happens at the first drained, loaded frame, rather than inside
 FIGHT START's asynchronous loading. The capsule includes the rollback state set, CPU registers,
 private RNGs, frame and barrier cursors, skip/training rules, direct-fight state and reader tokens.
-The worker compresses/writes it and releases the raw memory after publication. The local two-match proof produced approximately 21?24 MB per capsule, separate from its 5.8 KB input replay; these caches use substantially more disk than the input file.
+The recorder takes ownership of the captured buffer without another full copy under its mutex.
+Its existing writer worker compresses/writes it and releases the raw memory after publication.
+The checkpoint worker prepares replacement raw storage between matches, so the next loaded
+frame can copy into initialized memory. If a prepared buffer is unavailable, cold capture uses
+direct append rather than zero-filling a full snapshot before copying it.
+The local two-match proof produced approximately 21?24 MB per capsule, separate from its 5.8 KB input replay; these caches use substantially more disk than the input file.
 
 Watch enables `T5_REPLAY_CAPSULES=1`: when a matching capsule exists for a selected later match,
 the game loads that match's fighters/stage, restores the capsule, and starts there. It checks the
@@ -315,11 +459,14 @@ with `<replays>`, including a saved custom choice that is currently unavailable.
 
 ## Cost
 
-The historical numbers below measure input/hash recording only. The new full start-capsule
-capture copies about 103 MB once per match at a confirmed loaded boundary; that copy is not
-included in the old per-frame recorder timer. Compression and writing run on the worker, and
-raw data is released after publication. Capture time, its frame-time impact and new seek-cache
-cost still need separate measurement on the supported PC tiers.
+The historical numbers below measure input/hash recording only. Start-capsule capture copies
+103,329,604 bytes once per match at the first confirmed loaded boundary; that copy is outside
+the old per-frame recorder timer. The new local rollback/lockstep pair measurements span
+4.462..13.208 ms, including noticeable first-load full-copy work. The buffer moves to the writer
+without another full copy under its mutex; compression and writing run there. See
+[checkpoint cost and threads](#checkpoint-cost-and-threads) and the live-capture analyses under
+`build/qa-rollback-final/` and `build/qa-lockstep-final/`. Other supported PC tiers and visible
+frame deadlines remain unmeasured.
 
 Recording reads netplay's rings and the hashes it computes anyway. The inputs go into 4096-frame
 chunks that never move: the main thread appends and publishes the frame count, one writer thread

@@ -80,6 +80,10 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <chrono>
+#include <sstream>
+#include <memory>
+#include <array>
 
 #include "ppu_recomp.h"   /* ppu_context, vm_base -- from the lifter output */
 #include "netplay.h"
@@ -100,8 +104,13 @@ extern "C" void t5_throw_break_frame(bool enabled, int delay);
 #include "../directfight/df.h"
 #include "../replay/blob.h"
 #include "../replay/viewer.h"
+#include "../replay/viewer_io.h"
+#include "../replay/viewer_worker.h"
+#include "../replay/delta.h"
 #include "replay_paths.h"
 unsigned char* rp_zlib_compress(const unsigned char*, int, int*);
+unsigned char* rp_zlib_compress_checkpoint(const unsigned char*, int, int*, bool (*)());
+unsigned char* rp_zlib_compress_checkpoint_fast(const unsigned char*, int, int*, bool (*)());
 bool rp_zlib_decompress_into(const unsigned char*, int, unsigned char*, int);
 namespace rb {
 bool rand_capture(std::vector<uint8_t>*);
@@ -1721,6 +1730,39 @@ bool replay_viewer()
     return requested && np::replaying() && !rp::play_live();
 }
 
+rv::ViewerIO& replay_io()
+{
+    static rv::ViewerIO io(replay_paths::env("T5_REPLAY_COMMAND"), replay_paths::env("T5_REPLAY_STATUS"));
+    return io;
+}
+
+bool replay_profile()
+{
+    static const bool enabled = getenv("T5_REPLAY_PROFILE") != nullptr;
+    return enabled;
+}
+struct ReplayCost {
+    uint64_t count = 0;
+    double total_ms = 0, max_ms = 0;
+    void sample(double ms) { ++count; total_ms += ms; max_ms = std::max(max_ms, ms); }
+    void report(const char* name) {
+        if (count) np::note("replay %s: calls %llu avg_ms %.4f max_ms %.4f", name,
+            (unsigned long long)count, total_ms / count, max_ms);
+        count = 0; total_ms = max_ms = 0;
+    }
+} g_command_cost, g_status_cost;
+struct ReplayCostScope {
+    ReplayCost& cost;
+    std::chrono::steady_clock::time_point began;
+    explicit ReplayCostScope(ReplayCost& c) : cost(c) {
+        if (replay_profile()) began = std::chrono::steady_clock::now();
+    }
+    ~ReplayCostScope() {
+        if (replay_profile()) cost.sample(std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - began).count());
+    }
+};
+
 void replay_skip(bool on)
 {
     g_view_skip = on;
@@ -1732,21 +1774,13 @@ void replay_skip(bool on)
 void replay_commands()
 {
     if (!replay_viewer()) return;
-    const std::string path = replay_paths::env("T5_REPLAY_COMMAND");
-    char line[160] = {};
-    if (FILE* fp = replay_paths::open(path.c_str(), "rb")) {
-        const size_t n = fread(line, 1, sizeof(line) - 1, fp);
-        const bool complete = feof(fp) != 0;
-        fclose(fp);
-#if defined(_WIN32)
-        DeleteFileW(replay_paths::wide(path.c_str()).c_str());
-#else
-        remove(path.c_str());
-#endif
+    ReplayCostScope timing(g_command_cost);
+    std::string line;
+    if (replay_io().command(&line)) {
         uint32_t start = 0, end = 0; rp::play_bounds(&start, &end);
         if (!g_checkpoints.entries().empty()) start = std::max(start, g_checkpoints.entries().front().frame + 1);
-        if (complete && (!strcmp(line, "quit") || !strcmp(line, "quit\n"))) { g_rp.quit = true; return; }
-        if (!complete || n == 0 || !g_viewer.command(line, rp::play_recorded_frame(g_frame), start, end))
+        if (line == "quit" || line == "quit\n") { g_rp.quit = true; return; }
+        if (!g_viewer.command(line, rp::play_recorded_frame(g_frame), start, end))
             g_view_error = "invalid command";
         else {
             g_view_error.clear();
@@ -1857,17 +1891,18 @@ void replay_live_regions()
     for (int i = 0; i < n; ++i) rb::state_add_exclude(ea[i], size[i]);
 }
 
-bool replay_capture(ppu_context* ctx, std::vector<uint8_t>* out)
+bool replay_capture(ppu_context* ctx, std::vector<uint8_t>* out, bool checkpoint = false)
 {
+    const auto began = std::chrono::steady_clock::now();
     struct RestorePresentation {
         bool skipped;
         ~RestorePresentation() { if (skipped) replay_skip(true); }
     } presentation{g_view_skip};
     if (presentation.skipped) replay_skip(false);
-    std::vector<uint8_t> memory, driver, random, cursor;
+    std::vector<uint8_t> driver, random, cursor;
     if (!rb::rand_capture(&random)) return false;
     replay_live_regions();
-    if (!df::replay_capture(&driver) || !rb::state_capture(&memory)) return false;
+    if (!df::replay_capture(&driver)) return false;
     if (np::replaying()) rp::play_cursor_capture(&cursor);
     ReplayHookState h;
     h.frame = g_frame; h.scenes = g_scenes; h.barriers = np::barriers();
@@ -1877,8 +1912,32 @@ bool replay_capture(ppu_context* ctx, std::vector<uint8_t>* out)
     h.result_done = g_result_done; h.match_running = g_match_running; h.await_load = g_await_load;
     h.cur[0] = g_cur[0]; h.cur[1] = g_cur[1]; h.skip = g_np_rule; h.training = g_train;
     h.pending = g_pending; h.cpu = *ctx;
-    rv::Writer w; w.pod(h); w.blob(memory); w.blob(driver); w.blob(random); w.blob(cursor);
+    const size_t length_at = sizeof(h), memory_at = length_at + sizeof(uint32_t);
+    const size_t memory_end = memory_at + rb::state_capture_size();
+    const bool initialized = out->size() >= memory_end;
+    out->reserve(memory_end + driver.size() + random.size() + cursor.size() + 12);
+    if (out->size() < memory_at) out->resize(memory_at);
+    memcpy(out->data(), &h, sizeof(h));
+    if (checkpoint) {
+        if (!rb::state_checkpoint_capture_at(out, memory_at)) return false;
+    } else if (initialized) {
+        if (!rb::state_capture_at(out, memory_at)) return false;
+    } else {
+        // A recorder hands its buffer away. Its next match's cold allocation
+        // is copied directly, without a preceding full-size zero-fill.
+        out->resize(memory_at);
+        if (!rb::state_capture_append(out)) return false;
+    }
+    rv::Writer w; w.bytes.swap(*out);
+    const uint32_t memory_size = static_cast<uint32_t>(w.bytes.size() - memory_at);
+    memcpy(w.bytes.data() + length_at, &memory_size, sizeof(memory_size));
+    w.blob(driver); w.blob(random); w.blob(cursor);
     out->swap(w.bytes);
+    if (replay_profile()) np::note("replay capture: frame %u raw %zu copy_ms %.3f kind %s recorded %u match %u", g_frame, out->size(),
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count(),
+        checkpoint && !memcmp(out->data() + memory_at, "T5D2", 4) ? "delta" : "full",
+        np::replaying() ? rp::play_recorded_frame(g_frame) : g_frame, h.match);
+    if (replay_profile()) { g_command_cost.report("commands"); g_status_cost.report("status"); }
     return true;
 }
 
@@ -1924,14 +1983,128 @@ bool replay_restore(ppu_context* ctx, const std::vector<uint8_t>& data, uint32_t
     return true;
 }
 
-std::vector<uint8_t> replay_pack(const std::vector<uint8_t>& raw)
+bool replay_checkpoint_cancelled();
+
+std::vector<uint8_t> replay_pack(std::vector<uint8_t>& raw, rv::CheckpointImage& image)
 {
+    if (replay_checkpoint_cancelled()) return {};
+    const auto merging = std::chrono::steady_clock::now();
+    const size_t input_bytes = raw.size();
+    if (!image.update(raw, sizeof(ReplayHookState))) return {};
+    const auto& full = image.bytes();
+    // Retain a separate initialized capture allocation. Delta packets are
+    // small, but the next boundary may need a full image after a seek/load.
+    raw.resize(std::max(raw.capacity(), full.size() + (1u << 20)));
+    if (replay_checkpoint_cancelled()) return {};
+    if (replay_profile()) np::note("replay materialize: input %zu full %zu merge_ms %.3f", input_bytes, full.size(),
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - merging).count());
+    // Distinguish compressor CPU work from time spent waiting to be scheduled
+    // at below-normal priority. FILETIME thread counters use 100 ns units.
+#if defined(_WIN32)
+    auto worker_cpu_stamp = []() -> uint64_t {
+        FILETIME created{}, ended{}, kernel{}, user{};
+        if (!GetThreadTimes(GetCurrentThread(), &created, &ended, &kernel, &user)) return UINT64_MAX;
+        return ((uint64_t(kernel.dwHighDateTime) << 32) | kernel.dwLowDateTime) +
+               ((uint64_t(user.dwHighDateTime) << 32) | user.dwLowDateTime);
+    };
+    const uint64_t cpu_before = replay_profile() ? worker_cpu_stamp() : UINT64_MAX;
+#endif
+    const auto began = std::chrono::steady_clock::now();
     int n = 0;
-    unsigned char* compressed = rp_zlib_compress(raw.data(), (int)raw.size(), &n);
-    if (!compressed || n <= 0) { free(compressed); return {}; }
-    rv::Writer w; w.pod(static_cast<uint32_t>(raw.size()));
+    unsigned char* compressed = rp_zlib_compress_checkpoint_fast(full.data(), (int)full.size(), &n, replay_checkpoint_cancelled);
+    if (replay_profile()) {
+        const double wall_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - began).count();
+        double cpu_ms = -1; // The portable fallback explicitly reports unavailable.
+#if defined(_WIN32)
+        const uint64_t cpu_after = worker_cpu_stamp();
+        if (cpu_before != UINT64_MAX && cpu_after != UINT64_MAX && cpu_after >= cpu_before)
+            cpu_ms = (cpu_after - cpu_before) / 10000.0;
+#endif
+        np::note("replay deflate cost: cpu_ms %.3f wall_ms %.3f", cpu_ms, wall_ms);
+    }
+    if (!compressed || n <= 0) {
+        if (replay_profile() && replay_checkpoint_cancelled()) np::note("replay pack: cancelled obsolete work");
+        free(compressed); return {};
+    }
+    rv::Writer w; w.pod(static_cast<uint32_t>(full.size()));
     w.bytes.insert(w.bytes.end(), compressed, compressed + n); free(compressed);
+    if (replay_profile()) np::note("replay pack: raw %zu packed %zu deflate_ms %.3f", full.size(), w.bytes.size(),
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
     return std::move(w.bytes);
+}
+
+using ReplayWorker = rv::CheckpointWorker<std::vector<uint8_t>>;
+ReplayWorker& replay_worker()
+{
+    static const size_t reserve = rb::state_capture_size() + sizeof(ReplayHookState) + (1u << 20);
+    static ReplayWorker worker([image = std::make_shared<rv::CheckpointImage>()](std::vector<uint8_t>& raw) {
+        return replay_pack(raw, *image);
+    }, [] {
+#if defined(_WIN32)
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
+    }, [] {
+        std::vector<uint8_t> raw;
+        // Fault in destination pages on the worker, before the first boundary.
+        raw.resize(reserve);
+        return raw;
+    });
+    return worker;
+}
+
+bool replay_checkpoint_cancelled()
+{
+    return replay_worker().cancelled();
+}
+
+std::vector<uint8_t> g_replay_buffer;
+bool g_replay_submit_pending = false;
+uint32_t g_replay_submit_frame = 0;
+std::array<std::vector<uint8_t>, 9> g_replay_retired;
+size_t g_replay_retired_count = 0;
+void replay_retire(std::vector<uint8_t> state)
+{
+    // Eight cached entries plus one just-evicted entry fit the fixed mailbox.
+    // busy() prevents another capture until reclamation has finished.
+    if (state.empty() || replay_worker().retire(std::move(state))) return;
+    if (g_replay_retired_count < g_replay_retired.size())
+        g_replay_retired[g_replay_retired_count++] = std::move(state);
+    else np::note("replay checkpoint: reclamation bound violated");
+}
+void replay_collect()
+{
+    if (g_replay_submit_pending && replay_worker().submit(g_replay_submit_frame, std::move(g_replay_buffer)))
+        g_replay_submit_pending = false;
+    while (g_replay_retired_count) {
+        auto& state = g_replay_retired[g_replay_retired_count - 1];
+        if (!replay_worker().retire(std::move(state))) break;
+        --g_replay_retired_count;
+    }
+    uint32_t frame;
+    std::vector<uint8_t> packed;
+    if (replay_worker().collect(&frame, &packed, &g_replay_buffer)) {
+        if (packed.empty()) rb::state_checkpoint_begin(rp::play_rollback());
+        else {
+            std::vector<uint8_t> retired;
+            g_checkpoints.add(frame, std::move(packed), &retired);
+            replay_retire(std::move(retired));
+        }
+    }
+    if (g_replay_buffer.capacity() == 0 && !replay_worker().take_buffer(&g_replay_buffer))
+        replay_worker().request_buffer();
+}
+
+void replay_checkpoint(ppu_context* ctx, bool stable)
+{
+    const uint32_t recorded = rp::play_recorded_frame(g_frame);
+    if (stable && !rd8(kMatchOver) && g_viewer.verified && g_checkpoints.due(recorded) &&
+        !g_replay_submit_pending && !g_replay_retired_count && !replay_worker().busy() && g_replay_buffer.capacity()) {
+        if (replay_capture(ctx, &g_replay_buffer, true)) {
+            g_replay_submit_frame = recorded;
+            g_replay_submit_pending = !replay_worker().submit(recorded, std::move(g_replay_buffer));
+        }
+    }
 }
 
 bool replay_unpack(const std::vector<uint8_t>& packed, std::vector<uint8_t>* out)
@@ -1947,29 +2120,29 @@ bool replay_unpack(const std::vector<uint8_t>& packed, std::vector<uint8_t>* out
 void replay_status(bool force = false)
 {
     if (!replay_viewer()) return;
+    ReplayCostScope timing(g_status_cost);
     static ULONGLONG last = 0;
     if (!force && GetTickCount64() - last < 100) return;
     last = GetTickCount64();
-    const std::string path = replay_paths::env("T5_REPLAY_STATUS"), tmp = path + ".tmp";
-    if (path.empty()) return;
     uint32_t start = 0, end = 0; rp::play_bounds(&start, &end);
-    if (const auto* anchor = g_checkpoints.at_or_before(end)) {
-        (void)anchor;
-        if (!g_checkpoints.entries().empty()) start = std::max(start, g_checkpoints.entries().front().frame + 1);
-    }
-    if (FILE* fp = replay_paths::open(tmp.c_str(), "wb")) {
-        fprintf(fp, "{\"frame\":%u,\"start\":%u,\"end\":%u,\"paused\":%s,\"speed\":%.2f,"
-                    "\"control\":%d,\"verified\":%s,\"seeking\":%s,\"seekable\":%s,\"rounds\":[",
-                rp::play_recorded_frame(g_frame), start, end, g_viewer.paused ? "true" : "false",
-                g_viewer.speed, g_viewer.control, g_viewer.verified ? "true" : "false",
-                g_seek_to != UINT32_MAX ? "true" : "false",
-                !g_await_load && rd32(T5A(0x1008F070u)) == 17 && g_checkpoints.size() ? "true" : "false");
-        bool comma = false;
-        for (uint32_t f : g_replay_rounds) if (f >= start && f <= end) { fprintf(fp, "%s%u", comma ? "," : "", f); comma = true; }
-        fprintf(fp, "],\"error\":\"%s\",\"unverified_from\":", g_view_error.c_str());
-        if (g_viewer.verified) fputs("null", fp); else fprintf(fp, "%u", g_viewer.unverified_from);
-        fputs("}", fp); fclose(fp); replay_paths::replace(tmp.c_str(), path.c_str());
-    }
+    if (!g_checkpoints.entries().empty()) start = std::max(start, g_checkpoints.entries().front().frame + 1);
+    std::ostringstream json;
+    json << "{\"frame\":" << rp::play_recorded_frame(g_frame) << ",\"start\":" << start
+         << ",\"end\":" << end << ",\"paused\":" << (g_viewer.paused ? "true" : "false")
+         << ",\"speed\":" << g_viewer.speed << ",\"control\":" << g_viewer.control
+         << ",\"verified\":" << (g_viewer.verified ? "true" : "false")
+         << ",\"seeking\":" << (g_seek_to != UINT32_MAX || g_viewer.seek_pending ? "true" : "false")
+         << ",\"seekable\":" << (!g_await_load && rd32(T5A(0x1008F070u)) == 17 && g_checkpoints.size() ? "true" : "false")
+         << ",\"rounds\":[";
+    bool comma = false;
+    for (uint32_t f : g_replay_rounds) if (f >= start && f <= end) { json << (comma ? "," : "") << f; comma = true; }
+    json << "],\"checkpoint_busy\":" << (g_replay_submit_pending || replay_worker().busy() ? "true" : "false") << ",\"checkpoints\":[";
+    comma = false;
+    for (const auto& cp : g_checkpoints.entries()) { json << (comma ? "," : "") << cp.frame; comma = true; }
+    json << "],\"error\":\"" << g_view_error << "\",\"unverified_from\":";
+    if (g_viewer.verified) json << "null"; else json << g_viewer.unverified_from;
+    json << "}";
+    replay_io().status(json.str());
 }
 
 void replay_view_boundary(ppu_context* ctx)
@@ -1977,6 +2150,8 @@ void replay_view_boundary(ppu_context* ctx)
     const bool viewer = replay_viewer();
     const bool rec = rp::recording() && !rb::net::bypass();
     if (!viewer && !rec && rp::play_start_match() == 1) return;
+    if (viewer && g_view_match != rp::play_match_index()) g_replay_submit_pending = false;
+    if (viewer || rec) replay_collect();
     // Snapshot only after loading, with every request and geometry worker parked.
     bool stable = !g_await_load && t5_df_game_mode() && rd32(T5A(0x1008F070u)) == 17;
     if (stable) {
@@ -1985,7 +2160,13 @@ void replay_view_boundary(ppu_context* ctx)
     }
     const uint32_t match = np::replaying() ? rp::play_match_index() : t5_df_session_matches();
     if (viewer && g_view_match != match) {
-        g_checkpoints.clear(); g_view_match = match; g_replay_round_scores.clear();
+        if (replay_profile()) np::note("replay match: %u -> %u checkpoint_busy %d", g_view_match, match, (int)replay_worker().busy());
+        g_replay_submit_pending = false;
+        replay_worker().clear();
+        rb::state_checkpoint_begin(rp::play_rollback());
+        g_checkpoints.release([](std::vector<uint8_t> state) { replay_retire(std::move(state)); });
+        g_view_match = match;
+        g_replay_round_scores.clear(); g_replay_rounds.clear();
     }
     static bool start_tried = false;
     if (stable && np::replaying() && !start_tried && rp::play_start_match() > 1) {
@@ -2003,8 +2184,10 @@ void replay_view_boundary(ppu_context* ctx)
     static uint32_t session = UINT32_MAX;
     if (session != np::sessions()) { session = np::sessions(); g_capsule_match = 0; }
     if (stable && rec && g_capsule_match != match && !rd8(kMatchOver) && rb::net::state_final(g_frame)) {
-        std::vector<uint8_t> snapshot;
-        if (replay_capture(ctx, &snapshot)) { rp::rec_capsule(g_frame, snapshot); g_capsule_match = match; }
+        if (replay_capture(ctx, &g_replay_buffer)) {
+            rp::rec_capsule(g_frame, std::move(g_replay_buffer)); g_capsule_match = match;
+            replay_worker().request_buffer();
+        }
     }
     if (rec && stable && rb::net::state_final(g_frame)) {
         static uint64_t round_key = UINT64_MAX;
@@ -2029,15 +2212,11 @@ void replay_view_boundary(ppu_context* ctx)
         g_replay_rounds.push_back(recorded); std::sort(g_replay_rounds.begin(), g_replay_rounds.end());
         g_replay_round_scores.push_back(score);
     }
-    if (stable && !rd8(kMatchOver) && g_viewer.verified && g_checkpoints.due(recorded)) {
-        std::vector<uint8_t> raw;
-        if (replay_capture(ctx, &raw)) {
-            auto packed = replay_pack(raw);
-            if (!packed.empty()) g_checkpoints.add(recorded, std::move(packed));
-        }
-    }
+    replay_checkpoint(ctx, stable);
     bool waited = false;
     for (;;) {
+        replay_collect();
+        if (g_viewer.seek_pending && !g_checkpoints.size()) replay_checkpoint(ctx, stable);
         replay_commands();
         const uint16_t b = replay_pad(), press = (uint16_t)(b & ~g_rp.prev); g_rp.prev = b;
         if (press & kPadSelect) g_rp.quit = true;
@@ -2045,12 +2224,18 @@ void replay_view_boundary(ppu_context* ctx)
         if (g_rp.quit) replay_end("ended by the viewer (SELECT)", true);
         uint32_t seek;
         if (g_viewer.take_seek(&seek)) {
+            if (!g_checkpoints.entries().empty()) seek = std::max(seek, g_checkpoints.entries().front().frame + 1);
+            if (replay_profile()) np::note("replay seek: target %u checkpoint_busy %d", seek, (int)replay_worker().busy());
             const auto* cp = seek ? g_checkpoints.at_or_before(seek - 1) : nullptr;
             std::vector<uint8_t> raw;
             if (!stable) np::note("replay checkpoint: current boundary not ready (phase %u, geometry %d, draw %d)",
                                   rd32(T5A(0x1008F070u)), (int)geom_idle(), (int)draw_idle());
             if (!cp) np::note("replay checkpoint: no cached boundary at or before %u", seek);
-            if (!stable || !cp || !replay_unpack(cp->state, &raw) || !replay_restore(ctx, raw)) {
+            if (stable && !cp && replay_worker().busy()) {
+                // The first checkpoint has no earlier fallback yet. Park and
+                // retry after publication, while continuing to accept quit.
+                g_viewer.paused = true; g_viewer.seek_pending = true; g_viewer.seek_frame = seek;
+            } else if (!stable || !cp || !replay_unpack(cp->state, &raw) || !replay_restore(ctx, raw)) {
                 g_view_error = "no checkpoint for this frame";
                 g_seek_to = UINT32_MAX;
             } else {
@@ -2854,6 +3039,8 @@ void h_cellPadInit(ppu_context* ctx)
     ctx->gpr[3] = (uint64_t)(int64_t)r;
     if (g_offline) { install_syscall_hooks(); return; }
     np::init();
+    if (replay_viewer()) rb::state_checkpoint_begin(rp::play_rollback());
+    if (replay_viewer() || rp::recording()) (void)replay_worker();
     if (np::replaying()) rp::play_set_quit_poll(replay_wait_quit);
     if (!np::enabled() && !g_persistent) return;
     /* The sound library's heap (rb_sndheap.cpp): in every online session,

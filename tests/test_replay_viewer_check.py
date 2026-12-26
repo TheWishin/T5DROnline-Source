@@ -28,7 +28,9 @@ class ProbePolicyTests(unittest.TestCase):
         self.assertFalse(probe_tool.seekable(status(seekable=False)))
         self.assertFalse(probe_tool.seekable(status(seeking=True)))
         for bad in (status(frame=True), status(start=5001), status(speed=float("nan")),
-                    status(control=True), status(unverified_from=-1), status(paused="yes")):
+                    status(control=True), status(unverified_from=-1), status(paused="yes"),
+                    status(checkpoint_busy=1), status(checkpoints=[300, 0]),
+                    status(checkpoints=[True]), status(checkpoints=list(range(9)))):
             with self.assertRaises(probe_tool.ProbeError):
                 probe_tool.validate_status(bad)
 
@@ -75,7 +77,8 @@ class ProbePolicyTests(unittest.TestCase):
             out = Path(tmp)
             result = out / "result.json"
             result.write_text("preserve me", encoding="utf-8")
-            with mock.patch.object(probe_tool.subprocess, "Popen") as start, mock.patch("builtins.print"):
+            with mock.patch.object(probe_tool.subprocess, "Popen") as start, \
+                    mock.patch.object(probe_tool, "config_hash", return_value=None), mock.patch("builtins.print"):
                 code = probe_tool.main(["--exe", "missing", "--vfs", "missing", "--hdd0", "missing", "--out", tmp,
                                         "--file", "missing", "--match", "1", "--scenario", "controls"])
             self.assertEqual(code, 1)
@@ -139,6 +142,71 @@ class ProbePolicyTests(unittest.TestCase):
                     self.assertFalse(probe.state["verified"])
                     self.assertEqual(probe.state["control"], 0)
                     self.assertIn("control " + scenario[-1], probe.commands)
+
+    def test_extended_checks_require_observed_worker_and_eviction(self):
+        class ExtendedProbe:
+            def __init__(self):
+                self.state = status(paused=True, start=1, frame=500, rounds=[1, 1800, 3600],
+                                    checkpoint_busy=False, checkpoints=[0, 300])
+                self.commands = []
+                self.checkpoint_checks = []
+                self.pending = None
+
+            def command(self, command, label, predicate):
+                self.commands.append(command)
+                op, _, value = command.partition(" ")
+                if op == "speed": self.state["speed"] = float(value)
+                elif op == "resume": self.state["paused"] = False
+                self.assert_predicate(predicate)
+                return dict(self.state)
+
+            def assert_predicate(self, predicate):
+                if not predicate(self.state):
+                    raise AssertionError("invalid scripted probe transition")
+
+            def wait(self, label, predicate):
+                if label == "checkpoint in flight":
+                    self.state.update(frame=600, checkpoint_busy=True)
+                elif label == "checkpoint compression settled":
+                    self.state["checkpoint_busy"] = False
+                elif label.startswith("capture next cache boundary "):
+                    self.pending = self.state["checkpoints"][-1] + 300
+                    self.state.update(frame=self.pending + 1, checkpoint_busy=True)
+                elif label.startswith("publish cache checkpoint after "):
+                    frames = self.state["checkpoints"] + [self.pending]
+                    if len(frames) > 8:
+                        frames.pop(1)
+                    self.state.update(checkpoint_busy=False, checkpoints=frames)
+                self.assert_predicate(predicate)
+                return dict(self.state)
+
+            def seek(self, frame, label):
+                self.commands.append("seek " + str(frame))
+                self.state.update(frame=frame, paused=True, seeking=False)
+                return dict(self.state)
+
+            def pause(self, label):
+                self.state["paused"] = True
+                return dict(self.state)
+
+        probe = ExtendedProbe()
+        final = probe_tool.exercise_checkpoints(probe, probe.state)
+        self.assertEqual(final["frame"], 1)
+        self.assertEqual([c["kind"] for c in probe.checkpoint_checks],
+                         ["seek_while_checkpoint_busy", "eviction", "round_jump", "round_jump", "round_jump"])
+        self.assertIn("seek 5000", probe.commands)
+        self.assertIn("seek 1800", probe.commands)
+        self.assertIn("seek 3600", probe.commands)
+        self.assertIn("seek 601", probe.commands)
+        self.assertIn("speed 0.5", probe.commands)
+        self.assertIn("seek 301", probe.commands)  # Rejoin future cached state before filling.
+        self.assertEqual(probe.commands.count("resume"), 8)  # Initial busy wait plus seven cache slices.
+        with self.assertRaises(probe_tool.ProbeError):
+            probe_tool.exercise_checkpoints(ExtendedProbe(), status())
+        short = ExtendedProbe()
+        short.state["end"] = 500
+        with self.assertRaisesRegex(probe_tool.ProbeError, "fixture ends"):
+            probe_tool.exercise_checkpoints(short, short.state)
 
 
 if __name__ == "__main__":

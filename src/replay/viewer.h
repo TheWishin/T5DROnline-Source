@@ -94,20 +94,28 @@ public:
     struct Entry { uint32_t frame; T state; };
 
     explicit Checkpoints(size_t limit = 8, uint32_t interval = 300)
-        : limit_(std::max<size_t>(2, limit)), interval_((std::max)(1u, interval)) {}
+        : limit_(std::max<size_t>(2, limit)), interval_((std::max)(1u, interval)) {
+        entries_.reserve(limit_ + 1);
+    }
 
     bool due(uint32_t frame) const
     {
         return entries_.empty() || (frame >= entries_.back().frame && frame - entries_.back().frame >= interval_);
     }
 
-    void add(uint32_t frame, T state)
+    void add(uint32_t frame, T state, T* retired = nullptr)
     {
         auto at = std::lower_bound(entries_.begin(), entries_.end(), frame,
                                   [](const Entry& e, uint32_t f) { return e.frame < f; });
-        if (at != entries_.end() && at->frame == frame) at->state = std::move(state);
+        if (at != entries_.end() && at->frame == frame) {
+            if (retired) *retired = std::move(at->state);
+            at->state = std::move(state);
+        }
         else entries_.insert(at, Entry{frame, std::move(state)});
-        while (entries_.size() > limit_) entries_.erase(entries_.begin() + 1);
+        while (entries_.size() > limit_) {
+            if (retired) *retired = std::move(entries_[1].state);
+            entries_.erase(entries_.begin() + 1);
+        }
     }
 
     const Entry* at_or_before(uint32_t frame) const
@@ -126,6 +134,16 @@ public:
                                      [frame](const Entry& e) { return e.frame > frame; }), entries_.end());
     }
     void clear() { entries_.clear(); }
+    /* Transfer ownership for reclamation away from a frame boundary. */
+    std::vector<Entry> release() {
+        std::vector<Entry> old;
+        old.swap(entries_);
+        return old;
+    }
+    template<class F> void release(F&& retire) {
+        for (auto& entry : entries_) retire(std::move(entry.state));
+        entries_.clear(); // Retain metadata capacity for the next match.
+    }
     size_t size() const { return entries_.size(); }
     const std::vector<Entry>& entries() const { return entries_; }
 

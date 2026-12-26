@@ -107,7 +107,7 @@ bool play_select_mix();                             /* the select seed mixes the
  * drained frame-boundary hook; compression/writing runs on the recorder's
  * worker. Capsules contain guest memory and must never enter reports; recording
  * them is disabled when T5_REPLAY_NAMES=0 to preserve that privacy choice. */
-void rec_capsule(uint32_t frame, const std::vector<uint8_t>& blob);
+void rec_capsule(uint32_t frame, std::vector<uint8_t> blob);
 void rec_round(uint32_t frame);
 std::vector<uint32_t> play_rounds();   /* recorded round starts for the selected match */
 bool play_capsule(uint32_t match, uint32_t* frame, std::vector<uint8_t>* blob);

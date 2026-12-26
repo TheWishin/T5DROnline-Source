@@ -244,7 +244,7 @@ class Sources(Tmp):
         """No --ps3recomp clone, no deps/ps3recomp, and the clone the run prepares holds no pin: exit 1."""
         out_dir = os.path.join(self.tmp, "out")
 
-        def fake_add(stage, src, on_tree=None):
+        def fake_add(stage, src, on_tree=None, macos=False):
             on_tree(self.tmp)       # a folder that is no clone: derive fails
             return []
 

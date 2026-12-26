@@ -1,7 +1,7 @@
 """Controller navigation for the launcher without a real pad: controls.ini -> Cross / Circle / Triangle
 (padmap.py), the polling rules (padnav.py: only with the launcher in front, a press counts only after the
 button was up for a moment, mashing and held buttons are ignored) driven by a fake pad source and a fake
-clock, the pure parts of the XInput / WinMM readers, and the polling thread with the real clock."""
+clock, the pure parts of the XInput / DirectInput 8 readers, and the polling thread with the real clock."""
 import os
 import sys
 import tempfile
@@ -240,7 +240,7 @@ class PortTest(unittest.TestCase):
 
 
 class ReaderTest(unittest.TestCase):
-    """The parts of the XInput / WinMM readers that need no hardware."""
+    """The parts of the XInput / DirectInput 8 readers that need no hardware."""
 
     def test_xinput_packet(self):
         self.assertEqual(padnav.xinput_sources(0x1000 | 0x0100, 0, 0, 0, 0, 0, 0), {"A", "LB"})
@@ -254,9 +254,12 @@ class ReaderTest(unittest.TestCase):
         self.assertEqual(padnav.xinput_sources(0, 0, 0, 0, 0, -32768, 0), {"RLEFT"})
         self.assertEqual(padnav.xinput_sources(0, 0, 0, 12000, 0, 0, 0), set())         # a bump in the deadzone range
 
-    def test_winmm_buttons_hat_axes(self):
-        self.assertEqual(padnav.winmm_sources(0b1010, 12, 0xFFFF, []), {"B2", "B4"})
-        self.assertEqual(padnav.winmm_sources(1 << 13, 12, 0xFFFF, []), set())        # beyond the device's buttons
+    def test_dinput_buttons_hat_axes(self):
+        state = padnav.DIJOYSTATE2()
+        for i in range(4):
+            state.rgdwPOV[i] = 0xFFFFFFFF
+        state.rgbButtons[1] = state.rgbButtons[3] = 0x80
+        self.assertEqual(padnav.dinput_sources(state), {"B2", "B4"})
         self.assertEqual(padnav.hat_sources(0), {"HAT_UP"})
         self.assertEqual(padnav.hat_sources(4500), {"HAT_UP", "HAT_RIGHT"})
         self.assertEqual(padnav.hat_sources(18000), {"HAT_DOWN"})
@@ -292,7 +295,7 @@ class ReaderTest(unittest.TestCase):
 
     def test_default_sources_honour_the_test_hook(self):
         kinds = lambda env: [type(s).__name__ for s in padnav.default_sources(env)]       # noqa: E731
-        real = ["XInputSource", "HidSource", "WinMMSource"] if os.name == "nt" else []
+        real = ["XInputSource", "HidSource", "DirectInput8Source"] if os.name == "nt" else []
         self.assertEqual(kinds({}), real)
         self.assertEqual(kinds({"T5_PAD_FILE": "x"}), ["FileSource"])
         self.assertEqual(kinds({"T5_PAD_FILE": "x", "T5_PAD_DEVICES": "1"}), ["FileSource"] + real)
@@ -300,10 +303,13 @@ class ReaderTest(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "Windows only")
     def test_the_real_readers_run_without_a_pad(self):
         # Whatever is plugged into this PC: scanning and reading must not raise or hang.
-        for src in (padnav.XInputSource(), padnav.WinMMSource()):
-            src.scan()
-            for d in src.read():
-                self.assertIsInstance(d.pressed, frozenset)
+        for src in (padnav.XInputSource(), padnav.DirectInput8Source()):
+            try:
+                src.scan()
+                for d in src.read():
+                    self.assertIsInstance(d.pressed, frozenset)
+            finally:
+                src.pause()
         ids = padnav.xinput_hid_ids()
         self.assertTrue(ids is None or isinstance(ids, set))
 
@@ -484,7 +490,7 @@ class RulesTest(unittest.TestCase):
 
 class DevicesTest(unittest.TestCase):
     def test_a_remapped_stick(self):
-        stick = FakePad(DINPUT, "winmm:1", "Fight Stick", 0x0F0D, 0x00EE, None)
+        stick = FakePad(DINPUT, "dinput:1", "Fight Stick", 0x0F0D, 0x00EE, None)
         r = Rig(stick, ini="[dinput]\nCROSS = B1\nCIRCLE = B4\n")
         self.addCleanup(r.close)
         self.assertEqual(r.tap("B2", stick), [])                    # the preset's Cross is nothing now
@@ -493,13 +499,13 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(r.tap("B3", stick), [])
 
     def test_the_stick_hat_can_be_cross(self):
-        stick = FakePad(DINPUT, "winmm:1", "Fight Stick", 1, 2, None)
+        stick = FakePad(DINPUT, "dinput:1", "Fight Stick", 1, 2, None)
         r = Rig(stick, ini="[dinput]\nCROSS = HAT_DOWN\n")
         self.addCleanup(r.close)
         self.assertEqual([e.button for e in r.tap("HAT_DOWN", stick)], ["cross"])
 
     def test_two_pads_either_one_presses(self):
-        xbox, stick = FakePad(), FakePad(DINPUT, "winmm:1", "Fight Stick", 0x0F0D, 0x00EE, None)
+        xbox, stick = FakePad(), FakePad(DINPUT, "dinput:1", "Fight Stick", 0x0F0D, 0x00EE, None)
         r = Rig(xbox, stick)
         self.addCleanup(r.close)
         self.assertEqual([e.button for e in r.tap("A", xbox)], ["cross"])
@@ -507,7 +513,7 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual([e.button for e in r.tap("B3", stick)], ["circle"])
 
     def test_names_for_the_buttons_follow_the_pad_used_last(self):
-        xbox, stick = FakePad(), FakePad(DINPUT, "winmm:1", "Fight Stick", 0x0F0D, 0x00EE, None)
+        xbox, stick = FakePad(), FakePad(DINPUT, "dinput:1", "Fight Stick", 0x0F0D, 0x00EE, None)
         r = Rig(xbox, stick)
         self.addCleanup(r.close)
         self.assertIsNone(r.nav.label("cross"))                    # nothing seen yet
@@ -535,7 +541,7 @@ class DevicesTest(unittest.TestCase):
         self.assertFalse(r.nav.has_devices())
 
     def test_a_changed_controls_ini_changes_the_names(self):
-        stick = FakePad(DINPUT, "winmm:1", "Fight Stick", 1, 2, None)
+        stick = FakePad(DINPUT, "dinput:1", "Fight Stick", 1, 2, None)
         r = Rig(stick, ini="")
         self.addCleanup(r.close)
         r.run(0.2)
@@ -602,7 +608,10 @@ class ThreadTest(unittest.TestCase):
         self.assertEqual(self.pad.scans, 0)
         self.assertLess(nav.stats["steps"], 40)           # ~20 a second, not 60
         self.front[0] = True
-        time.sleep(0.4)
+        # Shared Windows hosts can deschedule this thread longer than a fixed 0.4 s sleep.
+        deadline = time.monotonic() + 2.0
+        while self.pad.reads <= 10 and time.monotonic() < deadline:
+            time.sleep(0.005)
         self.assertGreater(self.pad.reads, 10)
 
     def test_stop_without_start_and_twice(self):

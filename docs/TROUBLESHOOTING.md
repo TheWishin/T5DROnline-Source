@@ -275,6 +275,13 @@ whole zip again."
 - Did antivirus remove `python\` files? Restore them, or extract again.
 - Is the folder in Program Files? Use another folder.
 
+### The launcher closes by itself when a controller or many USB devices are connected (1.2.5 and older)
+
+Windows' old joystick API can crash inside Windows while listing connected devices, closing the whole
+launcher when the Online tab or Controls window reads controllers; 1.2.6 fixes this by using DirectInput 8.
+For 1.2.5, set the Windows environment variable `T5_PAD_NAV=0` before starting the launcher and avoid
+Settings -> **Set up controllers...**: the variable stops controller reading in the Online tab only.
+
 ## Updates
 
 The launcher looks for a new version at start (at most once an hour) and when

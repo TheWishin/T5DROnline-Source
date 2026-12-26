@@ -3001,7 +3001,7 @@ class OnlineTab:
         if sources is None:
             if os.environ.get("T5_PAD_NAV") == "0":
                 return None
-            sources = padnav.default_sources()
+            sources = padnav.default_sources(log=_launcher_log)
             if not sources:                 # (not Windows, no scripted pad)
                 return None
         if foreground is None:

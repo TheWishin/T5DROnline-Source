@@ -13,12 +13,13 @@ It works with the controller itself: once a controller has been touched (or chos
 the buttons, Cross sets one, Triangle clears it, Start saves and Circle closes -- by the controller's own
 buttons as controls.ini defines them (lobby/t5lobby/padnav.py rules: only while this window is in front).
 
-Reading the devices is DevicePoller: the same XInput / PlayStation (HID) / WinMM sources as the Online tab's
+Reading the devices is DevicePoller: the same XInput / PlayStation (HID) / DirectInput 8 sources as the Online tab's
 PadNav, on its own thread. Nothing here touches Tk from that thread. Tests give it fake sources and a fake clock.
 """
 import os
 import queue
 import re
+import sys
 import threading
 import time
 import tkinter as tk
@@ -49,6 +50,16 @@ OK, WARN, ERROR, MUTED = "ok", "warn", "error", "muted"      # the colour of a s
 
 
 # ---------------------------------------------------------------------- reading the controllers
+
+def _pad_log(text):
+    """Send native-reader diagnostics to the launcher's existing log without importing its UI."""
+    core = sys.modules.get("core")
+    if core is not None and hasattr(core, "log"):
+        try:
+            core.log(text)
+        except Exception:               # noqa: BLE001 -- logging must not stop controller setup
+            pass
+
 
 def is_axis_source(src):
     """DirectInput axis directions (X+ RZ-): a trigger or stick can rest at one end of its range."""
@@ -187,36 +198,42 @@ class DevicePoller:
 
     # ---------------------------------------------------------------- the thread
     def start(self):
-        if self._thread is not None:
+        if self._thread is not None and self._thread.is_alive():
             return
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="controls-poll", daemon=True)
         self._thread.start()
 
     def stop(self, wait=1.0):
-        th, self._thread = self._thread, None
+        th = self._thread
         self._stop.set()
-        if th is not None and th is not threading.current_thread():
+        if th is None:
+            self._forget()             # manually driven poller: this thread owns its sources
+        elif th is not threading.current_thread():
             th.join(wait)
 
     def _run(self):
         period = 1.0 / self.hz
         due = self.clock()
-        while not self._stop.is_set():
-            try:
-                wait = self.step(self.clock())
-            except Exception as e:           # noqa: BLE001 -- the thread must outlive a bad device
-                self.error = f"step: {e}"
-                wait = 0.5
-            if wait is None:
-                due += period
-                now = self.clock()
-                if due < now:
-                    due = now + period
-                wait = due - now
-            else:
-                due = self.clock() + wait
-            time.sleep(max(wait, 0.0))
+        try:
+            while not self._stop.is_set():
+                try:
+                    wait = self.step(self.clock())
+                except Exception as e:           # noqa: BLE001 -- the thread must outlive a bad device
+                    self.error = f"step: {e}"
+                    wait = 0.5
+                if wait is None:
+                    due += period
+                    now = self.clock()
+                    if due < now:
+                        due = now + period
+                    wait = due - now
+                else:
+                    due = self.clock() + wait
+                time.sleep(max(wait, 0.0))
+        finally:
+            # DirectInput objects and HID handles belong to this polling thread.
+            self._forget()
 
 
 # ---------------------------------------------------------------------- capture and navigation
@@ -353,7 +370,7 @@ class ControlsDialog:
         self.editor = ce.ControlsEditor.load(self.path)
         self.editor.drop_ps_rest()      # (1.1.4's captures of a let-go PS trigger; noted below)
         if sources is None:
-            sources = padnav.default_sources(keyboard=True)
+            sources = padnav.default_sources(keyboard=True, log=_pad_log)
         self.no_pads = not sources
         if foreground is None:          # (the window's handle exists only once Tk has shown it: looked up then)
             foreground = padnav.ForegroundCheck(self.top)

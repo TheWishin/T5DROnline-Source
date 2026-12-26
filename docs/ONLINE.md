@@ -66,7 +66,7 @@ lobby/
                   Room settings, Copy invite code)
     tour_client.py, tour_text.py  the client's tournament calls; their texts (docs/TOURNAMENTS.md)
     theme.py      the launcher's dark look: ttk theme, fonts, drawn badges / ping bars / countdown ring
-    padnav.py     controller buttons for the tab: XInput, PlayStation (HID) and WinMM readers, the polling
+    padnav.py     controller buttons for the tab: XInput, PlayStation (HID) and DirectInput 8 readers, the polling
                   thread and its rules
     padmap.py     the game's controls.ini (Cross / Circle / Triangle of each pad) for padnav
     cli.py        python -m t5lobby.cli: the same from a console
@@ -1743,9 +1743,12 @@ The Online tab runs with a pad or an arcade stick, no mouse or keyboard needed o
   nothing is ever sent to the pad (no output or feature report, which would switch its mode). A pad Steam
   Input hands out as a virtual Xbox pad (Steam started the launcher, the pad is in Steam's list) is left to
   that virtual pad while there is one, as in the game (`steam_input = 0` reads it anyway); `hid = 0` in
-  `controls.ini` leaves these pads to the joystick API, as the game then does. Everything else (PS3/PS4-mode
-  sticks and hitboxes, generic pads) with the Windows joystick API (WinMM, `joyGetPosEx`): the same button
-  numbers as the game's DirectInput side (B1..B32, the hat), no packages. A pad that Windows shows through
+  `controls.ini` leaves these pads to DirectInput 8, as the game then does. Everything else (PS3/PS4-mode
+  sticks and hitboxes, generic pads) is read with DirectInput 8 (`dinput8.dll`): the same button numbers,
+  axis names and hat as the game, no packages. Devices are enumerated on the first active scan and when the
+  raw input device list changes, at most once a second; devices are opened in background, non-exclusive mode and released when
+  polling pauses or stops. If DirectInput 8 is unavailable, those devices are not read and the launcher logs
+  the reason once. A pad that Windows shows through
   more than one is read once (XInput, else HID). Devices get the ports in the game's order (XInput, the
   PlayStation pads, the rest), so `[portN.dinput]` layers match. Test hook: the game's `PS3_PAD_HID_FAKE`
   (`lobby/tests/test_padnav_hid.py`). Plain `ctypes`, one thread, 60 polls a second while the launcher is in

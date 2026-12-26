@@ -340,7 +340,7 @@ class PadStickTest(PadTabBase):
     """A stick whose buttons were remapped in the game's controls.ini."""
 
     def test_the_stick_follows_controls_ini(self):
-        stick = FakePad(DINPUT, "winmm:1", "Fight Stick", 0x0F0D, 0x00EE, None)
+        stick = FakePad(DINPUT, "dinput:1", "Fight Stick", 0x0F0D, 0x00EE, None)
         self.tab.pad = None                     # (the base class started the XInput pad; it has no thread)
         with open(os.path.join(self.dir, "controls.ini"), "w") as f:      # <out>/controls.ini: the game's working directory
             f.write("[dinput]\nCROSS = B1\nCIRCLE = B4\n")
@@ -366,7 +366,7 @@ class PadStickTest(PadTabBase):
         self.run_pad(0.5)                                   # the pad is looked at: the names go on the buttons
 
     def test_a_macro_button_is_not_a_cross(self):
-        stick = FakePad(DINPUT, "winmm:1", "Fight Stick", 1, 2, None)
+        stick = FakePad(DINPUT, "dinput:1", "Fight Stick", 1, 2, None)
         self.tab.pad = None
         with open(os.path.join(self.dir, "controls.ini"), "w") as f:
             f.write("[dinput]\n3+4 = B2\n")                  # one button for Cross+Circle
@@ -379,7 +379,7 @@ class PadStickTest(PadTabBase):
         self.assertEqual(self.text("quick"), "Quick match")                # and no Cross on a button that has none
 
     def test_the_stick_hat_as_cross(self):
-        stick = FakePad(DINPUT, "winmm:1", "Fight Stick", 1, 2, None)
+        stick = FakePad(DINPUT, "dinput:1", "Fight Stick", 1, 2, None)
         self.tab.pad = None
         with open(os.path.join(self.dir, "controls.ini"), "w") as f:
             f.write("[dinput]\nCROSS = HAT_DOWN\n")

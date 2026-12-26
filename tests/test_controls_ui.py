@@ -787,7 +787,7 @@ from t5lobby.padnav import Device  # noqa: E402
 class FakePad(padnav.PadSource):
     """A controller that does what the test says."""
 
-    def __init__(self, kind=DINPUT, key="winmm:0", name="Fake Stick", vid=0x0F0D, pid=0x00EE, slot=None):
+    def __init__(self, kind=DINPUT, key="dinput:0", name="Fake Stick", vid=0x0F0D, pid=0x00EE, slot=None):
         self.kind, self.key, self.name, self.vid, self.pid, self.slot = kind, key, name, vid, pid, slot
         self.held = set()
         self.plugged = True
@@ -842,8 +842,8 @@ class PollerTest(unittest.TestCase):
         pad.held = {"B2", "HAT_UP"}
         self.run_for(0.1)
         edges = [(e.key, e.source) for e in self.poller.drain()]
-        self.assertEqual(edges, [("winmm:0", "B2"), ("winmm:0", "HAT_UP")])
-        self.assertEqual(self.poller.held["winmm:0"], {"B2", "HAT_UP"})
+        self.assertEqual(edges, [("dinput:0", "B2"), ("dinput:0", "HAT_UP")])
+        self.assertEqual(self.poller.held["dinput:0"], {"B2", "HAT_UP"})
 
     def test_buttons_held_when_the_window_comes_forward_make_no_edge(self):
         pad = FakePad()
@@ -865,7 +865,7 @@ class PollerTest(unittest.TestCase):
         pad.held = {"RX-", "RY-"}
         self.rig(pad)
         self.run_for(0.2)
-        self.assertEqual(self.poller.held["winmm:0"], frozenset())
+        self.assertEqual(self.poller.held["dinput:0"], frozenset())
         for _ in range(3):
             pad.held = {"RY-", "B7"}                    # L2 pulled: RX leaves its end, the digital bit comes on
             self.run_for(0.05)
@@ -875,7 +875,7 @@ class PollerTest(unittest.TestCase):
             self.run_for(0.05)
             pad.held = {"RY-", "RX-"}                   # let go: back at rest
             self.run_for(0.2)
-            self.assertEqual(self.poller.held["winmm:0"], frozenset())
+            self.assertEqual(self.poller.held["dinput:0"], frozenset())
         self.assertEqual([e.source for e in self.poller.drain()], ["B7", "RX+"] * 3)
 
     def test_a_trigger_half_pulled_when_the_window_comes_forward_goes_back_to_rest(self):
@@ -890,7 +890,7 @@ class PollerTest(unittest.TestCase):
         pad.held = {"RX-", "RY-"}                       # let go: its other end right after = going back
         self.run_for(0.3)
         self.assertEqual([e.source for e in self.poller.drain()], ["RX+"])
-        self.assertEqual(self.poller.held["winmm:0"], frozenset())
+        self.assertEqual(self.poller.held["dinput:0"], frozenset())
         pad.held = {"RY-"}
         self.run_for(0.5)
         pad.held = {"RX-", "RY-"}                       # an axis end reached on its own (a stick) is a press
@@ -1106,7 +1106,7 @@ class DialogTest(DialogBase):
     def test_it_shows_the_controller_on_its_player_with_its_buttons(self):
         stick = FakePad()
         d = self.open(stick)
-        self.assertEqual(d.chosen, "winmm:0")
+        self.assertEqual(d.chosen, "dinput:0")
         rows = {i: d.tv_players.item(i, "values") for i in d.tv_players.get_children()}
         self.assertIn("Fake Stick", rows["p0"][2])
         self.assertIn("0F0D:00EE", rows["p0"][2])
@@ -1377,14 +1377,14 @@ class DialogTest(DialogBase):
         self.assertIsNone(d.capture)
 
     def test_a_press_on_another_controller_selects_it(self):
-        stick, ds4 = FakePad(), FakePad(DINPUT, "winmm:1", "Wireless Controller", 0x054C, 0x09CC)
+        stick, ds4 = FakePad(), FakePad(DINPUT, "dinput:1", "Wireless Controller", 0x054C, 0x09CC)
         d = self.open(stick, ds4)
-        self.assertEqual(d.chosen, "winmm:0")
+        self.assertEqual(d.chosen, "dinput:0")
         rows = {i: d.tv_players.item(i, "values")[2] for i in d.tv_players.get_children()}
         self.assertIn("Fake Stick", rows["p0"])
         self.assertIn("Wireless Controller", rows["p1"])
         self.press(ds4, "B7")
-        self.assertEqual(d.chosen, "winmm:1")
+        self.assertEqual(d.chosen, "dinput:1")
         self.assertEqual(d.dev().port, 1)
         self.assertEqual(d.tv_players.selection(), ("p1",))
         self.assertIn("Wireless Controller", d.head_var.get())
@@ -1394,12 +1394,12 @@ class DialogTest(DialogBase):
         self.assertEqual(d.editor.sources(DeviceRef(DINPUT, 0, 0x0F0D, 0x00EE), "1"), ["B1"])     # the stick is untouched
 
     def test_the_mouse_picks_a_controller_too(self):
-        stick, ds4 = FakePad(), FakePad(DINPUT, "winmm:1", "Wireless Controller", 0x054C, 0x09CC)
+        stick, ds4 = FakePad(), FakePad(DINPUT, "dinput:1", "Wireless Controller", 0x054C, 0x09CC)
         d = self.open(stick, ds4)
         d.tv_players.selection_set("p1")
         d.top.update_idletasks()
         d._on_player_select()
-        self.assertEqual(d.chosen, "winmm:1")
+        self.assertEqual(d.chosen, "dinput:1")
 
     def test_xinput_pad(self):
         pad = xpad()
@@ -1538,7 +1538,7 @@ class DialogTest(DialogBase):
         self.assertIn("Press a button on a controller first", d.status_var.get())
         d.poller.sources[0].plugged = True
         self.run_for(0.3)
-        self.assertEqual(d.chosen, "winmm:0")
+        self.assertEqual(d.chosen, "dinput:0")
         self.assertEqual(str(d.btn_all.cget("state")), "normal")
 
     def test_nothing_is_read_while_another_window_is_in_front(self):

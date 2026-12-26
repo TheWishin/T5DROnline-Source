@@ -240,6 +240,11 @@ jobs:
       - name: ps3recomp native tests (SPU float/shufb/helpers, MFC slots, lock lines, RSX)
         run: python tests/run_ps3recomp_tests.py --ps3recomp deps/ps3recomp --out build/native-tests --cc "$env:CLANG_CL"
 
+      - name: Live renderer depth clear publication regression
+        env:
+          PS3RECOMP_DIR: ${{ github.workspace }}/deps/ps3recomp
+        run: python tests/ci_unittest.py -v test_shadow_clear
+
       # 2. The in-exe build (T5DR_GAME_DLL=OFF), what build_game.py's full
       #    compile does on a developer PC. There is no game lift in CI:
       #    ps3recomp's synthetic "smoke title" (a hand-written program in the

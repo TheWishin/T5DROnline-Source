@@ -41,6 +41,7 @@ from tkinter import ttk
 
 from . import i18n
 from . import ranks
+from . import fighters
 from .i18n import t
 from .rank_art import ART
 
@@ -1605,12 +1606,51 @@ class Portrait(tk.Canvas):
         super().__init__(parent, width=self.w, height=self.h, bg=bg or C["surface"], highlightthickness=0,
                          takefocus=0, **kw)
         self.key = self.photo = None
+        self.full_name = ""
+        self._name_font = self.th.fonts["caps"].copy()
+        self._tooltip = self._tooltip_after = None
+        self.bind("<Enter>", self._tooltip_schedule, add="+")
+        self.bind("<Leave>", self._tooltip_hide, add="+")
+        self.bind("<ButtonPress>", self._tooltip_hide, add="+")
+        self.bind("<Destroy>", self._tooltip_hide, add="+")
         self.set(None, "")
+
+    def _tooltip_schedule(self, _event=None):
+        self._tooltip_hide()
+        if self.full_name:
+            self._tooltip_after = self.after(400, self._tooltip_show)
+
+    def _tooltip_show(self):
+        self._tooltip_after = None
+        if not self.full_name or not self.winfo_exists():
+            return
+        tip = self._tooltip = tk.Toplevel(self)
+        tip.withdraw()
+        tip.overrideredirect(True)
+        tip.configure(bg=C["line_hi"])
+        ttk.Label(tip, text=self.full_name, style="Card.TLabel", padding=self.th.px(6)).pack(padx=1, pady=1)
+        tip.update_idletasks()
+        x = min(self.winfo_rootx(), max(0, self.winfo_screenwidth() - tip.winfo_reqwidth()))
+        y = self.winfo_rooty() + self.h + self.th.px(4)
+        if y + tip.winfo_reqheight() > self.winfo_screenheight():
+            y = self.winfo_rooty() - tip.winfo_reqheight() - self.th.px(4)
+        tip.geometry(f"+{max(0, x)}+{max(0, y)}")
+        tip.deiconify()
+
+    def _tooltip_hide(self, _event=None):
+        if self._tooltip_after is not None:
+            self.after_cancel(self._tooltip_after)
+            self._tooltip_after = None
+        if self._tooltip is not None:
+            self._tooltip.destroy()
+            self._tooltip = None
 
     def set(self, key, name, photo=None):
         """Fighter `key` (None: nobody / random) named `name`, its picture `photo` (a PhotoImage `side` px square)
         or None for the placeholder."""
+        self._tooltip_hide()
         self.key, self.photo = key, photo
+        self.full_name = name
         self.delete("all")
         w, s, h, px = self.w, self.side, self.h, self.th.px
         if photo is not None:
@@ -1629,16 +1669,21 @@ class Portrait(tk.Canvas):
             self.create_oval(cx - s * 0.18, s * 0.2, cx + s * 0.18, s * 0.56, fill=sil, outline="")
             self.create_polygon(cx - s * 0.44, s, cx - s * 0.36, s * 0.74, cx - s * 0.12, s * 0.62, cx + s * 0.12,
                                 s * 0.62, cx + s * 0.36, s * 0.74, cx + s * 0.44, s, fill=sil, outline="", smooth=True)
-            if not key:
+            if not key or key == fighters.RANDOM:
                 self.create_text(cx, s * 0.38, text="?", fill=mix(C["text"], C["raised"], 0.5),
                                  font=self.th.fonts["h1"])
         self.create_rectangle(0, s, w, h, fill=mix(C["bg"], C["surface"], 0.3), outline="")
         self.create_rectangle(0, s, px(3), h, fill=C["accent"], outline="")
         if name:
-            f, text, room = self.th.fonts["caps"], name.upper(), w - px(12)
-            while len(text) > 1 and f.measure(text) > room:
-                text = text[:-2].rstrip() + "…"
-            self.create_text(px(8), s + self.bar / 2.0, text=text, anchor="w", fill=C["text"], font=f)
+            f, text, room = self._name_font, name.upper(), w - px(12)
+            f.configure(**self.th.fonts["caps"].actual())
+            if f.measure(text) > room and key and key != fighters.RANDOM:
+                text = fighters.table().fighter_display_code(key)
+            # Random is a word in the player's language, never an invented fighter code or an ellipsis.
+            while f.measure(text) > room and abs(int(f.cget("size"))) > 1:
+                size = int(f.cget("size"))
+                f.configure(size=size - (1 if size > 0 else -1))
+            self.create_text(px(8), s + self.bar / 2.0, text=text, anchor="w", fill=C["text"], font=f, tags="name")
         self.create_rectangle(0, 0, w - 1, h - 1, outline=C["line_hi"])
 
 

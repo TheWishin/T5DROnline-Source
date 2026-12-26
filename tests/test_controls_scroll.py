@@ -1,0 +1,71 @@
+"""The actual Controls window keeps its options reachable at each display scale."""
+import unittest
+
+import test_controls_ui as tc
+from t5lobby import theme
+
+
+class ControlsScroll(tc.DialogBase):
+    @classmethod
+    def setUpClass(cls):
+        pass
+
+    @classmethod
+    def tearDownClass(cls):
+        pass
+
+    def setUp(self):
+        super().setUp()
+        self.root = tc.tk.Tk()
+        self.root.withdraw()
+        self.addCleanup(self.root.destroy)
+
+    def check_scale(self, scale):
+        self.root.tk.call("tk", "scaling", 96 / 72 * scale / 100)
+        theme.apply(self.root)
+        keyboard = tc.FakePad(kind="keys1", key="keys1", name="Keyboard", vid=0, pid=0)
+        d = self.open(tc.FakePad(), keyboard)
+        d.editor.apply_players("keyboard")
+        d._players_changed()
+        d._choose("keys1")
+        # Map at its real default dimensions, transparently, to test actual allocation rather than
+        # requested label widths. A withdrawn transient parent otherwise keeps the dialog unmapped.
+        d.top.transient("")
+        self.root.attributes("-alpha", 0.0)
+        self.root.deiconify()
+        d.top.attributes("-alpha", 0.0)
+        d.top.deiconify()
+        d.top.update()
+        d.top.update_idletasks()
+        area = d.options_scroll
+        area.refresh()
+        self.assertGreater(area.canvas.winfo_height(), 1)
+        self.assertIn(area.tag, d.socd_box.bindtags())
+        self.assertIn(area.tag, d.directions_help.bindtags())
+        area.scroll_to(10 ** 6)
+        d.top.update_idletasks()
+        self.assertAlmostEqual(area.canvas.yview()[1], 1.0)
+        bottom = area.canvas.winfo_rooty() + area.canvas.winfo_height()
+        help_bottom = d.directions_help.winfo_rooty() + d.directions_help.winfo_height()
+        self.assertLessEqual(help_bottom, bottom + 1)
+        self.assertGreaterEqual(d.directions_help.winfo_rooty(), area.canvas.winfo_rooty() - 1)
+        self.assertGreaterEqual(d.btn_save.winfo_rooty(), bottom)
+        # The wheel reaches the same bottom from a nested label, and Tab focus reveals a control.
+        area.scroll_to(0)
+        d.directions_help.event_generate("<MouseWheel>", delta=-120 * 100)
+        self.assertAlmostEqual(area.canvas.yview()[1], 1.0)
+        area.scroll_to(0)
+        d.socd_box.event_generate("<FocusIn>")
+        d.top.update_idletasks()
+        self.assertGreaterEqual(d.socd_box.winfo_rooty(), area.canvas.winfo_rooty())
+        self.assertLessEqual(d.socd_box.winfo_rooty() + d.socd_box.winfo_height(), bottom)
+        d.top.withdraw()
+
+
+for _scale in (100, 125, 150):
+    setattr(ControlsScroll, f"test_options_are_reachable_at_{_scale}",
+            lambda self, scale=_scale: self.check_scale(scale))
+
+
+if __name__ == "__main__":
+    unittest.main()

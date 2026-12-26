@@ -49,6 +49,7 @@ REQUIRED = [
     "launcher/t5dr_launcher.pyw", "launcher/core.py", "launcher/problem_report.py", "launcher/problem_report_ui.py",
     "launcher/report_send.py",
     "launcher/updater.py", "launcher/release_sig.py", "launcher/controls_ui.py", "launcher/controls_edit.py",
+    "launcher/scroll_area.py",
     "lobby/t5lobby/client.py",
     "launcher/replays.py", "launcher/replays_ui.py", "launcher/replay_library.py",
     "tools/build_game.py", "tools/build_game_dll.py", "tools/prereqs.py", "tools/make_keys.py",

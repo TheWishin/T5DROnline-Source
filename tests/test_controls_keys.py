@@ -160,7 +160,9 @@ class DialogKeysTest(tcu.DialogBase):
         d = self.open(self.keyboard())
         rows = [d.tv_players.item(i, "values")[1:3] for i in d.tv_players.get_children()]
         self.assertEqual(rows[0], ("Player 1", "Keyboard  ([keys1])"))
-        self.assertEqual(sum(1 for r in rows if "Keyboard" in r[1]), 1)
+        self.assertEqual(sum(1 for r in rows if "Keyboard" in r[1]), 2)
+        self.assertEqual("No keys bound", d.tv_players.item("missing:keys2", "values")[3])
+        self.assertIn("turn it on", d.pad_note.cget("text"))
         self.assertEqual(d.chosen, KEYS1)                           # nothing else to choose
 
     def test_l2_r2_and_a_combo_by_key_with_the_conflicts_said(self):

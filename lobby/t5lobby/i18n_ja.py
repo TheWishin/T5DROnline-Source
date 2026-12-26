@@ -3194,3 +3194,25 @@ MESSAGES.update({
     "{name} wants to play again.":
         "{name} さんがもう一度対戦したがっています。",
 })
+
+# Local players on one PC.
+MESSAGES.update({
+    "One player": "1人",
+    "Keyboard and controller": "キーボードとコントローラー",
+    "Two on the keyboard": "キーボードで2人",
+    "Two controllers": "コントローラー2台",
+    "Existing bindings for [{section}] kept.": "[{section}] の既存のキー設定を保持しました。",
+    "Your keyboard layouts share these keys: {keys}. Change them below.": "キーボード設定で次のキーが重複しています: {keys}。下で変更してください。",
+    "Players on this PC": "このPCのプレイヤー",
+    "Swap players": "プレイヤーを入れ替え",
+    "Choose Two on the keyboard above to turn it on.": "上の「キーボードで2人」を選ぶと有効になります。",
+    "Custom": "カスタム",
+    "Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.": "プレイヤー{keyboard}: キーボード。プレイヤー{controller}: コントローラー。入れ替えボタンで左右を変更できます。",
+    "Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.": "プレイヤー1: [keys1]。プレイヤー2: [keys2]。既存のキー設定は保持されます。",
+    "Player 1: first controller or keyboard. Player 2: second controller.": "プレイヤー1: 1台目のコントローラーまたはキーボード。プレイヤー2: 2台目のコントローラー。",
+    "Player 1: keyboard and first controller, as usual.": "プレイヤー1: キーボードと1台目のコントローラー（従来どおり）。",
+    "Custom player assignments. Choose a setup above or edit each controller below.": "カスタムのプレイヤー割り当てです。上で構成を選ぶか、下で各コントローラーを編集してください。",
+    "Player setup changed. Save to keep it.": "プレイヤー構成を変更しました。保存すると反映されます。"
+})
+
+MESSAGES.update({"No keys bound": "キー未設定"})

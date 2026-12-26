@@ -3216,3 +3216,25 @@ MESSAGES.update({
     "{name} wants to play again.":
         "{name} quer jogar de novo.",
 })
+
+# Local players on one PC.
+MESSAGES.update({
+    "One player": "Um jogador",
+    "Keyboard and controller": "Teclado e controle",
+    "Two on the keyboard": "Dois no teclado",
+    "Two controllers": "Dois controles",
+    "Existing bindings for [{section}] kept.": "A configuração de [{section}] foi mantida.",
+    "Your keyboard layouts share these keys: {keys}. Change them below.": "Suas configurações de teclado compartilham estas teclas: {keys}. Altere-as abaixo.",
+    "Players on this PC": "Jogadores neste PC",
+    "Swap players": "Trocar jogadores",
+    "Choose Two on the keyboard above to turn it on.": "Escolha «Dois no teclado» acima para ativar.",
+    "Custom": "Personalizado",
+    "Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.": "Jogador {keyboard}: teclado. Jogador {controller}: controle. Troque os jogadores para mudar de lado.",
+    "Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.": "Jogador 1: [keys1]. Jogador 2: [keys2]. As configurações de teclado existentes são mantidas.",
+    "Player 1: first controller or keyboard. Player 2: second controller.": "Jogador 1: primeiro controle ou teclado. Jogador 2: segundo controle.",
+    "Player 1: keyboard and first controller, as usual.": "Jogador 1: teclado e primeiro controle, como antes.",
+    "Custom player assignments. Choose a setup above or edit each controller below.": "Atribuição personalizada de jogadores. Escolha uma opção acima ou edite cada controle abaixo.",
+    "Player setup changed. Save to keep it.": "Configuração dos jogadores alterada. Salve para mantê-la."
+})
+
+MESSAGES.update({"No keys bound": "Nenhuma tecla definida"})

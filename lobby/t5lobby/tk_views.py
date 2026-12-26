@@ -1652,8 +1652,6 @@ class OnlineView:
         """The account card's picture of fighter `key`: from the player's own game (fighter_art.py, made once in a
         thread; the card is drawn again when it is there), the drawn placeholder until then or without it."""
         tab = self.tab
-        if key == fighters.RANDOM:
-            key = None
         name = tab.table.fighter_name(key) if key else ""
         photo = None
         faces, size = fighter_art.FACES, self.me_portrait.side
@@ -1661,11 +1659,11 @@ class OnlineView:
         try:
             if out:
                 faces.set_folder(fighter_art.folder_for(out))
-            if key and faces.has(size):
+            if key and key != fighters.RANDOM and faces.has(size):
                 f = tab.table._f.get(key) if hasattr(tab.table, "_f") else None
                 gid = f.get("id") if isinstance(f, dict) else None
                 photo = faces.image(self.box, gid, size) if isinstance(gid, int) else None
-            elif key and out and not getattr(self, "_portrait_asked", False):
+            elif key and key != fighters.RANDOM and out and not getattr(self, "_portrait_asked", False):
                 self._portrait_asked = True
                 faces.listeners.append(self._portrait_ready)
                 from .tk_tab import _launcher_log

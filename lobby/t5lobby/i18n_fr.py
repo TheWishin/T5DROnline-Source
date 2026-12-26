@@ -3258,3 +3258,25 @@ MESSAGES.update({
     "{name} wants to play again.":
         "{name} veut rejouer.",
 })
+
+# Local players on one PC.
+MESSAGES.update({
+    "One player": "Un joueur",
+    "Keyboard and controller": "Clavier et manette",
+    "Two on the keyboard": "Deux sur le clavier",
+    "Two controllers": "Deux manettes",
+    "Existing bindings for [{section}] kept.": "Les touches de [{section}] sont conservées.",
+    "Your keyboard layouts share these keys: {keys}. Change them below.": "Vos configurations clavier partagent ces touches : {keys}. Modifiez-les ci-dessous.",
+    "Players on this PC": "Joueurs sur ce PC",
+    "Swap players": "Inverser les joueurs",
+    "Choose Two on the keyboard above to turn it on.": "Choisissez « Deux sur le clavier » en haut pour l’activer.",
+    "Custom": "Personnalisé",
+    "Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.": "Joueur {keyboard} : clavier. Joueur {controller} : manette. Inversez les joueurs pour changer de côté.",
+    "Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.": "Joueur 1 : [keys1]. Joueur 2 : [keys2]. Les touches déjà configurées sont conservées.",
+    "Player 1: first controller or keyboard. Player 2: second controller.": "Joueur 1 : première manette ou clavier. Joueur 2 : seconde manette.",
+    "Player 1: keyboard and first controller, as usual.": "Joueur 1 : clavier et première manette, comme avant.",
+    "Custom player assignments. Choose a setup above or edit each controller below.": "Attribution personnalisée des joueurs. Choisissez une configuration en haut ou modifiez chaque manette ci-dessous.",
+    "Player setup changed. Save to keep it.": "Configuration des joueurs modifiée. Enregistrez pour la conserver."
+})
+
+MESSAGES.update({"No keys bound": "Aucune touche définie"})

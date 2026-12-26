@@ -1886,6 +1886,134 @@ display order).
 | 10 | jul | Julia | 22 | rog | Roger Jr. | 34 | dra | Dragunov |
 | 11 | kum | Kuma | 23 | ann | Anna | 35 | jnp | Jinpachi |
 
+## Classic Arcade stages (`T5_ARCADE_T5_STAGES`)
+
+The launcher option **Arcade Mode with the Tekken 5 stages** is off by
+default. Its runtime setting is `T5_ARCADE_T5_STAGES=1`. It applies only to
+offline Arcade (battle type 0 at `0x1008EBAC`), independently of the Versus
+stage unlock. It does not change ending movies.
+
+### Selection and loading: US 01.00 investigation
+
+The following are facts checked against the supplied US ELF and its lifted
+code; addresses are guest addresses. They describe the game's original path,
+before the option changes its result:
+
+- `0x53C88` prepares an encounter. Its second argument is the single-player
+  run object. The object records the ladder position at `+0x30`, and the human
+  and CPU ports at `+0x26`/`+0x27`. Arcade is battle type 0; Ghost is type 1.
+- Arcade builds its stage ladder once when the run starts:
+  `0x5DB14` calls `0x5C0B4`, which delegates to `0x5BE54`. That builder
+  chooses randomly from position-specific pools, records used stages to
+  avoid repeats, and installs late preset/special stages. The resulting
+  nine-slot stage ladder lives at `0x10094200`. Opponents are built
+  separately through `0x5C664`/`0x5C114`.
+- For each encounter, `0x5DFD4` uses the run's ladder position to obtain
+  an opponent through `0x5BC44` and a stage through `0x5BD20`.
+  The stage getter indexes the stage ladder by position modulo nine;
+  `0x1328C` writes its result to `0x1008F088`. This is a stage selected
+  by ladder position, not the opponent's home stage. The inspected Arcade
+  path contains no original Tekken 5 opponent-to-home-stage association.
+- `0x5DB14` resets the ladder position at `0x5DBD8`. After a win,
+  `0x5E3B8` advances it. A retry keeps that position and therefore obtains
+  the same native stage again. The run object's `+0x124`/`+0x128` cached
+  opponent/stage and the history-based picker `0x5C6F0`/`0x5C714` are used
+  by Ghost (types 1/6), not by Arcade. The original game continues to own
+  the ladder, bonuses, continue flow, result, and save; this option replaces
+  only the completed stage selection.
+- The two selected model ids live at `0x10093F50` (two 32-bit words).
+  `0x59AF0` resolves a model to its character id using the game's model
+  descriptors; fighter-block `+0x42` is a model id, not a character id.
+- Before returning, `0x53C88` applies the native final-stage special cases
+  (stages 35/37), and sets the encounter's loading phase. Its normal return
+  is before stage resource setup: `0x141A8` later reads `0x1008F088` and
+  `0x13E2C` initializes the selected stage. This is why the option replaces
+  the completed selection at the dispatcher boundary, instead of writing
+  a different stage during a fight.
+- Music follows the active stage. `0x6146C(stage)` returns that stage's music
+  selector from its descriptor (`0x4410BC`, 16 bytes per stage, selector at
+  `+0x0C`). `0x13FD4(0x2F)` reads the current stage, calls this getter
+  (`0x140EC`), and requests the returned stream through `0xAAFEC` on channel
+  2. There is no separate replacement soundtrack or extracted music table.
+
+The additional dispatcher and music-getter entry points, and the selected-model
+array base, have no proven spans in `src/platform/t5_addr_eu_online.inc`.
+The option therefore stays off in
+EU Online, with an explicit diagnostic; it must not reuse US addresses or
+guess a nearby EU shift.
+
+### Replacement policy and source
+
+`src/directfight/arcade_logic.h` contains an authored, fixed association based
+on the character and stage names already listed here and in
+`lobby/t5lobby/fighters.py`. It is a themed fallback because the inspected
+Arcade path has no Tekken 5 home-stage mapping; it is not a recovered Namco
+table or a claim of exclusive canonical homes. DR newcomers also receive a
+themed original stage:
+
+| Tekken 5 stage | Opponents |
+|---|---|
+| 0 Dragon's Nest | Law, Wang |
+| 1 Burning Temple | Heihachi, Feng |
+| 2 Waterfall | Julia, Roger Jr., Ganryu |
+| 3 Urban Jungle | Paul, Steve, Bruce |
+| 4 City at Sunset | Lei, Asuka, Baek |
+| 5 Moonlit Wilderness | Jin |
+| 6 Pirate's Cove | King, Marduk |
+| 7 Secret Garden | Yoshimitsu, Mokujin, Raven |
+| 8 Cathedral | Nina, Lee, Anna, Devil Jin, Lili |
+| 9 Acid Rain | Bryan |
+| 10 Polar Paradise | Kuma, Panda, Dragunov |
+| 11 Hell's Gate | Hwoarang, Kazuya, Armor King |
+| 12 Final Frontier | Jack-5 |
+| 13 Poolside | Xiaoyu, Christie, Eddy |
+| 15 Final Stage | Jinpachi, including his final-fight model variants |
+
+For a regular opponent whose home repeats the preceding encounter's stage,
+the policy advances to the next original stage among ids 0–13. Jinpachi has
+priority on Final Stage (15). A retry of the same encounter retains its
+stage; the no-repeat rule concerns successive ladder encounters. Starting a
+new game through `0x4E9DC` resets the host's stage history. The hook writes
+only the active stage word, after `0x53C88` returns and before loading; it
+does not rewrite the game's stage ladder or save.
+
+Any nonempty `T5_NET_MODE`, `T5_CTL_DIR`, `T5_FIGHT`, `T5_FIGHT_FILE`,
+`T5_REPLAY_FILE` or `T5_REPLAY_LIVE` excludes the option. Active netplay,
+direct-fight configuration and replay playback are checked again at the
+hook. Once excluded, that process stays excluded even if a persistent
+session returns to menus. `T5_UNLOCK_ONLINE=save` does not override this.
+With the switch and `T5_ARCADE_T5_TRACE` both off, no new detour is installed.
+The trace logs the native picked stage, replacement, ladder position and
+retry status; it also compares channel 2's actual music stream with the
+selected stage's descriptor, without changing either music path.
+
+### Runtime checks (US 01.00)
+
+The scripted run `build/runs/arcade-on/result.json` completed the first three
+Arcade fights and entered the fourth. Native picks 18, 34, 19, 20 became
+10, 8, 13, 4 for Panda, Lee, Christie and Lei. The loaded-stage watcher
+(`T5_DF_WATCH=10053A08`) agreed with each selection. Channel 2 requested music
+12, 10, 15, 6 respectively; every stream matched its selected stage's native
+descriptor. No consecutive stage repeated and no crash was logged. Fight
+pictures are under `build/shots/arcade-on-*.png` (untracked).
+
+The off control (`build/runs/arcade-off-corrected/result.json`) kept native
+stage 21 for Feng and requested its native music 23, with no stage replacement
+and no crash. The pictures and logs establish which stage and music selector
+were used; the games were muted, so this is not an audible listening test.
+
+The full run (`build/runs/arcade-full/result.json`) deliberately lost the first
+encounter, accepted Continue, and retried the same opponent and ladder position
+on stage 11 with music 13. It then won all nine encounters, using stages
+11, 8, 13, 4, 1, 0, 6, 8, 15. Devil Jin's special encounter completed on stage
+8; Jinpachi's native final pick 35 became Final Stage 15, with music 17 and
+the boss rendered in the fight (`build/shots/arcade-full-9.png`). Every music
+stream matched its stage descriptor. After the final win the native ranking
+mode (10) returned to title (1). The character and system saves completed;
+the new system `SYS-DATA` was 137,408 bytes, with fight counter 10 and earned
+Jinpachi bit `0x02`. No crash was logged. Rare bonus variants were not
+separately forced; their rules and reward paths are unchanged by the hook.
+
 ## Stage ids
 
 The stage select lists ids 17-34 (0x11-0x22, the list at 0x1009405C the stage

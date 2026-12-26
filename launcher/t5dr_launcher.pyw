@@ -1121,11 +1121,15 @@ class App(tk.Tk):
         unl = ttk.LabelFrame(right, text="  " + t("Unlocks") + "  ", padding=(12, 6))
         unl.pack(fill="x", pady=(6, 0))
         self.unlock_stages_var = tk.BooleanVar(value=bool(self.settings.get("unlock_stages")))
+        self.arcade_t5_stages_var = tk.BooleanVar(value=bool(self.settings.get("arcade_t5_stages", False)))
         self.unlock_items_var = tk.BooleanVar(value=bool(self.settings.get("unlock_items")))
         self.unlock_jinpachi_var = tk.BooleanVar(value=bool(self.settings.get("unlock_jinpachi")))
         ttk.Checkbutton(unl, text=t("Unlock all stages (the Tekken 5 stages, without clearing Arcade)"),
                         variable=self.unlock_stages_var, style=self.wrap_style("TCheckbutton", 440),
                         command=self.save_settings).pack(anchor="w")
+        ttk.Checkbutton(unl, text=t("Arcade Mode with the Tekken 5 stages"),
+                        variable=self.arcade_t5_stages_var, style=self.wrap_style("TCheckbutton", 440),
+                        command=self.save_settings).pack(anchor="w", pady=(4, 0))
         ttk.Checkbutton(unl, text=t("Unlock Jinpachi and Random select (without clearing Arcade)"),
                         variable=self.unlock_jinpachi_var, style=self.wrap_style("TCheckbutton", 440),
                         command=self.save_settings).pack(anchor="w", pady=(4, 0))
@@ -2086,6 +2090,8 @@ class App(tk.Tk):
             self.settings["unlock_stages"] = bool(self.unlock_stages_var.get())
             self.settings["unlock_items"] = bool(self.unlock_items_var.get())
             self.settings["unlock_jinpachi"] = bool(self.unlock_jinpachi_var.get())
+        if hasattr(self, "arcade_t5_stages_var"):
+            self.settings["arcade_t5_stages"] = bool(self.arcade_t5_stages_var.get())
         if hasattr(self, "language_var"):
             self.settings["language"] = self.language_var.get()
         self.settings.save()

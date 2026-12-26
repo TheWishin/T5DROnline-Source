@@ -165,6 +165,7 @@ def game_env(fight, save_copy, work_rel):
         # never anything of an online game, a replay, the unlocks, the overlays or the practice tools
         "T5_NET_MODE": None, "T5_CTL_DIR": None, "T5_FIGHT_FILE": None, "T5_REPLAY_DIR": None,
         "T5_REPLAY_LIVE": None, "T5_UNLOCK_STAGES": None, "T5_UNLOCK_ITEMS": None, "T5_UNLOCK_JINPACHI": None,
+        "T5_ARCADE_T5_STAGES": None,
         "T5_TRAINING": None, "T5_HUD_NAMES": None, "T5_HUD_RANKS": None, "T5_NET_RESULT_FILE": None,
         "T5_DF_STATUS_FILE": None, "T5_COSTUME_SAVE2": None, "LD_SURF_DUMP": None, "LD_SURF_DUMP_GATE": None,
     }

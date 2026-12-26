@@ -76,7 +76,8 @@ def _sleep(s):
 
 class Game:
     def __init__(self, test_dir, exe=None, root=None, env=None, dump_every=30,
-                 abort_hang=20.0, boot_timeout=60.0, cwd=None, seed_gamedata=None, keep_gamedata=False, verbose=True):
+                 abort_hang=20.0, boot_timeout=60.0, cwd=None, seed_gamedata=None, keep_gamedata=False, verbose=True,
+                 creationflags=0):
         self.dir = os.path.abspath(test_dir)
         self.cwd = os.path.abspath(cwd) if cwd else os.path.join(self.dir, "cwd")
         self.frames_dir = os.path.join(self.dir, "frames")
@@ -93,6 +94,7 @@ class Game:
         self.seed_gamedata = seed_gamedata
         self.keep_gamedata = keep_gamedata
         self.verbose = verbose
+        self.creationflags = creationflags
         self.name = os.path.basename(self.dir)
 
         self.proc = None
@@ -163,7 +165,7 @@ class Game:
             if not os.path.isfile(argv[0]):
                 raise OSError(f"no such file: {argv[0]}")
             self.proc = subprocess.Popen(argv, env=env, cwd=cwd, stdout=self.logf,
-                                         stderr=subprocess.STDOUT)
+                                         stderr=subprocess.STDOUT, creationflags=self.creationflags)
             # If this Python dies without stop(), Windows kills the game with it.
             self._job = procs.kill_on_close_job(self.proc.pid)
         except OSError as e:

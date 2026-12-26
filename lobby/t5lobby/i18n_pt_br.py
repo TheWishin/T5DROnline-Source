@@ -11,6 +11,8 @@ Same keys and groups as i18n_de.py; tests/test_i18n.py and tools/i18n_extract.py
 """
 
 MESSAGES = {
+    "Arcade Mode with the Tekken 5 stages":
+        "Modo Arcade com os cenários de Tekken 5",
     "OpenRecomp-FGC is open: you can be online in one launcher at a time.":
         "OpenRecomp-FGC está aberto: você só pode ficar online em um launcher por vez.",
     "Search stopped because the game is running in another launcher. You are still logged in.":

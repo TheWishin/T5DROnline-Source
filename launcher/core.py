@@ -137,6 +137,7 @@ DEFAULTS = {
     "discord_presence": False, # online: show the lobby / search / match in Discord (Rich Presence, docs/ONLINE.md)
     "discord_app_id": "",      # ... with this Discord application instead of the release's (lobby data/discord.json)
     "mute": False,
+    "controller_vibration": "auto",  # auto | off | weak | normal: Auto follows the game's native support
     "notify": True,            # online: a chime + the taskbar button flashes when a match is found / someone joins the room (lobby/t5lobby/notify.py)
     "notify_voice": True,      # (1.2.0 test builds; kept = notify_sound is "announcer", for an older launcher)
     "notify_sound_name": "",   # the file name the player chose for "custom" (shown in Settings; the copy: match_sound.wav)
@@ -326,6 +327,8 @@ class Settings(dict):
             self["power_saving"] = "auto"
         if not isinstance(self["clips"], bool):
             self["clips"] = False
+        if not isinstance(self["controller_vibration"], str) or self["controller_vibration"] not in VIBRATION_MODES:
+            self["controller_vibration"] = "auto"
         if not isinstance(self["stage_blur"], str) or self["stage_blur"] not in STAGE_BLUR_MODES:
             self["stage_blur"] = "off"
         for key, (_name, _env, modes, default) in GRAPHICS.items():
@@ -502,7 +505,7 @@ class Settings(dict):
             integrated = bool(gpu and gpu[1])
         return "auto" if integrated else "native"
 
-    def env_overrides(self):
+    def env_overrides(self, program=None):
         env = {}
         if self["nickname"].strip():
             env["PS3_NICKNAME"] = self["nickname"].strip()[:16]
@@ -605,6 +608,9 @@ class Settings(dict):
         saving = laptop == "1" or (laptop not in ("0", "1") and self["clips"] and power_saving_auto()[0])
         env["PS3_CLIPS"] = "1" if self["clips"] and not saving else "0"
         env["PS3_CLIPS_SECONDS"] = "30"
+        # The explicit choice wins over inherited variables and Extra settings, including Off.
+        env_set(env, "PS3_CONTROLLER_VIBRATION", vibration_level(
+            self.get("controller_vibration", "auto"), program if program is not None else game_program(self.out_dir)))
         return env
 
 
@@ -957,6 +963,18 @@ def build_runtime(out):
             return json.load(f).get("runtime")
     except (OSError, ValueError, AttributeError):
         return None
+
+
+def game_program(out):
+    """The edition installed here; the ELF probe is cached by file version in build_game."""
+    return build_game.built_program(os.path.join(out, "game", "EBOOT.elf"))
+
+
+def vibration_level(choice, program):
+    """Resolve Auto only after the game edition is known, preserving EU Online's native vibration."""
+    if choice == "auto":
+        return "normal" if (program or {}).get("key", "").startswith("eu_online") else "0"
+    return {"weak": "weak", "normal": "normal"}.get(choice, "0") if isinstance(choice, str) else "0"
 
 
 RUNTIME_LOG = {"sse41": "[launcher] runtime: normal (SSE4.1)",
@@ -1606,6 +1624,8 @@ class GameRun:
             env_over["PS3_WINDOW_MONITOR"] = "%d,%d" % monitor_point   # open on the launcher's monitor
         env_over.update(extra_env or {})
         canon_env(env_over)    # one spelling per name before the online filters below look for them
+        env_set(env_over, "PS3_CONTROLLER_VIBRATION", vibration_level(
+            self.settings.get("controller_vibration", "auto"), game_program(self.out)))
         # Persistent online games and spectators can wait minimized before they
         # are shown. Keep their audio pipeline alive, but silence hidden windows.
         # Enforce this after extra settings, including inherited Windows values.
@@ -1816,6 +1836,8 @@ VSYNC_MODES = {          # English; t(label) where it is shown
     "on": N_("On (smooth, default)"),
     "off": N_("Off (lowest latency, may tear)"),
 }
+
+VIBRATION_MODES = {"auto": N_("Auto"), "off": N_("Off"), "weak": N_("Weak"), "normal": N_("Normal")}
 
 # Power saving (PS3_LAPTOP, ps3recomp patch 0047, docs/RENDER_PERF.md "Laptops, handhelds and 8-core APUs"): the
 # same game at the same 60 fps with less CPU around it -- no spinning waits, fewer worker threads --

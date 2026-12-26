@@ -33,6 +33,7 @@ static UINT WINAPI fake_GetRawInputDeviceList(PRAWINPUTDEVICELIST l, PUINT n, UI
 }
 #define GetRawInputDeviceList fake_GetRawInputDeviceList
 #include "pad_host_win32.c"
+#include "pad_rumble_win32.c"
 
 volatile int g_lat_log_on = 0;
 int  lat_log_init(void) { return 0; }

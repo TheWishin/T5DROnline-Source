@@ -10,6 +10,12 @@ Same keys and groups as i18n_de.py; tests/test_i18n.py and tools/i18n_extract.py
 """
 
 MESSAGES = {
+    "Auto": 'Auto',
+    'Auto: as the game does it (the European version vibrates, the US version does not). Xbox controllers only.':
+        'Auto: como en el juego (la versión europea vibra, la de EE. UU. no). Solo mandos Xbox.',
+    "Controller vibration": "Vibración del mando",
+    "Weak": "Suave",
+    "Normal": "Normal",
     "OpenRecomp-FGC is open: you can be online in one launcher at a time.":
         "OpenRecomp-FGC está abierto: solo puedes estar en línea en un lanzador a la vez.",
     "Search stopped because the game is running in another launcher. You are still logged in.":

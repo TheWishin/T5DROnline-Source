@@ -1049,11 +1049,11 @@ def system_text(ctx, now=None, game_log=None):
 
 
 SETTING_KEYS = ("display", "internal_res", "vsync", "stage_blur", "shadows", "effects", "power_saving", "clips", "input_delay",
-                "mute", "background", "low_priority", "unlock_stages", "unlock_items", "unlock_jinpachi", "always_left",
+                "mute", "controller_vibration", "background", "low_priority", "unlock_stages", "unlock_items", "unlock_jinpachi", "always_left",
                 "screen_side")
 
 
-def settings_lines(settings, labels=None, env_overrides=None, out_dir=None):
+def settings_lines(settings, labels=None, env_overrides=None, out_dir=None, vibration_game=None):
     """The 'settings in use' lines of system.txt from the launcher's settings (a dict). `labels`:
     {key: {value: text}} for display, internal_res, vsync, stage_blur and input_delay. File paths of the .pkg/.rap are
     not listed (only whether they are set); a password could not be in here: only these keys are read."""
@@ -1065,6 +1065,11 @@ def settings_lines(settings, labels=None, env_overrides=None, out_dir=None):
         t = (labels.get(key) or {}).get(v)
         return f"{t} [{v}]" if t else str(v)
     yesno = lambda v: "yes" if v else "no"      # noqa: E731
+    vibration_key = (vibration_game or {}).get("key", "")
+    vibration_edition = ("EU Online" if vibration_key.startswith("eu_online") else
+                         {"us": "US Online", "eu": "EU 01.00"}.get(vibration_key, "unknown game edition"))
+    vibration_level = (env_overrides or {}).get("PS3_CONTROLLER_VIBRATION")
+    vibration_effect = {"0": "off", "weak": "weak", "normal": "normal"}.get(vibration_level, "not resolved")
     L = [f"Window and resolution: {lab('display')}"
          + (f" {st.get('window_w')} x {st.get('window_h')}" if st.get("display") == "custom" else ""),
          f"Picture format: {lab('picture') if st.get('picture') else 'fit'}",
@@ -1077,6 +1082,7 @@ def settings_lines(settings, labels=None, env_overrides=None, out_dir=None):
          f"Video clips: {yesno(st.get('clips'))}",
          f"Online input delay (netcode): {lab('input_delay')}",
          f"Mute sound: {yesno(st.get('mute'))}",
+         f"Controller vibration: {lab('controller_vibration')}; {vibration_effect} for {vibration_edition}",
          f"Start minimized without focus: {yesno(st.get('background'))}",
          f"Build at low priority: {yesno(st.get('low_priority'))}",
          f"Unlock all stages (offline): {yesno(st.get('unlock_stages'))}",
@@ -1697,13 +1703,15 @@ def main(argv=None):
     a = ap.parse_args(argv)
     root = a.root or os.path.dirname(a.out.rstrip("\\/"))
     rel = read_json(os.path.join(root, "release.json")) or {}
-    st = read_json(os.path.join(root, "launcher.json")) or {}
     # Share the launcher's validation and fallback rather than independently guessing a folder.
-    from core import Settings
+    from core import Settings, VIBRATION_MODES, game_program
     settings = Settings(os.path.join(root, "launcher.json"))
     settings["out"] = os.path.abspath(a.out)
+    program = game_program(os.path.abspath(a.out))
     ctx = Context(a.out, root=root, launcher_log=os.path.join(root, "launcher.log"), release=rel,
-                  settings_lines=settings_lines(st if isinstance(st, dict) else {}, out_dir=os.path.abspath(a.out)),
+                  settings_lines=settings_lines(settings, {"controller_vibration": VIBRATION_MODES},
+                                                settings.env_overrides(program), os.path.abspath(a.out),
+                                                vibration_game=program),
                   build_info=build_info_for(os.path.abspath(a.out), rel, root), replay_dir=settings.replay_dir)
     res = build(ctx, a.dest_dir, a.note, {"build": True} if a.with_build_log else None, int(a.cap_mb * (1 << 20)))
     print(res.path, human(res.zip_size))

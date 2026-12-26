@@ -270,6 +270,9 @@ static void glue_checks(const char* tmpdir)
     p = sample(&out);
     CHECK(p == 1 && out.button[8] == 0x101 && out.button[3] == (CROSS >> 8), "a press on port 2 is the player's (%d)", p);
     const int before_ui0 = g_reads[0], before_ui1 = g_reads[1];
+    CHECK(np::local_player_port() == 1, "vibration reads the last live gameplay port");
+    CHECK(g_reads[0] == before_ui0 && g_reads[1] == before_ui1,
+          "vibration port query never samples input or consumes a tap");
     CHECK(t5_local_player_pad_ui(&out) == 0 && out.button[8] == 0x101 && g_peeks[1] == 1,
           "host UI peeks the already selected device");
     CHECK(g_reads[0] == before_ui0 && g_reads[1] == before_ui1, "UI never consumes the simulation reader's tap latch");

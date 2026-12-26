@@ -1,6 +1,7 @@
 /* Exercise the runtime's real sampler and per-reader delivery with a fake
  * clock and a pad file. No device enumeration, threads, game or network. */
 #include "pad_host_win32.c"
+#include "pad_rumble_win32.c"
 
 volatile int g_lat_log_on = 0;
 int lat_log_init(void) { return 0; }

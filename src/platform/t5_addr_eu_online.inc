@@ -123,6 +123,7 @@ static constexpr Span kEuOnline[] = {
     { 0x10088F8Cu, 0x4u, 0x100897CCu },   /* data: this word, paired 32x (+0x840) */
     { 0x1008EB80u, 0x550u, 0x1008F388u },   /* data: +0x808 from 1008EB80 (4x) to 1008F0CC (3x) */
     { 0x1008F0D0u, 0x347Cu, 0x1008F8E0u },   /* data: +0x810 from 1008F0D0 (221x) to 10092548 (1x) */
+    { 0x10092EA0u, 0x4u, 0x100936B0u },   /* pause state: direct data pair 4x; rumble stops on pause */
     { 0x1009322Cu, 0x4u, 0x10093A3Cu },   /* data: this word, paired 12x (+0x810) */
     { 0x10093F58u, 0x4u, 0x10094768u },   /* data: this word, paired 1x (+0x810) */
     { 0x1009442Cu, 0x4u, 0x10094C3Cu },   /* data: this word, paired 3x (+0x810) */

@@ -683,6 +683,29 @@ B14 touchpad click; the game also reads B15 = mute (DualSense) and B16-B19 = the
 DualSense Edge's Fn buttons and back paddles (left Fn, right Fn, left paddle,
 right paddle).
 
+### No vibration on my Xbox controller
+
+Vibration defaults to **Auto**, including with older settings files. Auto uses
+Normal for European Online and Off for the US version or European 01.00, which
+make no actuator calls. In the launcher's **Settings > Controls**, choose
+**Weak** or **Normal** under **Controller vibration** to enable the optional US
+effect, or **Off** to disable vibration, then restart the game.
+Only XInput devices that report motors are supported. Keyboard, HID and
+DirectInput controllers have no vibration output. Look for the `[pad]` line
+that names the device on your player's port; an XInput device without motors
+has no vibration output. The game sees the same controller capabilities on all
+PCs, regardless of physical motor support. Replay playback and spectating do not vibrate.
+
+The US Online program has no actuator calls. It uses a local effect for hits
+taken, blocks and KOs; online only your own pad responds. The European Online
+program uses its own actuator calls instead, preserving its Xbox vibration from
+1.2.5 with Auto. Off creates no vibration worker or event and makes no XInput
+output calls. Problem reports show both the chosen setting and its effective
+level for the installed game. Neither effect changes the match,
+rollback state or replay contents. See [Controller vibration](CONTROLS.md#controller-vibration)
+for the setting, environment variable and limitations. No real controller test
+was possible here; the automated checks use a fake XInput motor sink.
+
 ### PlayStation controllers (DualShock 4, DualSense) and Steam
 
 Since 1.1.1 the game reads DualShock 4, DualSense and DualSense Edge itself, over

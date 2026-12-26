@@ -11,6 +11,12 @@ texts to paste into the right group.
 """
 
 MESSAGES = {
+    "Auto": 'Auto',
+    'Auto: as the game does it (the European version vibrates, the US version does not). Xbox controllers only.':
+        'Auto: wie im Spiel vorgesehen (die europäische Version vibriert, die US-Version nicht). Nur Xbox-Controller.',
+    "Controller vibration": "Controller-Vibration",
+    "Weak": "Schwach",
+    "Normal": "Normal",
     "OpenRecomp-FGC is open: you can be online in one launcher at a time.":
         "OpenRecomp-FGC ist geöffnet: Du kannst jeweils in einem Launcher online sein.",
     "Search stopped because the game is running in another launcher. You are still logged in.":

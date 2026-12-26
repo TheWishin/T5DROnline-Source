@@ -119,7 +119,7 @@ real time windows, which is why it is not in the per-push tier.
 
 The lobby matrix runs `python tools/ci_lobby.py --shard 1` (and `2`, `3`)
 in parallel, with `fail-fast: false`. The fixed lists in `tests/lobby_shards.json`
-contain all 178 current modules (60 / 59 / 59). Before executing anything,
+contain every module (60 each). Before executing anything,
 **every part** compares the entire manifest with `lobby/tests/test_*.py`:
 unassigned, duplicate, stale or malformed entries fail. `tests/test_ci_lobby.py`
 explicitly adds an unassigned module and requires failure, and checks matrix/list

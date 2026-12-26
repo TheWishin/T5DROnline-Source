@@ -1050,7 +1050,7 @@ def system_text(ctx, now=None, game_log=None):
 
 SETTING_KEYS = ("display", "internal_res", "vsync", "stage_blur", "shadows", "effects", "power_saving", "clips", "input_delay",
                 "mute", "background", "low_priority", "unlock_stages", "unlock_items", "unlock_jinpachi", "always_left",
-                "screen_side")
+                "screen_side", "arcade_t5_stages")
 
 
 def settings_lines(settings, labels=None, env_overrides=None, out_dir=None):
@@ -1080,6 +1080,7 @@ def settings_lines(settings, labels=None, env_overrides=None, out_dir=None):
          f"Start minimized without focus: {yesno(st.get('background'))}",
          f"Build at low priority: {yesno(st.get('low_priority'))}",
          f"Unlock all stages (offline): {yesno(st.get('unlock_stages'))}",
+         f"Arcade Mode with the Tekken 5 stages (offline): {yesno(st.get('arcade_t5_stages'))}",
          f"Unlock all customization items (offline): {yesno(st.get('unlock_items'))}",
          f"Unlock Jinpachi and Random select (offline): {yesno(st.get('unlock_jinpachi'))}",
          f"Always see me on the left (casual matches): {yesno(st.get('always_left'))}",

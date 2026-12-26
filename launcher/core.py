@@ -159,6 +159,7 @@ DEFAULTS = {
     "power_saving": "auto",    # auto | on | off: PS3_LAPTOP (POWER_SAVING)
     "clips": False,           # host-only rolling video/audio capture; disabled while power saving is active
     "unlock_stages": False,    # offline: the Tekken 5 stages without clearing Arcade (T5_UNLOCK_STAGES, docs/DIRECTFIGHT.md "Unlocks")
+    "arcade_t5_stages": False, # offline Arcade: original Tekken 5 stages and their music
     "unlock_items": False,     # offline: every customization item free in the item shop (T5_UNLOCK_ITEMS)
     "unlock_jinpachi": False,  # offline: Jinpachi and the random cell on the select screen (T5_UNLOCK_JINPACHI)
 }
@@ -584,6 +585,8 @@ class Settings(dict):
             env["T5_AUTO_SKIP_OFFLINE"] = "1"
         if self["unlock_stages"]:
             env["T5_UNLOCK_STAGES"] = "1"
+        if self["arcade_t5_stages"]:
+            env["T5_ARCADE_T5_STAGES"] = "1"
         if self["unlock_jinpachi"]:
             env["T5_UNLOCK_JINPACHI"] = "1"
         if self["unlock_items"]:
@@ -1489,6 +1492,15 @@ def canon_env(env):
 UNLOCK_ENV = ("T5_UNLOCK_STAGES", "T5_UNLOCK_ITEMS", "T5_UNLOCK_JINPACHI")
 OFFLINE_ONLY_ENV = ("T5_AUTO_SKIP_OFFLINE",)   # offline settings the game ignores online (dropped there too)
 ONLINE_ENV = ("T5_CTL_DIR", "T5_NET_MODE", "T5_FIGHT", "T5_FIGHT_FILE")
+ARCADE_BLOCK_ENV = ONLINE_ENV + ("T5_REPLAY_FILE", "T5_REPLAY_LIVE")
+
+
+def arcade_stages_env(env):
+    """Keep the Arcade stage switch out of online games, direct fights and replay viewers, including inherited
+    Windows switches. None tells run_game to remove a value from the child's inherited environment."""
+    if any(env.get(k, os.environ.get(k)) for k in ARCADE_BLOCK_ENV):
+        env["T5_ARCADE_T5_STAGES"] = None
+    return env
 
 
 def is_online_env(env):
@@ -1623,6 +1635,7 @@ class GameRun:
             env_over.setdefault("PS3_SAVEDATA_DIR", online_saves_env(self.out))
         elif env_over.get("T5_UNLOCK_ITEMS"):
             backup_saves_once(self.out, "free-items")
+        arcade_stages_env(env_over)
         costume_env(self.out, env_over)
         cmd, env, cwd = run_game.game_command(self.out, env_over)
         # Exclusive DXGI fullscreen may minimize on any focus loss. Online games keep their window

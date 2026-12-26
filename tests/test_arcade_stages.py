@@ -1,0 +1,207 @@
+"""Execute the offline Arcade stage policy and verify the session boundary.
+
+The C++ policy test exhausts regular opponent / DR pick / previous-stage
+combinations. The runtime wiring tests protect the persistent online boundary,
+which must override an enabled offline setting before the picker is changed.
+"""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+
+from helpers import ROOT, load_tool
+from test_ps_hid import find_vcvars
+
+
+class StagePolicy(unittest.TestCase):
+    def test_executable_policy(self):
+        if os.name != "nt":
+            raise unittest.SkipTest("the policy harness currently uses clang-cl")
+        clang = shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe"
+        vcvars = find_vcvars()
+        if not vcvars or not os.path.isfile(clang):
+            raise unittest.SkipTest("no clang-cl / Visual Studio build tools")
+        with tempfile.TemporaryDirectory(prefix="arcade-policy-") as d:
+            exe = os.path.join(d, "arcade_logic_test.exe")
+            obj = os.path.join(d, "arcade_logic_test.obj")
+            src = os.path.join(ROOT, "tests", "c", "arcade_logic_test.cpp")
+            cmd = (f'"{vcvars}" >nul 2>&1 && "{clang}" /nologo /std:c++17 /EHsc /O2 /W3 '
+                   f'"{src}" /Fe:"{exe}" /Fo:"{obj}"')
+            built = subprocess.run(f'cmd /s /c "{cmd}"', capture_output=True, text=True, timeout=90)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            result = subprocess.run([exe], cwd=d, capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertRegex(result.stdout, r"(?m)^PASS \d+ checks$")
+            for label in ("offline gate ok", "table bounds and no repeat ok", "final boss ok",
+                          "unknown opponents ok"):
+                self.assertIn(label, result.stdout)
+            print(result.stdout.strip())
+
+
+class RuntimeBoundary(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (Path(ROOT) / "src" / "directfight" / "df_arcade.cpp").read_text(encoding="utf-8")
+
+    def test_dynamic_session_boundaries_latch_the_option_off(self):
+        gate = self.source.split("bool blocked()", 1)[1].split("void reset()", 1)[0]
+        self.assertIn("if (g_blocked.load()) return true;", gate)
+        self.assertIn("g_blocked.store(true);", gate)
+        for guard in ("arcade::blocked", "df::fight_configured()", "t5_netplay_enabled()",
+                      "t5_replay_unlocks_open() >= 0"):
+            self.assertIn(guard, gate)
+        setup = self.source.split("void h_setup(", 1)[1].split("void h_music(", 1)[0]
+        self.assertLess(setup.index("blocked()"), setup.index("df::wr32("))
+        self.assertRegex(setup, re.compile(r"if\s*\(blocked\(\).*?return;", re.S))
+
+    def test_unproven_eu_entry_points_are_disabled_before_installing_hooks(self):
+        install = self.source.split('extern "C" void t5_arcade_install(', 1)[1]
+        self.assertLess(install.index("t5game::us_only("), install.index("rb::detour("))
+        self.assertLess(install.index("arcade::blocked("), install.index("rb::detour("))
+        before_hooks = install[:install.index("rb::detour(")]
+        self.assertNotIn("t5_netplay_enabled()", before_hooks)
+        self.assertNotIn("t5_replay_unlocks_open()", before_hooks)
+
+    def test_dll_first_frame_and_executable_boot_both_install_the_feature(self):
+        hooks = (Path(ROOT) / "src" / "netplay" / "t5_hooks.cpp").read_text(encoding="utf-8")
+        self.assertIn("t5_arcade_install();", hooks)
+        self.assertRegex(self.source, r"AutoInstall\(\)\s*\{\s*t5_arcade_install\(\);")
+
+    def test_upcoming_opponent_is_read_from_native_selection_before_fighter_loading(self):
+        setup = self.source.split("void h_setup(", 1)[1].split("void h_music(", 1)[0]
+        self.assertRegex(setup, r"const uint32_t model\s*=\s*df::rd32\(T5_US\(0x10093F50\)\s*\+\s*cpu\s*\*\s*4\)")
+        self.assertNotIn("0x10090072", setup)
+        self.assertLess(setup.index("0x10093F50"), setup.index("arcade::stage_for("))
+
+
+class SmokeIsolation(unittest.TestCase):
+    def test_cpu_model_probe_uses_native_selected_array(self):
+        tool = load_tool("arcade_stage_check")
+        memory = mock.Mock(vm=0x100000000)
+        memory.read.side_effect = [b"\x01", (31).to_bytes(4, "big")]
+        result = tool.selected_opponent(memory, {"run": "1008EBAC"})
+        self.assertEqual(result, {"cpu_side": 1, "native_selected_model": 31})
+        self.assertEqual(memory.read.call_args_list,
+                         [mock.call(memory.vm + 0x1008EBAC + 0x27, 1), mock.call(memory.vm + 0x10093F54, 4)])
+
+    def test_save_evidence_records_progress_without_dumping_save_contents(self):
+        tool = load_tool("arcade_stage_check")
+        with tempfile.TemporaryDirectory(prefix="arcade-save-") as d:
+            path = Path(d) / "fixture" / "SYS-DATA"
+            path.parent.mkdir()
+            data = bytearray(0x60)
+            data[0x4A] = 2
+            data[0x4C:0x50] = (9).to_bytes(4, "big")
+            path.write_bytes(data)
+            snapshots = tool.save_snapshot(d)
+            self.assertEqual(len(snapshots), 1)
+            self.assertEqual(snapshots[0]["fight_counter"], 9)
+            self.assertEqual(snapshots[0]["unlock_byte"], 2)
+            self.assertEqual(len(snapshots[0]["sha256"]), 64)
+            self.assertNotIn("data", snapshots[0])
+
+    def test_native_map_resolver_uses_symbol_rva_and_rejects_missing_symbols(self):
+        tool = load_tool("arcade_stage_check")
+        text = (" Preferred load address is 0000000140000000\n"
+                " 0003:00000100       vm_base                   0000000140123100     fixture.obj\n")
+        self.assertEqual(tool.native_vm_rva(text), 0x123100)
+        for invalid in ("", text.replace("vm_base", "unrelated"), text.replace("140123100", "130123100")):
+            with self.assertRaises(ValueError):
+                tool.native_vm_rva(invalid)
+
+    def test_dynamic_pokes_are_bounded_to_documented_child_health(self):
+        import ctypes
+        tool = load_tool("arcade_stage_check")
+        health = tool.ChildHealth.__new__(tool.ChildHealth)
+        health.handle = 123
+        health.vm = 0x100000000
+        writes = []
+
+        def write(handle, address, data, size, done):
+            writes.append((handle, address, ctypes.string_at(data, size)))
+            ctypes.cast(done, ctypes.POINTER(ctypes.c_size_t))[0] = size
+            return True
+
+        health.k32 = mock.Mock(WriteProcessMemory=write)
+        health.health(0, 145)
+        health.health(1, 1)
+        self.assertEqual(writes, [(123, health.vm + 0x100906EC, b"\x00\x91"),
+                                  (123, health.vm + 0x10090FBC, b"\x00\x01")])
+        for side, value in ((-1, 1), (2, 1), (0, -1), (1, 146)):
+            with self.assertRaises(ValueError):
+                health.health(side, value)
+        self.assertEqual(len(writes), 2)
+
+    def test_each_run_gets_private_application_and_save_directories(self):
+        tool = load_tool("arcade_stage_check")
+        with tempfile.TemporaryDirectory(prefix="arcade-smoke-") as d:
+            root = Path(d)
+            assets = root / "source" / "dev_hdd0" / "game" / "NPUB30009" / "USRDIR"
+            assets.mkdir(parents=True)
+            (assets / "fixture.bin").write_bytes(b"test asset")
+            env = tool.private_environment(root / "run", root / "source", True, 60)
+            for name in ("OPENRECOMP_HOME", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "PS3_SAVEDATA_DIR"):
+                self.assertTrue(Path(env[name]).is_dir(), name)
+                self.assertTrue(Path(env[name]).is_relative_to(root / "run"), name)
+            copied = Path(env["PS3_HDD0_ROOT"]) / "game" / "NPUB30009" / "USRDIR" / "fixture.bin"
+            self.assertEqual(copied.read_bytes(), b"test asset")
+            self.assertEqual(env["PS3_AUDIO_MUTE"], "1")
+            self.assertEqual(env["PS3_WINDOW_BACKGROUND"], "1")
+            self.assertEqual(env["PS3_NET_BIND"], "127.0.0.1")
+            self.assertEqual(env["T5_ARCADE_T5_STAGES"], "1")
+
+    def test_inherited_online_replay_and_direct_fight_settings_are_removed(self):
+        tool = load_tool("arcade_stage_check")
+        blocked = {name: "active" for name in ("T5_NET_MODE", "T5_CTL_DIR", "T5_FIGHT", "T5_FIGHT_FILE",
+                                              "T5_REPLAY_FILE", "T5_REPLAY_LIVE")}
+        with tempfile.TemporaryDirectory(prefix="arcade-smoke-") as d, mock.patch.dict(os.environ, blocked):
+            root = Path(d)
+            (root / "source" / "dev_hdd0" / "game" / "NPUB30009" / "USRDIR").mkdir(parents=True)
+            env = tool.private_environment(root / "run", root / "source", False, 60)
+            for name in blocked:
+                self.assertIsNone(env[name], name)
+            self.assertEqual(env["T5_ARCADE_T5_STAGES"], "0")
+            self.assertNotIn("T5_FIGHT", env["T5_DF_POKE"])
+
+    def test_stage_watch_parser_keeps_frame_and_ignores_invalid_values(self):
+        tool = load_tool("arcade_stage_check")
+        log = ("[df] frame 120: [0x10053A08] 0xFFFFFFFF -> 0x00000011\n"
+               "[df] frame 250: [0x10053A08] 0x00000011 -> 0x0000000F\n"
+               "[df] frame 260: [0x10053A08] 0x0000000F -> 0xFFFFFFFF\n")
+        self.assertEqual(tool.stage_events(log), [{"frame": 120, "stage": 17}, {"frame": 250, "stage": 15}])
+
+    def test_selection_parser_distinguishes_next_opponent_from_a_retry(self):
+        tool = load_tool("arcade_stage_check")
+        lines = [
+            "[df] arcade-t5: selection 1 run 0x40123456 position 0 opponent 1 model 1 picked 20 -> stage 0 previous -1 retry 0 enabled 1",
+            "[df] arcade-t5: selection 2 run 0x40123456 position 0 opponent 1 model 1 picked 20 -> stage 0 previous -1 retry 1 enabled 1",
+            "[df] arcade-t5: selection 3 run 0x40123456 position 1 opponent 3 model 3 picked 22 -> stage 6 previous 0 retry 0 enabled 1",
+        ]
+        selected = tool.selections("\n".join(lines))
+        self.assertEqual(len(selected), 3)
+        self.assertEqual(tool.selection_key(selected[0]), tool.selection_key(selected[1]))
+        self.assertNotEqual(tool.selection_key(selected[1]), tool.selection_key(selected[2]))
+        self.assertTrue(selected[1]["retry"])
+        self.assertEqual(selected[2]["stage"], 6)
+
+    def test_music_stream_evidence_keeps_the_complete_native_match_line(self):
+        tool = load_tool("arcade_stage_check")
+        line = "[df] arcade-t5: music stream channel 2 id 9 stage 7 expected 9 match 1"
+        self.assertEqual(tool.STREAM.findall(line), [("9", "7", "9", "1")])
+        self.assertEqual(tool.WATCH_MUSIC.findall(line), [line[5:]])
+        streams = [
+            {"stage": 7, "id": 9, "expected": 9, "match": True},
+            {"stage": 7, "id": 10, "expected": 10, "match": False},
+            {"stage": 7, "id": 11, "expected": 12, "match": True},
+            {"stage": 6, "id": 8, "expected": 8, "match": True},
+        ]
+        self.assertEqual(tool.confirmed_stream_ids(streams, 7), [9])
+        self.assertEqual(tool.confirmed_stream_ids(streams, 15), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

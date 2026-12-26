@@ -15,6 +15,7 @@
  * Built by the test with clang-cl or cl against the Windows SDK; no libraries of ps3recomp are needed.
  */
 #include "pad_host_win32.c"
+#include "pad_rumble_win32.c"
 
 /* the latency log (patch 0034) is not part of this test */
 volatile int g_lat_log_on = 0;

@@ -1109,6 +1109,17 @@ class App(tk.Tk):
             t("Pick a pad, stick or hitbox, press the buttons you want for 1 2 3 4 and the rest, "
               "or start from a layout.") if controls_ui else t("(needs the lobby files, which are missing)"))).pack(
             side="left")
+        vibration = ttk.LabelFrame(ctl, text="  " + t("Controller vibration") + "  ", padding=(10, 4))
+        vibration.pack(anchor="w", pady=(0, 8))
+        self.vibration_var = tk.StringVar(value=self.settings["controller_vibration"])
+        row = ttk.Frame(vibration)
+        row.pack(anchor="w")
+        for value, label in core.VIBRATION_MODES.items():
+            ttk.Radiobutton(row, text=t(label), value=value, variable=self.vibration_var,
+                            command=self.save_settings).pack(side="left", padx=(0, 14))
+        ttk.Label(vibration, style="Muted.TLabel", wraplength=self.px(860), justify="left", text=t(
+            "Auto: as the game does it (the European version vibrates, the US version does not). Xbox controllers only."
+        )).pack(anchor="w", pady=(2, 0))
         tv = ttk.Treeview(ctl, columns=("ps3", "kb", "pad"), show="tree headings", height=len(CONTROLS),
                           selectmode="none")
         tv.heading("#0", text=t("Action (Tekken default)"))
@@ -1966,6 +1977,8 @@ class App(tk.Tk):
             self.settings["power_saving"] = self.power_var.get()
         if hasattr(self, "clips_var"):
             self.settings["clips"] = bool(self.clips_var.get())
+        if hasattr(self, "vibration_var"):
+            self.settings["controller_vibration"] = self.vibration_var.get()
         self.settings["internal_res"] = self.internal_res_var.get()
         self.settings["vsync"] = self.vsync_var.get()
         if hasattr(self, "stage_blur_var"):
@@ -2215,8 +2228,11 @@ class App(tk.Tk):
         labels = {"display": dict(core.DISPLAY_MODES), "internal_res": core.INTERNAL_RES_LABELS,
                   "picture": core.PICTURE_FORMATS, "vsync": core.VSYNC_MODES, "stage_blur": core.STAGE_BLUR_MODES,
                   "input_delay": core.INPUT_DELAYS, "power_saving": core.POWER_SAVING,
+                  "controller_vibration": core.VIBRATION_MODES,
                   **{key: spec[2] for key, spec in core.GRAPHICS.items()}}
-        lines = report.settings_lines(self.settings, labels, self.settings.env_overrides(), out)
+        program = core.game_program(out)
+        lines = report.settings_lines(self.settings, labels, self.settings.env_overrides(program), out,
+                                      vibration_game=program)
         info = self.info
         build_problem = True if self.error.get() else None
         try:

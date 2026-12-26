@@ -329,6 +329,11 @@ target_sources(t5dr PRIVATE ${TRAINING_SOURCES})
 set_source_files_properties(${TRAINING_SOURCES} PROPERTIES COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS
     INCLUDE_DIRECTORIES "${PS3RECOMP_DIR}/libs/video")
 
+# US feedback observes live fight boundaries; runtime patch 0130 owns output.
+file(GLOB RUMBLE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/rumble/*.cpp")
+target_sources(t5dr PRIVATE ${RUMBLE_SOURCES})
+set_source_files_properties(${RUMBLE_SOURCES} PROPERTIES COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS)
+
 # Frame timing for performance work (src/perf/): off unless T5_PERF_LOG is set.
 file(GLOB PERF_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/perf/*.cpp")
 target_sources(t5dr PRIVATE ${PERF_SOURCES})

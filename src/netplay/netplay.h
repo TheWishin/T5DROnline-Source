@@ -95,6 +95,8 @@ PadInput poll_now(int player);
  * local port pressed last, else port 1. Fills *out as cellPad_sample_local does; returns the port (0-based).
  * Live samples only -- never from a re-simulated frame. */
 int   local_player_sample(HostPadData* out);
+/* Last live gameplay selection; no device read and no follower update. */
+int   local_player_port();
 
 /* "Always left" (always_left.cpp, docs/NETPLAY.md "Always left"): this player's input with left and right
  * swapped while this PC shows the fight mirrored (P2 seeing themselves on the left), else unchanged. Live

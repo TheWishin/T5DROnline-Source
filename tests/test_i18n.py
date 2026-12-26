@@ -1054,6 +1054,23 @@ class RenderTests(Base):
         again = self.launcher("en")               # a new launcher shows the saved choice
         self.assertEqual(again.vsync_var.get(), "off")
 
+    def test_vibration_choices_are_translated_saved_and_shown_again(self):
+        app = self.launcher("de")
+        app.update()
+        texts = all_texts(app)
+        for expected in ("Controller-Vibration", "Auto", "Schwach", "Normal",
+                         "Auto: wie im Spiel vorgesehen (die europäische Version vibriert, die US-Version nicht). Nur Xbox-Controller."):
+            self.assertIn(expected, texts)
+        self.assertEqual(app.vibration_var.get(), "auto")
+        self.assertEqual(app.settings.env_overrides()["PS3_CONTROLLER_VIBRATION"], "0")
+        app.vibration_var.set("weak")
+        app.save_settings()
+        saved = self.core.Settings(os.path.join(self.dir, "launcher.json"))
+        self.assertEqual(saved["controller_vibration"], "weak")
+        self.assertEqual(saved.env_overrides()["PS3_CONTROLLER_VIBRATION"], "weak")
+        again = self.launcher("de")
+        self.assertEqual(again.vibration_var.get(), "weak")
+
     def test_dynamic_launcher_texts_in_german(self):
         app = self.launcher("de")
         app.update()

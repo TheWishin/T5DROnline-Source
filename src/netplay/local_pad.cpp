@@ -136,6 +136,11 @@ int local_player_sample(HostPadData* out)
     return p;
 }
 
+int local_player_port()
+{
+    return g_ui_port.load(std::memory_order_relaxed);
+}
+
 int local_player_peek_ui(HostPadData* out)
 {
     memset(out, 0, sizeof *out);

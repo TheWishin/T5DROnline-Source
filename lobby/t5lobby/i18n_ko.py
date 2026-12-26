@@ -23,6 +23,12 @@ MESSAGES = {
         "로그와 설정이 담긴 ZIP 파일은 {folder}에 저장됩니다.",
     "Arcade Mode with the Tekken 5 stages":
         "Arcade 모드에서 Tekken 5 스테이지 사용",
+    "Auto": '자동',
+    'Auto: as the game does it (the European version vibrates, the US version does not). Xbox controllers only.':
+        '자동: 게임의 원래 동작을 따릅니다 (유럽판은 진동하고 미국판은 진동하지 않습니다). Xbox 컨트롤러만 지원합니다.',
+    "Controller vibration": "컨트롤러 진동",
+    "Weak": "약하게",
+    "Normal": "보통",
     "OpenRecomp-FGC is open: you can be online in one launcher at a time.":
         "OpenRecomp-FGC가 열려 있습니다. 한 번에 하나의 런처에서만 온라인으로 접속할 수 있습니다.",
     "Search stopped because the game is running in another launcher. You are still logged in.":

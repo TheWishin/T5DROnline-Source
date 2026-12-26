@@ -1,0 +1,604 @@
+diff --git a/libs/input/cellPad.c b/libs/input/cellPad.c
+--- a/libs/input/cellPad.c
++++ b/libs/input/cellPad.c
+@@ -134,7 +134,9 @@
+     /* A system dialog (ps3_sysui: the save data delete list) holds the pads:
+      * the title reads a neutral pad until the press that closed it is
+      * released, so none of the dialog's presses reach the game menu. */
+-    if (ps3_sysui_pad_swallow(port, st.buttons)) {
++    int swallowed = ps3_sysui_pad_swallow(port, st.buttons);
++    padh_rumble_port_pause(port, swallowed);
++    if (swallowed) {
+         st.buttons = 0; st.tapped = 0;
+         st.lx = st.ly = st.rx = st.ry = 0x80;
+         st.l2 = st.r2 = 0;
+@@ -1193,16 +1195,7 @@
+                 param->motor[CELL_PAD_ACTUATOR_PARAM_LARGE]);
+ #endif
+ 
+-#if PAD_BACKEND_SDL2
+-    if (port_no < PAD_MAX_HOST_PORTS && s_sdl_controllers[port_no]) {
+-        SDL_GameControllerRumble(
+-            s_sdl_controllers[port_no],
+-            (Uint16)(param->motor[CELL_PAD_ACTUATOR_PARAM_LARGE] * 257),
+-            (Uint16)(param->motor[CELL_PAD_ACTUATOR_PARAM_SMALL] * 257),
+-            100 /* duration ms */
+-        );
+-    }
+-#endif
++
+ 
+     return CELL_OK;
+ }
+@@ -1358,3 +1351,50 @@
+     return port_no < PAD_MAX_HOST_PORTS && s_host_state[port_no].connected;
+ #endif
+ }
++
++/* Host-only live-boundary effects. Never touch the guest pad state. */
++void ps3_input_rumble(u32 port, u8 small_motor, u8 large, u32 duration_ms)
++{
++#if PAD_BACKEND_XINPUT
++    padh_rumble_timed(port, small_motor, large, duration_ms);
++#else
++    (void)port; (void)small_motor; (void)large; (void)duration_ms;
++#endif
++}
++void ps3_input_rumble_stop_all(void)
++{
++#if PAD_BACKEND_XINPUT
++    padh_rumble_stop_all();
++#endif
++}
++void ps3_input_rumble_pause(int pause)
++{
++#if PAD_BACKEND_XINPUT
++    padh_rumble_pause(pause);
++#else
++    (void)pause;
++#endif
++}
++void ps3_input_rumble_enable(int on)
++{
++#if PAD_BACKEND_XINPUT
++    padh_rumble_enable(on);
++#else
++    (void)on;
++#endif
++}
++
++void ps3_input_rumble_shutdown(void)
++{
++#if PAD_BACKEND_XINPUT
++    padh_rumble_shutdown();
++#endif
++}
++
++/* Fatal paths cannot acquire the input/request locks or wait for a driver. */
++void ps3_input_rumble_emergency_stop(void)
++{
++#if PAD_BACKEND_XINPUT
++    padh_rumble_emergency_stop();
++#endif
++}
+diff --git a/libs/input/pad_host.h b/libs/input/pad_host.h
+--- a/libs/input/pad_host.h
++++ b/libs/input/pad_host.h
+@@ -102,6 +102,27 @@
+ 
+ /* Rumble: motor values 0..255 (XInput devices only). */
+ void padh_rumble(u32 port, u8 small_motor, u8 large_motor);
++void padh_rumble_timed(u32 port, u8 small_motor, u8 large, u32 duration_ms);
++void padh_rumble_backend_init(void);
++void padh_rumble_route(u32 port, int xinput_index);
++int padh_has_actuator(u32 port);
++int padh_has_analog_sticks(u32 port);
++void padh_rumble_stop_all(void);
++void padh_rumble_pause(int pause);
++void padh_rumble_port_pause(u32 port, int pause);
++int padh_rumble_input_allowed(void);
++void padh_rumble_enable(int on);
++void padh_rumble_shutdown(void);
++void padh_rumble_emergency_stop(void);
++
++/* Host effects only; no guest-memory reads or writes. Portable no-ops outside
++ * the Windows XInput backend. Ports are zero based; small motor is binary. */
++void ps3_input_rumble(u32 port, u8 small_motor, u8 large, u32 duration_ms);
++void ps3_input_rumble_stop_all(void);
++void ps3_input_rumble_pause(int pause);
++void ps3_input_rumble_enable(int on);
++void ps3_input_rumble_shutdown(void);
++void ps3_input_rumble_emergency_stop(void);
+ 
+ /* Logging of what the title reads: PS3_PAD_LOG=1 or [general] log = 1. */
+ int  padh_log_reads(void);
+diff --git a/libs/input/pad_host_win32.c b/libs/input/pad_host_win32.c
+--- a/libs/input/pad_host_win32.c
++++ b/libs/input/pad_host_win32.c
+@@ -909,7 +909,8 @@
+     char name[80];
+     BindTable bind;
+     u32  last_bits[(CID_COUNT + 31) / 32];
+-    u8   rumble[2];
++    int  actuator;             /* XInput capabilities expose a motor */
++    int  analog_axes;          /* physical API exposes at least one stick axis */
+     int  di_buffered;          /* DInput event buffer set up (tap latch) */
+     int  di_primed;            /* first drain done: older events discarded (DInput, HID) */
+     int  ps_trig;              /* a PlayStation pad: RX RY are L2 R2 travel, read as half axes (ps_trig) */
+@@ -929,6 +930,7 @@
+ static PadDev   g_dev[MAX_DEVS];
+ static SRWLOCK  g_dev_lock = SRWLOCK_INIT;
+ static u32      g_dev_order;
++static volatile LONG g_port_analog[PADH_MAX_PORTS];
+ static IDirectInput8W* g_di;
+ static HANDLE   g_hotplug_thread, g_hotplug_stop;
+ 
+@@ -1522,10 +1524,9 @@
+ 
+ static void dev_release(PadDev* d)
+ {
+-    if (d->kind == DEV_XINPUT && (d->rumble[0] || d->rumble[1])) {
+-        XINPUT_VIBRATION v = {0, 0};
+-        XInputSetState(d->xi, &v);
+-    }
++    if (d->port >= 0) InterlockedExchange(&g_port_analog[d->port], 0);
++    if (d->kind == DEV_XINPUT && d->port >= 0)
++        padh_rumble_route((u32)d->port, -1);
+     if (d->di) { d->di->lpVtbl->Unacquire(d->di); d->di->lpVtbl->Release(d->di); }
+     if (d->hid) hid_free(d->hid);
+     memset(d, 0, sizeof *d);
+@@ -1764,11 +1765,14 @@
+             bs.diph.dwObj = 0; bs.diph.dwHow = DIPH_DEVICE; bs.dwData = 64;
+             buffered = SUCCEEDED(di->lpVtbl->SetProperty(di, DIPROP_BUFFERSIZE, &bs.diph));
+         }
++        DIDEVCAPS caps = {0}; caps.dwSize = sizeof caps;
++        if (di->lpVtbl->GetCapabilities) di->lpVtbl->GetCapabilities(di, &caps);
+         HRESULT ahr = di->lpVtbl->Acquire(di);
+         AcquireSRWLockExclusive(&g_dev_lock);
+         PadDev* d = dev_alloc();
+         if (!d) { ReleaseSRWLockExclusive(&g_dev_lock); di->lpVtbl->Release(di); continue; }
+         d->kind = DEV_DINPUT; d->di = di; d->inst = in->guidInstance; d->di_buffered = buffered;
++        d->analog_axes = caps.dwAxes != 0;
+         d->vid = vid; d->pid = pid; d->order = ++g_dev_order;
+         d->ps_trig = ps_model(vid, pid) != PSM_NONE;
+         snprintf(d->name, sizeof d->name, "%s", name);
+@@ -1851,6 +1855,7 @@
+     if (d) {
+         d->kind = DEV_HID; d->hid = h; d->vid = h->vid; d->pid = h->pid; d->order = ++g_dev_order;
+         d->ps_trig = 1;
++        d->analog_axes = 1; /* DS4/DualSense HID reports contain four real stick axes */
+         snprintf(d->name, sizeof d->name, "%s", h->name);
+         wcscpy_s(d->path, MAX_PATH, path);
+     }
+@@ -2015,6 +2020,8 @@
+         PadDev* d = dev_alloc();
+         if (d) {
+             d->kind = DEV_XINPUT; d->xi = s; d->order = ++g_dev_order;
++            d->actuator = caps.Vibration.wLeftMotorSpeed != 0 || caps.Vibration.wRightMotorSpeed != 0;
++            d->analog_axes = caps.Gamepad.sThumbLX || caps.Gamepad.sThumbLY || caps.Gamepad.sThumbRX || caps.Gamepad.sThumbRY;
+             snprintf(d->name, sizeof d->name, "%s", xi_subtype(caps.SubType));
+         }
+         ReleaseSRWLockExclusive(&g_dev_lock);
+@@ -2092,6 +2099,18 @@
+                g_cfg.port[port].stick_dpad ? ", stick -> d-pad" : "");
+     }
+     for (int i = 0; i < MAX_DEVS; i++) if (g_dev[i].kind && g_dev[i].port == -2) g_dev[i].port = -1;
++    for (u32 p = 0; p < PADH_MAX_PORTS; ++p) {
++        int xi = -1, analog = 0;
++        for (int i = 0; i < MAX_DEVS; ++i) {
++            const PadDev* d = &g_dev[i];
++            if (!d->kind || d->port != (int)p || d->lost) continue;
++            if (d->kind == DEV_XINPUT && d->actuator) xi = (int)d->xi;
++            if (d->analog_axes)
++                for (int a = 0; a < 4; ++a) if (d->bind.axis[a] >= 0) analog = 1;
++        }
++        InterlockedExchange(&g_port_analog[p], analog);
++        padh_rumble_route(p, xi);
++    }
+     fflush(stdout);
+ }
+ 
+@@ -2172,6 +2191,7 @@
+     LARGE_INTEGER f; QueryPerformanceFrequency(&f); g_qpf = f.QuadPart ? f.QuadPart : 1;
+     for (int p = 0; p < PADH_MAX_PORTS; p++) InitializeSRWLock(&g_port[p].lock);
+     load_config();
++    padh_rumble_backend_init();
+     printf("[pad] controls: %s\n", g_cfg_path[0] ? g_cfg_path : "built-in defaults (no controls.ini; PS3_CONTROLS=<file> to choose one)");
+     if (g_cfg.dinput && g_cfg.devices) {
+         HRESULT hr = DirectInput8Create(GetModuleHandleW(NULL), DIRECTINPUT_VERSION, &IID_IDirectInput8W, (void**)&g_di, NULL);
+@@ -2217,8 +2237,13 @@
+ 
+ void padh_shutdown(void)
+ {
+-    for (u32 p = 0; p < PADH_MAX_PORTS; p++) padh_rumble(p, 0, 0);
+-}
++    padh_rumble_stop_all();
++}
++
++int padh_has_analog_sticks(u32 port)
++{ return port < PADH_MAX_PORTS && InterlockedCompareExchange(&g_port_analog[port], 0, 0) != 0; }
++
++int padh_rumble_input_allowed(void) { return g_cfg.background || window_focused(); }
+ 
+ u32 padh_min_interval_us(void) { padh_init(); return g_cfg.min_interval_us; }
+ int padh_log_reads(void) { padh_init(); return g_cfg.log; }
+@@ -2812,23 +2837,4 @@
+     fflush(stdout);
+ }
+ 
+-void padh_rumble(u32 port, u8 small_motor, u8 large_motor)
+-{
+-    if (port >= PADH_MAX_PORTS) return;
+-    padh_init();
+-    AcquireSRWLockShared(&g_dev_lock);
+-    for (int i = 0; i < MAX_DEVS; i++) {
+-        PadDev* d = &g_dev[i];
+-        if (d->kind != DEV_XINPUT || d->port != (int)port || d->lost) continue;
+-        if (d->rumble[0] == small_motor && d->rumble[1] == large_motor) continue;   /* no driver call per frame */
+-        d->rumble[0] = small_motor; d->rumble[1] = large_motor;
+-        /* DUALSHOCK 3: the small motor is on/off (0/1), the large one 0..255. */
+-        XINPUT_VIBRATION v;
+-        v.wLeftMotorSpeed = (WORD)(large_motor * 257);
+-        v.wRightMotorSpeed = small_motor ? 0xFFFF : 0;
+-        XInputSetState(d->xi, &v);
+-    }
+-    ReleaseSRWLockShared(&g_dev_lock);
+-}
+-
+ #endif /* _WIN32 */
+diff --git a/libs/input/pad_rumble_win32.c b/libs/input/pad_rumble_win32.c
+new file mode 100644
+--- /dev/null
++++ b/libs/input/pad_rumble_win32.c
+@@ -0,0 +1,275 @@
++/* Patch 0130: actuator output. Driver calls belong to this worker, never the
++ * guest/frame, sampler, hotplug or input-lock critical paths. No HID output
++ * or DirectInput effects are used (including PlayStation controllers). */
++#ifdef _WIN32
++#define WIN32_LEAN_AND_MEAN
++#include <windows.h>
++#include <xinput.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "pad_host.h"
++typedef struct { u8 small_motor, large; ULONGLONG until; } RumbleRequest;
++static SRWLOCK request_lock = SRWLOCK_INIT;
++static RumbleRequest requests[PADH_MAX_PORTS];
++static volatile LONG port_paused[PADH_MAX_PORTS];
++static volatile LONG routes[PADH_MAX_PORTS]; /* XInput index+1, 0=no actuator */
++static volatile LONG paused, quitting, enabled = 1;
++static volatile LONG shutdown_started, active_slots, emergency_started;
++static HANDLE wake_event, worker, worker_done;
++static INIT_ONCE rumble_once = INIT_ONCE_STATIC_INIT;
++static int level, test_mode;
++static FILE* test_log;
++static FILE* request_log;
++typedef struct { ULONGLONG time; u32 port; u8 small_motor, large; } NativeRequest;
++static NativeRequest native_requests[1024];
++static unsigned native_read, native_write;
++static void drain_native_log(void)
++{
++    if (!request_log) return;
++    NativeRequest batch[1024];
++    unsigned n = 0;
++    AcquireSRWLockExclusive(&request_lock);
++    while (native_read != native_write && n < 1024) {
++        batch[n++] = native_requests[native_read++ % 1024];
++    }
++    ReleaseSRWLockExclusive(&request_lock);
++    for (unsigned i = 0; i < n; ++i)
++        fprintf(request_log, "%llu %u %u %u\n", (unsigned long long)batch[i].time,
++                batch[i].port, batch[i].small_motor, batch[i].large);
++    if (n) fflush(request_log);
++}
++static WORD last_left[XUSER_MAX_COUNT], last_right[XUSER_MAX_COUNT];
++static u32 last_port[XUSER_MAX_COUNT];
++static u64 calls, cost_ns, max_ns;
++static volatile LONG completed_calls, test_inflight;
++static DWORD send_state(DWORD slot, u32 port, WORD left, WORD right)
++{
++    LARGE_INTEGER begin, end, freq;
++    QueryPerformanceCounter(&begin);
++    DWORD result = ERROR_SUCCESS;
++    if (left || right) InterlockedOr(&active_slots, 1L << slot);
++    if (test_mode) {
++        InterlockedExchange(&test_inflight, 1);
++        const char* delay = getenv("PS3_RUMBLE_TEST_DELAY_MS");
++        if (delay) Sleep((DWORD)atoi(delay)); /* deliberately slow fake driver */
++        if (test_log) {
++            fprintf(test_log, "%llu %u %u %u\n", (unsigned long long)GetTickCount64(), port, left, right);
++            fflush(test_log);
++        }
++        InterlockedExchange(&test_inflight, 0);
++    } else {
++        XINPUT_VIBRATION value = { left, right };
++        result = XInputSetState(slot, &value);
++    }
++    if (!left && !right && result == ERROR_SUCCESS) InterlockedAnd(&active_slots, ~(1L << slot));
++    QueryPerformanceCounter(&end); QueryPerformanceFrequency(&freq);
++    u64 ns = (u64)(end.QuadPart - begin.QuadPart) * 1000000000ull / (u64)freq.QuadPart;
++    ++calls; cost_ns += ns; if (ns > max_ns) max_ns = ns;
++    InterlockedIncrement(&completed_calls);
++    return result;
++}
++static DWORD WINAPI rumble_worker(LPVOID unused)
++{
++    (void)unused;
++    for (;;) {
++        drain_native_log();
++        WORD left[XUSER_MAX_COUNT] = {0}, right[XUSER_MAX_COUNT] = {0};
++        u32 ports[XUSER_MAX_COUNT] = {0};
++        ULONGLONG now = GetTickCount64();
++        int input_allowed = padh_rumble_input_allowed();
++        AcquireSRWLockExclusive(&request_lock);
++        if (!input_allowed) memset(requests, 0, sizeof requests);
++        int exit_pass = quitting;
++        if (level && enabled && !paused && !quitting) {
++            for (u32 p = 0; p < PADH_MAX_PORTS; ++p) {
++                LONG route = InterlockedCompareExchange(&routes[p], 0, 0);
++                if (route < 1 || route > XUSER_MAX_COUNT || port_paused[p] || requests[p].until <= now) continue;
++                unsigned slot = (unsigned)(route - 1);
++                WORD l = (WORD)(requests[p].large * 257u);
++                WORD r = requests[p].small_motor ? 65535 : 0;
++                if (level == 1) { l /= 2; r /= 2; }
++                if (l > left[slot]) left[slot] = l;
++                if (r > right[slot]) right[slot] = r;
++                ports[slot] = p;
++            }
++        }
++        ReleaseSRWLockExclusive(&request_lock);
++        for (DWORD s = 0; s < XUSER_MAX_COUNT; ++s) {
++            if (left[s] == last_left[s] && right[s] == last_right[s]) continue;
++            if (left[s] || right[s]) last_port[s] = ports[s];
++            send_state(s, last_port[s], left[s], right[s]);
++            last_left[s] = left[s]; last_right[s] = right[s];
++        }
++        if (exit_pass) break;
++        int active = 0;
++        for (DWORD s = 0; s < XUSER_MAX_COUNT; ++s) active |= last_left[s] || last_right[s];
++        WaitForSingleObject(wake_event, active ? 5 : INFINITE);
++    }
++    SetEvent(worker_done); /* before CRT thread detach, which exit may serialize */
++    return 0;
++}
++static void rumble_exit(void)
++{
++    if (InterlockedExchange(&shutdown_started, 1)) return;
++    InterlockedExchange(&quitting, 1);
++    if (wake_event) SetEvent(wake_event);
++    if (worker) {
++        /* A driver may never return. After timeout the worker still owns
++         * its handles, logs, requests and counters: leave them intact. */
++        if (WaitForSingleObject(worker_done, 1000) != WAIT_OBJECT_0) return;
++        CloseHandle(worker); worker = NULL;
++    }
++    if (wake_event) { CloseHandle(wake_event); wake_event = NULL; }
++    if (worker_done) { CloseHandle(worker_done); worker_done = NULL; }
++    if (test_log) { fclose(test_log); test_log = NULL; }
++    if (request_log) { fclose(request_log); request_log = NULL; }
++    if (calls) {
++        printf("[rumble] worker calls=%llu mean_us=%.2f max_us=%.2f (frame-thread driver calls=0)\n",
++               (unsigned long long)calls, (double)cost_ns / calls / 1000.0, (double)max_ns / 1000.0);
++        fflush(stdout);
++        calls = 0;
++    }
++}
++void padh_rumble_shutdown(void) { rumble_exit(); }
++/* No request lock, CRT logging, or wait on fatal paths. Capture just a slot
++ * mask; this detached helper uses none of the normal worker's resources. */
++static DWORD WINAPI emergency_zero(LPVOID value)
++{
++    ULONG_PTR mask = (ULONG_PTR)value;
++    XINPUT_VIBRATION zero = {0, 0};
++    for (DWORD slot = 0; slot < XUSER_MAX_COUNT; ++slot)
++        if (mask & ((ULONG_PTR)1 << slot)) XInputSetState(slot, &zero);
++    return 0;
++}
++void padh_rumble_emergency_stop(void)
++{
++    LONG mask = InterlockedCompareExchange(&active_slots, 0, 0);
++    if (!mask || InterlockedExchange(&emergency_started, 1)) return;
++    HANDLE thread = CreateThread(NULL, 0, emergency_zero, (LPVOID)(ULONG_PTR)mask, 0, NULL);
++    if (thread) CloseHandle(thread); /* best effort; never wait */
++}
++/* Same ELF metadata as the application's edition check. Runtime init can
++ * precede a session; a direct invocation has no launcher environment. */
++static int auto_level(void)
++{
++    if (__argc < 2 || !__argv[1]) return 0;
++    FILE* f = fopen(__argv[1], "rb");
++    if (!f) return 0;
++    unsigned char h[0x40] = {0};
++    size_t n = fread(h, 1, sizeof h, f);
++    fseek(f, 0, SEEK_END); long size = ftell(f); fclose(f);
++    if (n != sizeof h || h[0] != 0x7f || h[1] != 'E' || h[2] != 'L' || h[3] != 'F') return 0;
++    u64 entry = 0;
++    for (int i = 0; i < 8; ++i) entry = (entry << 8) | h[0x18 + i];
++    return entry == 0x457898u && size == 5363592 ? 2 : 0;
++}
++static BOOL CALLBACK rumble_init(PINIT_ONCE once, PVOID param, PVOID* context)
++{
++    (void)once; (void)param; (void)context;
++    const char* setting = getenv("PS3_CONTROLLER_VIBRATION");
++    if (!setting || !*setting || !_stricmp(setting, "auto")) level = auto_level();
++    if (setting && (!_stricmp(setting, "weak") || !strcmp(setting, "1"))) level = 1;
++    if (setting && (!_stricmp(setting, "normal") || !strcmp(setting, "2"))) level = 2;
++    const char* path = getenv("PS3_RUMBLE_TEST_LOG");
++    test_mode = path && *path;
++    if (test_mode) {
++        test_log = fopen(path, "w");
++        const char* mask = getenv("PS3_RUMBLE_TEST_PORTS");
++        unsigned m = mask ? (unsigned)strtoul(mask, NULL, 0) : 0;
++        for (u32 p = 0; p < PADH_MAX_PORTS && p < XUSER_MAX_COUNT; ++p)
++            if (m & (1u << p)) routes[p] = (LONG)p + 1;
++    }
++    const char* request_path = getenv("PS3_RUMBLE_REQUEST_LOG");
++    int request_test = request_path && *request_path;
++    /* Off means no worker, event, or output unless diagnostics were asked for. */
++    if (!level && !test_mode && !request_test) return TRUE;
++    if (request_test) request_log = fopen(request_path, "w");
++    wake_event = CreateEventW(NULL, FALSE, FALSE, NULL);
++    worker_done = CreateEventW(NULL, TRUE, FALSE, NULL);
++    if (wake_event && worker_done) worker = CreateThread(NULL, 0, rumble_worker, NULL, 0, NULL);
++    if (worker) { SetThreadPriority(worker, THREAD_PRIORITY_NORMAL); atexit(rumble_exit); }
++    else {
++        level = 0;
++        if (wake_event) { CloseHandle(wake_event); wake_event = NULL; }
++        if (worker_done) { CloseHandle(worker_done); worker_done = NULL; }
++        if (test_log) { fclose(test_log); test_log = NULL; }
++        if (request_log) { fclose(request_log); request_log = NULL; }
++    }
++    return TRUE;
++}
++void padh_rumble_backend_init(void)
++{
++    InitOnceExecuteOnce(&rumble_once, rumble_init, NULL, NULL);
++}
++/* Hotplug publishes verified routes without driver calls. A changed mapping
++ * cancels the old port's request; removing a pad stops its former Xbox slot. */
++void padh_rumble_route(u32 port, int xinput_index)
++{
++    if (port >= PADH_MAX_PORTS || test_mode) return;
++    LONG next = xinput_index >= 0 && xinput_index < XUSER_MAX_COUNT ? xinput_index + 1 : 0;
++    AcquireSRWLockExclusive(&request_lock);
++    int changed = routes[port] != next;
++    if (changed) {
++        memset(&requests[port], 0, sizeof requests[port]);
++        InterlockedExchange(&routes[port], next);
++    }
++    ReleaseSRWLockExclusive(&request_lock);
++    if (changed && wake_event) SetEvent(wake_event);
++}
++int padh_has_actuator(u32 port)
++{
++    return port < PADH_MAX_PORTS && InterlockedCompareExchange(&routes[port], 0, 0) != 0;
++}
++void padh_rumble_timed(u32 port, u8 small_motor, u8 large, u32 duration_ms)
++{
++    if (port >= PADH_MAX_PORTS || !worker || !level || !enabled || paused || quitting) return;
++    if (duration_ms > 2000) duration_ms = 2000;
++    AcquireSRWLockExclusive(&request_lock);
++    if (!enabled || paused || quitting || port_paused[port]) { ReleaseSRWLockExclusive(&request_lock); return; }
++    requests[port].small_motor = small_motor != 0;
++    requests[port].large = large;
++    requests[port].until = (small_motor || large) ? GetTickCount64() + duration_ms : 0;
++    ReleaseSRWLockExclusive(&request_lock);
++    SetEvent(wake_event);
++}
++void padh_rumble(u32 port, u8 small_motor, u8 large)
++{
++    if (request_log && port < PADH_MAX_PORTS) {
++        AcquireSRWLockExclusive(&request_lock);
++        NativeRequest* r = &native_requests[native_write++ % 1024];
++        r->time = GetTickCount64(); r->port = port; r->small_motor = small_motor; r->large = large;
++        if (native_write - native_read > 1024) native_read = native_write - 1024;
++        ReleaseSRWLockExclusive(&request_lock);
++        if (wake_event) SetEvent(wake_event);
++    }
++    padh_rumble_timed(port, small_motor, large, 120); /* EU calls refresh this lease */
++}
++void padh_rumble_stop_all(void)
++{
++    AcquireSRWLockExclusive(&request_lock);
++    memset(requests, 0, sizeof requests);
++    ReleaseSRWLockExclusive(&request_lock);
++    if (wake_event) SetEvent(wake_event);
++}
++void padh_rumble_port_pause(u32 port, int pause)
++{
++    if (port >= PADH_MAX_PORTS) return;
++    AcquireSRWLockExclusive(&request_lock);
++    int changed = port_paused[port] != (pause != 0);
++    InterlockedExchange(&port_paused[port], pause != 0);
++    if (pause) memset(&requests[port], 0, sizeof requests[port]);
++    ReleaseSRWLockExclusive(&request_lock);
++    if (changed && wake_event) SetEvent(wake_event);
++}
++void padh_rumble_pause(int pause)
++{
++    InterlockedExchange(&paused, pause != 0);
++    if (pause) padh_rumble_stop_all();
++}
++void padh_rumble_enable(int on)
++{
++    InterlockedExchange(&enabled, on != 0);
++    if (!on) padh_rumble_stop_all();
++}
++#endif
+diff --git a/runtime/ppu/tests/boot_main.cpp b/runtime/ppu/tests/boot_main.cpp
+--- a/runtime/ppu/tests/boot_main.cpp
++++ b/runtime/ppu/tests/boot_main.cpp
+@@ -53,6 +53,8 @@
+ uint32_t ppu_load_elf(const char* path);
+ void     ppu_recomp_register(void);
+ void     ppu_hle_init(void);
++void     ps3_input_rumble_shutdown(void); /* patch 0130: bounded normal drain */
++void     ps3_input_rumble_emergency_stop(void);
+ uint32_t ps3_hle_count(void);   /* handlers actually registered, for the milestone log */
+ void     ppu_sysprx_register(void);
+ void     ppu_fs_register(void);
+@@ -178,6 +180,7 @@
+ extern "C" PPU_THREAD_LOCAL ppu_context* g_active_ctx;
+ static LONG WINAPI ydkj_crash_filter(EXCEPTION_POINTERS* ep)
+ {
++    ps3_input_rumble_emergency_stop(); /* before diagnostics can encounter a CRT lock */
+     EXCEPTION_RECORD* er = ep->ExceptionRecord;
+     fprintf(stderr, "\n[CRASH] code=0x%08lX rip=%p\n",
+             (unsigned long)er->ExceptionCode, er->ExceptionAddress);
+@@ -218,6 +221,7 @@
+  * backtrace (RVAs) + the last HLE NID so the aborting caller can be symbolized. */
+ static void ydkj_abort_handler(int)
+ {
++    ps3_input_rumble_emergency_stop();
+     fprintf(stderr, "\n[ABORT] SIGABRT raised; last HLE NID 0x%08X (%s)\n",
+             g_last_hle_nid, g_last_hle_name ? g_last_hle_name : "");
+     void* frames[32];
+@@ -414,6 +418,7 @@
+ {
+     fprintf(stderr, "[rsx] the game window was closed: the game ends\n");
+     fflush(stdout); fflush(stderr);
++    ps3_input_rumble_shutdown();
+     if (s_window_closed_handler) s_window_closed_handler();   /* may end the process itself */
+     fflush(stdout); fflush(stderr);
+ #ifdef _WIN32
+@@ -2145,6 +2150,7 @@
+     SetUnhandledExceptionFilter(ydkj_crash_filter);
+     AddVectoredExceptionHandler(0 /*last*/, [](EXCEPTION_POINTERS* ep)->LONG{
+         if (ep->ExceptionRecord->ExceptionCode == 0xC00000FDu /*STACK_OVERFLOW*/) {
++            ps3_input_rumble_emergency_stop();
+             fprintf(stderr,"\n[STACKOVERFLOW] infinite recursion detected; backtrace (RVAs):\n");
+             HMODULE mod=GetModuleHandleA(0); void* fr[62]; USHORT n=RtlCaptureStackBackTrace(0,62,fr,0);
+             for(USHORT i=0;i<n;i++) fprintf(stderr," %llX",(unsigned long long)((char*)fr[i]-(char*)mod));
+@@ -2297,6 +2303,7 @@
+      * -- returning a hardcoded 0 reported success for a run that never got
+      * anywhere, which is exactly the kind of green a boot harness must not
+      * produce. */
++    ps3_input_rumble_shutdown();
+     return g_sys_process_exit_called ? (int)g_sys_process_exit_code : 0;
+ }
+ 
+diff --git a/libs/video/rsx_live_draw.c b/libs/video/rsx_live_draw.c
+--- a/libs/video/rsx_live_draw.c
++++ b/libs/video/rsx_live_draw.c
+@@ -2840,6 +2840,8 @@
+  * code; the launcher explains the code. */
+ static void ld_fatal(UINT code, const char* title, const char* text)
+ {
++    extern void ps3_input_rumble_emergency_stop(void);
++    ps3_input_rumble_emergency_stop();
+     static volatile LONG once = 0;
+     if (InterlockedExchange(&once, 1))       /* another thread is already ending it */
+         Sleep(INFINITE);
+diff --git a/libs/system/sysPrxForUser.c b/libs/system/sysPrxForUser.c
+--- a/libs/system/sysPrxForUser.c
++++ b/libs/system/sysPrxForUser.c
+@@ -194,6 +194,8 @@
+ #endif
+         }
+     }
++    extern void ps3_input_rumble_shutdown(void);
++    ps3_input_rumble_shutdown();
+     exit(exitcode);
+ }
+ 

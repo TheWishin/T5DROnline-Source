@@ -94,6 +94,7 @@ extern "C" void t5_throw_break_frame(bool enabled, int delay);
 #include "match_score.h"  /* a decided match's score: the fighters' round counts (docs/NETPLAY.md "Match result") */
 #include "match_rules.h"  /* online training and the health handicap (docs/NETPLAY.md "Online training ...") */
 #include "../directfight/df_ui.h"  /* host-only rematch prompt; never a re-simulated frame */
+#include "../rumble/rumble_logic.h" /* native EU vibration's live-only output policy */
 #include "../rollback/rb_net.h"   /* T5_RB_MODE=net: the rollback loop takes the per-frame decisions */
 #include "../rollback/rb.h"
 #include "../rollback/rb_state.h"
@@ -121,6 +122,7 @@ extern "C" uint32_t t5_df_mode_cur(void);  /* src/directfight/df_fight.cpp: the 
 extern "C" uint32_t t5_df_mode_next(void); /* src/directfight/df_fight.cpp: the mode the manager was asked for (14 = none) */
 extern "C" void t5_df_window_closed(void);   /* src/directfight/df_fight.cpp: state.json "quit" (persistent game) */
 extern "C" void t5_training_frame(ppu_context* ctx);   /* src/training/training.cpp: the training overlay */
+extern "C" void t5_rumble_frame(void);                /* US-only host feedback from live fight observations */
 void t5_net_line_frame();   /* net_line.cpp: the connection line (T5_NET_LINE / F3), read only */
 extern "C" void t5_always_left_frame(void);              /* always_left.cpp: "Always left" (T5_ALWAYS_LEFT) */
 extern "C" void t5_always_left_pad_read(ppu_context* ctx);   /* always_left.cpp: offline port 2, mirrored */
@@ -143,6 +145,8 @@ void    ps3_hle_register_ctx(uint32_t nid, const char* name, void (*fn)(ppu_cont
 int32_t cellPadInit(uint32_t max_connect);           /* ps3recomp libs/input/cellPad.c */
 int32_t cellPadGetInfo(void* info_guest);
 int32_t cellPadGetData(uint32_t port, void* data_guest);
+int32_t cellPadSetActDirect(uint32_t port, void* param_guest);
+void ps3_input_rumble_stop_all(void);
 uint64_t ppu_guest_call_ct(uint32_t code, uint32_t toc, uint64_t a0, uint64_t a1, uint64_t a2,
                            uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7);
 typedef int64_t (*np_lv2_fn)(ppu_context*);
@@ -276,6 +280,7 @@ uint32_t g_frame = 0;                          /* next lockstep frame (main thre
 uint32_t g_scenes = 0;                         /* scene changes so far */
 uint32_t g_frame_hashing = 0;                  /* frame whose state is being hashed */
 uint64_t g_main_tid = ~0ull;
+bool g_rumble_observe_only = false;            /* late input off: wait hook observes, never takes over keyread */
 np::PadInput g_cur[2] = { np::kNeutral, np::kNeutral };
 bool g_trace = false;
 /* T5_NET_START: when lockstep begins.
@@ -575,6 +580,35 @@ void write_pad_data(uint32_t ea, const np::PadInput& in)
  * state, so the input rings stay equal. */
 std::atomic<uint32_t> g_inject_on{ 0 };       /* bit per port */
 std::atomic<uint16_t> g_inject[2] = { 0, 0 };
+
+/* Native EU Online feedback: no output in rollback replayed frames, saved
+ * replays, spectating or the game's KO replay. Online the virtual fighter
+ * port is mapped onto this PC's already selected physical controller. */
+void h_cellPadSetActDirect(ppu_context* ctx)
+{
+    if (rb::net::bypass() || np::replaying()) { ctx->gpr[3] = 0; return; }
+    if (rd32(T5A(0x10092EA0u)) != 0) { ps3_input_rumble_stop_all(); ctx->gpr[3] = 0; return; }
+    const bool online = !t5_df_offline_practice() && (np::mode() == np::Mode::Host || np::mode() == np::Mode::Join);
+    const int player = (int)(uint32_t)ctx->gpr[3];
+    const int slot = online ? np::local_slot() : -1;
+    const int selected = online ? np::local_player_port() : -1;
+    const int physical = rumble::port_for(player,online,slot,selected);
+    if (physical < 0) { ctx->gpr[3] = 0; return; }
+    const int port = rumble::native_port_for((int)(uint32_t)ctx->gpr[3], false, false,
+        rd32(T5A(0x1008F070u)), rd32(T5A(0x1009322Cu)), online,
+        slot, selected);
+    /* A live all-zero request can always stop this player's motors, also
+     * when the scene just changed. No parameters are read in a saved replay
+     * or resimulation, and the remote player's calls never reach a device. */
+    const uint32_t param = (uint32_t)ctx->gpr[4];
+    if (port < 0 && !(param && param < UINT32_MAX && rd8(param) == 0 && rd8(param + 1) == 0)) {
+        ctx->gpr[3] = 0; return;
+    }
+    cellPadSetActDirect((uint32_t)physical, (void*)(uintptr_t)param);
+    /* Device/output failures are local. The guest sees the same CELL_OK on
+     * every peer, including a keyboard-only peer and rollback replays. */
+    ctx->gpr[3] = 0;
+}
 
 void h_cellPadGetData(ppu_context* ctx)
 {
@@ -2265,6 +2299,7 @@ void on_frame_start(ppu_context* ctx)
      * or publish an action. UI snapshots and actions never enter g_cur[]. */
     if (!rb::net::bypass() && !np::replaying() &&
         ctx->thread_id == (g_main_tid != ~0ull ? g_main_tid : 1)) df::ui_tick();
+    if (!rb::net::bypass() && ctx->thread_id == (g_main_tid != ~0ull ? g_main_tid : 1)) t5_rumble_frame();
     if (!rb::net::bypass()) t5_training_frame(ctx);   /* src/training: reads the frame that just ran (read only) */
     if (!rb::net::bypass() && ctx->thread_id == (g_main_tid != ~0ull ? g_main_tid : 1)) t5_net_line_frame();
     if (!rb::net::bypass()) t5_always_left_frame();   /* "Always left": this PC's picture and pad only */
@@ -2691,6 +2726,13 @@ struct TestHitch {
 
 int64_t w_sem_wait(ppu_context* ctx)
 {
+    if (g_rumble_observe_only) {
+        const uint32_t fs = rd32(kFrameSemPtr);
+        const bool boundary = fs && (uint32_t)ctx->gpr[3] == fs && ctx->thread_id == 1;
+        const int64_t r = g_orig_wait(ctx);
+        if (boundary && r == 0) t5_rumble_frame();
+        return r;
+    }
     if (g_trace) {
         const uint32_t t = (uint32_t)ctx->thread_id, m = (uint32_t)ctx->gpr[3];
         if (t < 64 && m < 64) g_semstat[t][m].waits++;
@@ -2799,6 +2841,14 @@ void install_syscall_hooks()
 {
     bool expected = false;
     if (!g_installed.compare_exchange_strong(expected, true)) return;
+    if (g_rumble_observe_only) {
+        /* Preserve the game's own pad thread, semaphore posts, inputs and
+         * generators. Only read the completed fight after its normal wait. */
+        g_orig_wait = g_lv2_syscalls[SC_SEM_WAIT];
+        g_lv2_syscalls[SC_SEM_WAIT] = w_sem_wait;
+        np::note("vibration: observing live fight boundaries (late input off; no pad takeover)");
+        return;
+    }
     g_kr_event = CreateEventA(nullptr, FALSE, FALSE, nullptr);
     g_orig_wait = g_lv2_syscalls[SC_SEM_WAIT];
     g_orig_post = g_lv2_syscalls[SC_SEM_POST];
@@ -2943,13 +2993,24 @@ struct Register {
         const char* ctl = getenv("T5_CTL_DIR");
         /* another program than NPUB30009 v01.00 (the EU release): none of the addresses here is its own */
         if (!t5game::hooks_ok("netplay, late input, training overlay, practice tools")) return;
+        if (t5game::game() == t5game::Game::EU_ONLINE) {
+            ps3_hle_register_ctx(0xF65544EEu, "cellPadSetActDirect(live feedback)", h_cellPadSetActDirect);
+        }
         g_persistent = ctl && *ctl;
         if ((!m || !*m) && !g_persistent) {
             /* netplay off: only the offline keyread tick (T5_LATE_INPUT=0: nothing
              * at all); the rollback test modes have their own frame hooks */
             const char* li = getenv("T5_LATE_INPUT");
             const char* rm = getenv("T5_RB_MODE");
-            if ((li && *li == '0') || (rm && (!strcmp(rm, "test") || !strcmp(rm, "measure")))) return;
+            if (rm && (!strcmp(rm, "test") || !strcmp(rm, "measure"))) return;
+            if (li && *li == '0') {
+                const char* v = getenv("PS3_CONTROLLER_VIBRATION");
+                const bool auto_level = !v || !*v || !_stricmp(v,"auto");
+                const bool vibration = auto_level ? t5game::game() == t5game::Game::EU_ONLINE :
+                    (!_stricmp(v,"weak") || !_stricmp(v,"normal") || !strcmp(v,"1") || !strcmp(v,"2"));
+                if (!vibration) return;
+                g_rumble_observe_only = true;
+            }
             g_offline = true;
             ps3_hle_register_ctx(NID_cellPadInit, "cellPadInit(late input)", h_cellPadInit);
             if (t5_always_left_enabled() && !t5_always_left_df_pads())   /* offline Versus: port 2 (always_left.cpp) */

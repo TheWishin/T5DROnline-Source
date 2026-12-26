@@ -24,6 +24,12 @@ MESSAGES = {
         "O arquivo zip com seus registros e configurações será salvo em {folder}.",
     "Arcade Mode with the Tekken 5 stages":
         "Modo Arcade com os cenários do Tekken 5",
+    "Auto": 'Auto',
+    'Auto: as the game does it (the European version vibrates, the US version does not). Xbox controllers only.':
+        'Auto: como no jogo (a versão europeia vibra, a dos EUA não). Apenas controles Xbox.',
+    "Controller vibration": "Vibração do controle",
+    "Weak": "Fraca",
+    "Normal": "Normal",
     "OpenRecomp-FGC is open: you can be online in one launcher at a time.":
         "OpenRecomp-FGC está aberto: você só pode ficar online em um launcher por vez.",
     "Search stopped because the game is running in another launcher. You are still logged in.":

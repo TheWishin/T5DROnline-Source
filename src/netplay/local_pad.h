@@ -12,7 +12,9 @@
  * the player. A port that never changes -- an idle pad, a virtual pad nobody uses, a pedal resting at one
  * end -- never takes over. Two ports that are one pad seen twice (a virtual pad mirroring the real one)
  * press together; the one in use keeps the player while it was pressed in the last kQuietMs, so the input
- * never jumps between them. Pinned in controls.ini (`[port1] device = ...`): port 1 only, as before.
+ * never jumps between them. A specific controller pinned in controls.ini (`[port1] device = xinput...` or
+ * `dinput...`): port 1 only, as before. `none` reserves a pad port for an offline keyboard player; online
+ * it still follows presses so both that keyboard and a controller on another port remain usable.
  *
  * Only the local sample changes: it is exchanged with the peer like any input, so the choice needs no
  * agreement between the PCs, and rollback re-simulation never reads devices (it replays exchanged inputs).
@@ -102,8 +104,9 @@ private:
 
 /* Is player 1's device pinned in this controls.ini text? The runtime's rules (ps3recomp patch 0009,
  * pad_host_win32.c ini_load / ini_get / parse_device_spec): the first [port1] section counts, the last
- * `device` key in it wins, `none`, `xinput...` and `dinput...` pin, anything else (auto, empty, unknown)
- * does not. Comment lines start with ; or #, an inline comment is whitespace then ; or #. */
+ * `device` key in it wins. `xinput...` and `dinput...` pin online input. `none` prevents offline pad
+ * assignment only; auto, empty and unknown do not pin either. Comment lines start with ; or #,
+ * an inline comment is whitespace then ; or #. */
 inline bool port1_pinned_in(const std::string& text)
 {
     auto trim = [](std::string s) {
@@ -141,7 +144,7 @@ inline bool port1_pinned_in(const std::string& text)
         dev = trim(v); have = true;
     }
     if (!have || dev.empty()) return false;
-    return ieq(dev, "none") || _strnicmp(dev.c_str(), "xinput", 6) == 0 || _strnicmp(dev.c_str(), "dinput", 6) == 0;
+    return _strnicmp(dev.c_str(), "xinput", 6) == 0 || _strnicmp(dev.c_str(), "dinput", 6) == 0;
 }
 
 } // namespace lp

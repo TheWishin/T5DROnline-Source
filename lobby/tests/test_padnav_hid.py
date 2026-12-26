@@ -198,14 +198,15 @@ class RestingTriggerTest(unittest.TestCase):
             self.assertFalse(any({"RX-", "RY-"} & s for s in seen), seen)
             self.assertTrue(any("RX+" in s for s in seen) and all("B7" in s for s in seen[2:-2]), seen)
 
-    def test_winmm_reads_a_playstation_pads_triggers_as_half_axes(self):
-        lo, hi = 0, 65535
-        axes = [("X", 32767, lo, hi), ("Y", 32767, lo, hi), ("Z", 32767, lo, hi), ("RZ", 32767, lo, hi),
-                ("RX", 0, lo, hi), ("RY", 0, lo, hi)]
-        self.assertEqual(padnav.winmm_sources(0, 14, 0xFFFF, axes, ps_pad=True), set())
-        self.assertEqual(padnav.winmm_sources(0, 14, 0xFFFF, axes), {"RX-", "RY-"})      # other pads: as before
-        axes[4] = ("RX", 65535, lo, hi)
-        self.assertEqual(padnav.winmm_sources(0, 14, 0xFFFF, axes, ps_pad=True), {"RX+"})
+    def test_playstation_pads_triggers_are_half_axes(self):
+        packet = padnav.DIJOYSTATE2()
+        for i in range(4):
+            packet.rgdwPOV[i] = 0xFFFFFFFF
+        packet.lRx = packet.lRy = -32768
+        self.assertEqual(padnav.dinput_sources(packet, ps_pad=True), set())
+        self.assertEqual(padnav.dinput_sources(packet), {"RX-", "RY-"})
+        packet.lRx = 32767
+        self.assertEqual(padnav.dinput_sources(packet, ps_pad=True), {"RX+"})
 
     def test_bindings_to_the_resting_end_are_ignored_on_playstation_pads_only(self):
         text = "[dinput]\nL2 = RX-\n[dinput.054C:0CE6]\n3+4 = RY-\n2 = B4 RX-\n1 = RY-\n"
@@ -314,27 +315,20 @@ class SourceTest(unittest.TestCase):
         src.scan()
         self.assertEqual(api.opens, [DS_BT.path])                                     # tried once while plugged in
         self.assertEqual(src.read(), [])
-        self.assertFalse(src.covers(0x054C, 0x0CE6))                                  # WinMM may still try it
+        self.assertFalse(src.covers(0x054C, 0x0CE6))                                  # DirectInput may still try it
 
-    def test_winmm_leaves_a_pad_read_here_alone(self):
+    def test_directinput_leaves_a_pad_read_here_alone(self):
         api = FakeApi(DS_BT)
         src = padnav.HidSource(api=api, env={})
         src.scan()
         self.assertTrue(src.covers(0x054C, 0x0CE6))
         self.assertFalse(src.covers(0x054C, 0x09CC))
-        w = padnav.WinMMSource(hid_ids=lambda: set(), covered=src.covers)
-        import ctypes
-
-        class Info(ctypes.Structure):
-            _fields_ = [(n, ctypes.c_uint32) for n in (
-                "dwSize", "dwFlags", "dwXpos", "dwYpos", "dwZpos", "dwRpos", "dwUpos", "dwVpos", "dwButtons",
-                "dwButtonNumber", "dwPOV", "dwReserved1", "dwReserved2")]
-        w.dll = type("D", (), {"joyGetPosEx": staticmethod(lambda jid, info: 0)})()
-        w._Info = Info
-        caps = type("C", (), {"wCaps": 0, "wXmin": 0, "wXmax": 65535, "wYmin": 0, "wYmax": 65535})()
-        w.devs = {0: dict(name="Wireless Controller", raw="", vid=0x054C, pid=0x0CE6, nbuttons=14, caps=caps),
-                  1: dict(name="Hori", raw="", vid=0x0F0D, pid=0x00EE, nbuttons=14, caps=caps)}
-        self.assertEqual([d.vid for d in w.read()], [0x0F0D])
+        from test_padnav_dinput import FakeProvider, info
+        provider = FakeProvider(info("dualsense", 0x054C, 0x0CE6), info())
+        other = padnav.DirectInput8Source(provider=provider, covered=src.covers)
+        self.addCleanup(other.pause)
+        other.scan()
+        self.assertEqual([d.vid for d in other.read()], [0x0F0D])
 
     def test_the_games_fake_pad_file(self):
         with tempfile.TemporaryDirectory() as d:
@@ -360,7 +354,7 @@ class SourceTest(unittest.TestCase):
         if os.name != "nt":
             self.skipTest("Windows only")
         kinds = [type(s).__name__ for s in padnav.default_sources({})]
-        self.assertEqual(kinds, ["XInputSource", "HidSource", "WinMMSource"])
+        self.assertEqual(kinds, ["XInputSource", "HidSource", "DirectInput8Source"])
 
     @unittest.skipUnless(os.name == "nt", "Windows only")
     def test_the_real_reader_runs_without_a_pad(self):
@@ -377,7 +371,7 @@ class SourceTest(unittest.TestCase):
 
 class NothingIsSentTest(unittest.TestCase):
     """Sending an output report or asking for a feature report switches a Bluetooth pad to its extended report
-    (the very thing that makes it invisible to WinMM and DirectInput): the launcher never does either, never
+    (the very thing that makes it invisible to DirectInput): the launcher never does either, never
     asks for the product string, and never opens a pad for writing or exclusively."""
 
     def test_no_call_that_talks_to_the_pad(self):
@@ -456,8 +450,8 @@ class NavTest(unittest.TestCase):
         pm = padmap.PortMap(Controls())
         x = Device(XINPUT, "xinput:0", "XInput", 0, 0, 0, frozenset())
         h = Device(DINPUT, "hid:" + DS_BT.path, "DualSense (Bluetooth)", 0x054C, 0x0CE6, None, frozenset())
-        w = Device(DINPUT, "winmm:0", "Hori", 0x0F0D, 0x00EE, None, frozenset())
-        self.assertEqual(pm.update([x, h, w]), {"xinput:0": 0, h.key: 1, "winmm:0": 2})   # XInput first, as the game
+        w = Device(DINPUT, "dinput:0", "Hori", 0x0F0D, 0x00EE, None, frozenset())
+        self.assertEqual(pm.update([x, h, w]), {"xinput:0": 0, h.key: 1, "dinput:0": 2})   # XInput first, as the game
         pinned = padmap.PortMap(Controls("[port1]\ndevice = dinput:054C:0CE6\n"))
         self.assertEqual(pinned.update([x, h])[h.key], 0)                              # pinned to player 1
         for text, reads in (("[general]\nhid = 0\n", False), ("[general]\ndinput = 0\n", False),

@@ -13,12 +13,13 @@ It works with the controller itself: once a controller has been touched (or chos
 the buttons, Cross sets one, Triangle clears it, Start saves and Circle closes -- by the controller's own
 buttons as controls.ini defines them (lobby/t5lobby/padnav.py rules: only while this window is in front).
 
-Reading the devices is DevicePoller: the same XInput / PlayStation (HID) / WinMM sources as the Online tab's
+Reading the devices is DevicePoller: the same XInput / PlayStation (HID) / DirectInput 8 sources as the Online tab's
 PadNav, on its own thread. Nothing here touches Tk from that thread. Tests give it fake sources and a fake clock.
 """
 import os
 import queue
 import re
+import sys
 import threading
 import time
 import tkinter as tk
@@ -28,6 +29,7 @@ from tkinter import ttk
 
 import controls_edit as ce
 from first_start import CONTROLS_HINT
+from scroll_area import VScroll
 from controls_edit import N_, t  # noqa: F401  (N_ marks texts for translation)
 from controls_edit import DeviceRef
 from t5lobby import dialogs, padmap, padnav, theme
@@ -48,6 +50,16 @@ OK, WARN, ERROR, MUTED = "ok", "warn", "error", "muted"      # the colour of a s
 
 
 # ---------------------------------------------------------------------- reading the controllers
+
+def _pad_log(text):
+    """Send native-reader diagnostics to the launcher's existing log without importing its UI."""
+    core = sys.modules.get("core")
+    if core is not None and hasattr(core, "log"):
+        try:
+            core.log(text)
+        except Exception:               # noqa: BLE001 -- logging must not stop controller setup
+            pass
+
 
 def is_axis_source(src):
     """DirectInput axis directions (X+ RZ-): a trigger or stick can rest at one end of its range."""
@@ -186,36 +198,42 @@ class DevicePoller:
 
     # ---------------------------------------------------------------- the thread
     def start(self):
-        if self._thread is not None:
+        if self._thread is not None and self._thread.is_alive():
             return
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="controls-poll", daemon=True)
         self._thread.start()
 
     def stop(self, wait=1.0):
-        th, self._thread = self._thread, None
+        th = self._thread
         self._stop.set()
-        if th is not None and th is not threading.current_thread():
+        if th is None:
+            self._forget()             # manually driven poller: this thread owns its sources
+        elif th is not threading.current_thread():
             th.join(wait)
 
     def _run(self):
         period = 1.0 / self.hz
         due = self.clock()
-        while not self._stop.is_set():
-            try:
-                wait = self.step(self.clock())
-            except Exception as e:           # noqa: BLE001 -- the thread must outlive a bad device
-                self.error = f"step: {e}"
-                wait = 0.5
-            if wait is None:
-                due += period
-                now = self.clock()
-                if due < now:
-                    due = now + period
-                wait = due - now
-            else:
-                due = self.clock() + wait
-            time.sleep(max(wait, 0.0))
+        try:
+            while not self._stop.is_set():
+                try:
+                    wait = self.step(self.clock())
+                except Exception as e:           # noqa: BLE001 -- the thread must outlive a bad device
+                    self.error = f"step: {e}"
+                    wait = 0.5
+                if wait is None:
+                    due += period
+                    now = self.clock()
+                    if due < now:
+                        due = now + period
+                    wait = due - now
+                else:
+                    due = self.clock() + wait
+                time.sleep(max(wait, 0.0))
+        finally:
+            # DirectInput objects and HID handles belong to this polling thread.
+            self._forget()
 
 
 # ---------------------------------------------------------------------- capture and navigation
@@ -352,7 +370,7 @@ class ControlsDialog:
         self.editor = ce.ControlsEditor.load(self.path)
         self.editor.drop_ps_rest()      # (1.1.4's captures of a let-go PS trigger; noted below)
         if sources is None:
-            sources = padnav.default_sources(keyboard=True)
+            sources = padnav.default_sources(keyboard=True, log=_pad_log)
         self.no_pads = not sources
         if foreground is None:          # (the window's handle exists only once Tk has shown it: looked up then)
             foreground = padnav.ForegroundCheck(self.top)
@@ -409,7 +427,9 @@ class ControlsDialog:
             top.geometry("%dx%d" % (w, h))
         top.columnconfigure(0, weight=1)
         top.rowconfigure(2, weight=1)
-        ttk.Label(top, text=t("Controls"), style="H1.TLabel").grid(row=0, column=0, sticky="w", padx=16, pady=(12, 0))
+        heading = ttk.Frame(top)
+        heading.grid(row=0, column=0, sticky="we", padx=16, pady=(12, 0))
+        ttk.Label(heading, text=t("Controls"), style="H1.TLabel").pack(side="left")
         self.intro_var = tk.StringVar(value=t(
             "Press a button on a controller to pick it, then set its buttons. The game reads the file when it starts."))
         intro = ttk.Frame(top)
@@ -419,6 +439,20 @@ class ControlsDialog:
             row=0, column=0, sticky="we")
         ttk.Label(intro, text=t(CONTROLS_HINT), style="Muted.TLabel", wraplength=px(900), justify="left").grid(
             row=1, column=0, sticky="we", pady=(4, 0))
+        setup = ttk.Frame(heading)
+        setup.pack(side="right")
+        ttk.Label(setup, text=t("Players on this PC")).pack(side="left")
+        self.players_var = tk.StringVar()
+        self.players_box = ttk.Combobox(setup, state="readonly", textvariable=self.players_var,
+                                       values=[t(title) for _key, title in ce.PLAYER_SETUPS],
+                                       width=self.chars([t(title) for _key, title in ce.PLAYER_SETUPS]))
+        self.players_box.pack(side="left", padx=8)
+        self.players_box.bind("<<ComboboxSelected>>", lambda _e: self._on_players())
+        self.btn_swap = ttk.Button(setup, text=t("Swap players"), command=self._swap_players)
+        self.btn_swap.pack(side="left")
+        self.players_text = tk.StringVar()
+        ttk.Label(intro, textvariable=self.players_text, style="Muted.TLabel", wraplength=px(900),
+                  justify="left").grid(row=2, column=0, sticky="we", pady=(4, 0))
 
         body = ttk.Frame(top)
         body.grid(row=2, column=0, sticky="nsew", padx=12)
@@ -454,7 +488,7 @@ class ControlsDialog:
         bt.rowconfigure(1, weight=1)
         self.head_var = tk.StringVar()
         ttk.Label(bt, textvariable=self.head_var, style="H2.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
-        self.tv = ttk.Treeview(bt, columns=("buttons", "note"), show="tree headings", selectmode="browse", height=14)
+        self.tv = ttk.Treeview(bt, columns=("buttons", "note"), show="tree headings", selectmode="browse", height=12)
         self.tv.heading("#0", text=t("Game button"))
         self.tv.heading("buttons", text=t("Controller button"))
         self.tv.heading("note", text="")
@@ -486,8 +520,10 @@ class ControlsDialog:
         self.btn_clear.grid(row=1, column=1, sticky="we", padx=(6, 0), pady=(4, 0))
 
         # --- options
-        op = ttk.Frame(body)
-        op.grid(row=1, column=1, sticky="nsew")
+        options = ttk.Frame(body)
+        options.grid(row=1, column=1, sticky="nsew")
+        self.options_scroll = VScroll(options, px)
+        op = self.options_scroll.inner
         op.columnconfigure(0, weight=1)
         lay = ttk.LabelFrame(op, text="  " + t("Layout") + "  ", padding=(8, 4))
         lay.grid(row=0, column=0, sticky="we")
@@ -540,11 +576,13 @@ class ControlsDialog:
             box.grid(row=r, column=1, sticky="we", pady=2)
             box.bind("<<ComboboxSelected>>", lambda _e, c=cmd: c())
             setattr(self, ("player", "stick", "socd")[r] + "_box", box)
-        ttk.Label(pt, style="Muted.TLabel", wraplength=px(340), justify="left", text=t(
+        self.directions_help = ttk.Label(pt, style="Muted.TLabel", wraplength=px(340), justify="left", text=t(
             "Left stick, 8-way d-pad: a hitbox or stick in left-stick mode sends the direction as a stick; the "
             "game then reads it as d-pad presses. Left+Right (or Up+Down) at once happens on keyboards and "
-            "hitboxes; the game cannot take both. Stick and opposite directions belong to the player's port.")).grid(
-            row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+            "hitboxes; the game cannot take both. Stick and opposite directions belong to the player's port."))
+        self.directions_help.grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        self.options_scroll.adopt()
+        self.options_scroll.refresh()
 
         # --- prompt (only while a button is being asked for)
         self.prompt = ttk.Frame(top, padding=(16, 6))
@@ -721,8 +759,13 @@ class ControlsDialog:
             if self.portmap.port.get(d.key, -1) < 0:
                 iid = "u:" + d.key
                 self._rows[iid] = d.key
-                tv.insert("", "end", iid=iid, values=("", "-", self._device_text(d) + "  (" + self._why_unused(d) + ")",
-                                                      ""), tags=("none",))
+                tv.insert("", "end", iid=iid, values=("", "-", self._device_text(d), self._why_unused(d)),
+                          tags=("none",))
+        if any(d.kind == padmap.KEYS1 for d in devices) and not any(d.kind == padmap.KEYS2 for d in devices):
+            iid = "missing:keys2"
+            self._rows[iid] = None
+            tv.insert("", "end", iid=iid, values=("", "-", t("Keyboard, second player"),
+                      t("No keys bound")), tags=("none",))
         tv.configure(height=min(max(len(self._rows), 3), 6))
         self._select_row()
         self._live_sig = None
@@ -731,7 +774,10 @@ class ControlsDialog:
         elif not devices:
             self.pad_note.configure(text=t("No controller found. Plug one in; it shows up here by itself."))
         else:
-            self.pad_note.configure(text="")
+            missing_keys = any(d.kind in KEYS and not self.editor.controls().table(d.kind).binds for d in devices)
+            missing_keys |= any(d.kind == padmap.KEYS1 for d in devices) and not any(
+                d.kind == padmap.KEYS2 for d in devices)
+            self.pad_note.configure(text=t("Choose Two on the keyboard above to turn it on.") if missing_keys else "")
 
     def _device_text(self, d):
         if d.kind in KEYS:
@@ -742,6 +788,8 @@ class ControlsDialog:
 
     def _why_unused(self, d):
         c = self.editor.controls()
+        if d.kind in KEYS and not c.table(d.kind).binds:
+            return t("No keys bound")
         if not c.reads_kind(d):
             return t("switched off in [general]")
         return t("no free player port")
@@ -782,6 +830,7 @@ class ControlsDialog:
 
     # ---------------------------------------------------------------- showing the chosen controller
     def _refresh_all(self):
+        self._refresh_players()
         dev, d = self.dev(), self.device()
         on = dev is not None
         for b in (self.btn_all, self.btn_dirs, self.btn_one, self.btn_clear, self.btn_apply, self.btn_reset):
@@ -922,6 +971,8 @@ class ControlsDialog:
                 for src in self.editor.sources(dev, s.key):
                     slot_srcs.setdefault(src, []).append(s.key)
         for iid, key in self._rows.items():
+            if iid == "missing:keys2":
+                continue
             h = held.get(key, frozenset()) if key else frozenset()
             if key and key == self.chosen and dev is not None:
                 parts = []
@@ -931,6 +982,9 @@ class ControlsDialog:
                 state = ",  ".join(parts)
             else:
                 state = ",  ".join(sorted(h)[:6])
+            d = self.device(key)
+            if d is not None and self.portmap.port.get(key, -1) < 0 and not h:
+                state = self._why_unused(d)
             self.tv_players.set(iid, "lamp", "●" if h else "○")
             self.tv_players.set(iid, "state", state)
             tags = ["lit"] if h else ([] if key else ["none"])
@@ -996,6 +1050,7 @@ class ControlsDialog:
         self.cap_key = self.queue.pop(0)
         self.capture = Capture(self.poller.clock(), timeout_s=PAD_TIMEOUT_S if self.pad_started else None,
                                held=self.poller.held.get(self.chosen))
+        self._refresh_players()
         n = self.cap_total - len(self.queue)
         self.prompt_var.set(t("Press the button for {button}...", button=self.slot_label(self.cap_key)))
         hint = t("Press only that one button on the controller.")
@@ -1105,6 +1160,50 @@ class ControlsDialog:
         self._refresh_all()
 
     # ---------------------------------------------------------------- options
+    def _refresh_players(self):
+        mode, keyboard_player = self.editor.detect_players()
+        self.players_var.set(t(dict(ce.PLAYER_SETUPS).get(mode, N_("Custom"))))
+        self.btn_swap.configure(state="normal" if mode == "mixed" and self.capture is None else "disabled")
+        self.players_box.configure(state="readonly" if self.capture is None else "disabled")
+        if mode == "mixed":
+            text = t("Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.",
+                     keyboard=keyboard_player + 1, controller=2 - keyboard_player)
+        elif mode == "keyboard":
+            text = t("Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.")
+            shared = self.editor.shared_keyboard_keys()
+            if shared:
+                text += " " + t("Your keyboard layouts share these keys: {keys}. Change them below.",
+                                keys=", ".join(shared))
+        elif mode == "controllers":
+            text = t("Player 1: first controller or keyboard. Player 2: second controller.")
+        elif mode == "one":
+            text = t("Player 1: keyboard and first controller, as usual.")
+        else:
+            text = t("Custom player assignments. Choose a setup above or edit each controller below.")
+        self.players_text.set(text)
+
+    def _on_players(self):
+        for mode, title in ce.PLAYER_SETUPS:
+            if self.players_var.get() == t(title):
+                self.editor.apply_players(mode)
+                self._players_changed()
+                break
+
+    def _swap_players(self):
+        mode, keyboard_player = self.editor.detect_players()
+        if mode == "mixed":
+            self.editor.apply_players(mode, 1 - keyboard_player)
+            self._players_changed()
+
+    def _players_changed(self):
+        self._poll_controls = self.editor.controls()
+        self._sync_devices(self.poller.devices)
+        msg = t("Player setup changed. Save to keep it.")
+        if self.editor.notes:
+            msg += " " + " ".join(self.editor.notes)
+        mode, _keyboard_player = self.editor.detect_players()
+        self.status(msg, WARN if mode == "keyboard" and self.editor.shared_keyboard_keys() else MUTED)
+
     def _on_scope(self):
         d = self.device()
         if d is not None:

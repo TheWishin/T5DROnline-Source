@@ -275,6 +275,13 @@ whole zip again."
 - Did antivirus remove `python\` files? Restore them, or extract again.
 - Is the folder in Program Files? Use another folder.
 
+### The launcher closes by itself when a controller or many USB devices are connected (1.2.5 and older)
+
+Windows' old joystick API can crash inside Windows while listing connected devices, closing the whole
+launcher when the Online tab or Controls window reads controllers; 1.2.6 fixes this by using DirectInput 8.
+For 1.2.5, set the Windows environment variable `T5_PAD_NAV=0` before starting the launcher and avoid
+Settings -> **Set up controllers...**: the variable stops controller reading in the Online tab only.
+
 ## Updates
 
 The launcher looks for a new version at start (at most once an hour) and when
@@ -627,6 +634,26 @@ mode, 48 kHz; Windows converts other rates).
 
 Default keys and buttons are in the README. Pads are read even when the window is
 not focused. The keyboard works only while the game window has the focus.
+
+### Two players on one PC
+
+Open **Settings -> Set up controllers...**, choose **Players on this PC**, then
+Save and restart the game. **Keyboard and controller** separates the keyboard
+(player 1) and pad (player 2); swap the players there if you prefer. **Two on the
+keyboard** enables the second keyboard player with a separate layout: WASD +
+U/I/J/K and arrows + number pad (Num Lock on). Start/Select use Enter/Backspace
+and Num+/Num-. Your existing keyboard bindings are kept; check the shared-key
+warning if you already have custom bindings. **Two controllers** assigns separate
+players to the first two pads. Every device row names the player it drives;
+**One player** restores the usual keyboard and first pad sharing player 1.
+
+A second keyboard row with no keys is inactive: choose **Two on the keyboard**,
+or select that row and set its buttons. **Revert** discards unsaved edits,
+including the setup change. Online still follows the local port pressed last,
+so either device in **Keyboard and controller** remains usable; an online match
+has one local player.
+**Two controllers** also keeps the keyboard available on player 1. If simultaneous
+keyboard presses disappear, the keyboard's rollover limit may be the cause.
 
 ### A controller is not detected
 

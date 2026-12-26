@@ -3168,3 +3168,25 @@ MESSAGES.update({
     "{name} wants to play again.":
         "{name}님이 다시 대전하고 싶어 합니다.",
 })
+
+# Local players on one PC.
+MESSAGES.update({
+    "One player": "1인",
+    "Keyboard and controller": "키보드와 컨트롤러",
+    "Two on the keyboard": "키보드로 2인",
+    "Two controllers": "컨트롤러 2개",
+    "Existing bindings for [{section}] kept.": "[{section}]의 기존 키 설정을 유지했습니다.",
+    "Your keyboard layouts share these keys: {keys}. Change them below.": "키보드 설정에서 다음 키가 겹칩니다: {keys}. 아래에서 변경하세요.",
+    "Players on this PC": "이 PC의 플레이어",
+    "Swap players": "플레이어 교체",
+    "Choose Two on the keyboard above to turn it on.": "위에서 «키보드로 2인»을 선택하면 켤 수 있습니다.",
+    "Custom": "사용자 지정",
+    "Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.": "플레이어 {keyboard}: 키보드. 플레이어 {controller}: 컨트롤러. 플레이어 교체로 좌우를 바꿀 수 있습니다.",
+    "Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.": "플레이어 1: [keys1]. 플레이어 2: [keys2]. 기존 키 설정은 유지됩니다.",
+    "Player 1: first controller or keyboard. Player 2: second controller.": "플레이어 1: 첫 번째 컨트롤러 또는 키보드. 플레이어 2: 두 번째 컨트롤러.",
+    "Player 1: keyboard and first controller, as usual.": "플레이어 1: 이전처럼 키보드와 첫 번째 컨트롤러.",
+    "Custom player assignments. Choose a setup above or edit each controller below.": "사용자 지정 플레이어 배정입니다. 위에서 구성을 선택하거나 아래에서 각 컨트롤러를 편집하세요.",
+    "Player setup changed. Save to keep it.": "플레이어 구성이 변경되었습니다. 유지하려면 저장하세요."
+})
+
+MESSAGES.update({"No keys bound": "키 설정 없음"})

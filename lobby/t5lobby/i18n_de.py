@@ -3329,3 +3329,25 @@ MESSAGES.update({
     "{name} wants to play again.":
         "{name} will nochmal spielen.",
 })
+
+# Local players on one PC.
+MESSAGES.update({
+    "One player": "Ein Spieler",
+    "Keyboard and controller": "Tastatur und Controller",
+    "Two on the keyboard": "Zwei an der Tastatur",
+    "Two controllers": "Zwei Controller",
+    "Existing bindings for [{section}] kept.": "Vorhandene Belegung für [{section}] beibehalten.",
+    "Your keyboard layouts share these keys: {keys}. Change them below.": "Deine Tastaturbelegungen teilen diese Tasten: {keys}. Ändere sie unten.",
+    "Players on this PC": "Spieler an diesem PC",
+    "Swap players": "Spieler tauschen",
+    "Choose Two on the keyboard above to turn it on.": "Wähle oben „Zwei an der Tastatur“ zum Aktivieren.",
+    "Custom": "Benutzerdefiniert",
+    "Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.": "Spieler {keyboard}: Tastatur. Spieler {controller}: Controller. Mit „Spieler tauschen“ die Seiten wechseln.",
+    "Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.": "Spieler 1: [keys1]. Spieler 2: [keys2]. Vorhandene Tastaturbelegungen bleiben erhalten.",
+    "Player 1: first controller or keyboard. Player 2: second controller.": "Spieler 1: erster Controller oder Tastatur. Spieler 2: zweiter Controller.",
+    "Player 1: keyboard and first controller, as usual.": "Spieler 1: Tastatur und erster Controller wie bisher.",
+    "Custom player assignments. Choose a setup above or edit each controller below.": "Eigene Spielerzuordnung. Wähle oben eine Einrichtung oder bearbeite unten jeden Controller.",
+    "Player setup changed. Save to keep it.": "Spielereinrichtung geändert. Zum Behalten speichern."
+})
+
+MESSAGES.update({"No keys bound": "Keine Tasten belegt"})

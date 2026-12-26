@@ -297,8 +297,9 @@ Keyboard (default) and Xbox controller:
 
 - The keyboard works only while the game window has the focus. Pads work even
   when it does not.
-- Keyboard and the first pad both drive player 1. Online, the controller you
-  press is your player, whichever port it has (a pinned `[port1] device` in
+- By default, keyboard and the first pad both drive player 1. Choose a local
+  setup below to separate them. Online, the controller you press is your player,
+  whichever port it has (an explicit XInput/DirectInput `[port1] device` pin in
   `controls.ini` stays the only one).
 - PlayStation pads (DualShock 4, DualSense) are read directly, over USB and
   Bluetooth, also after Steam or DS4Windows used them (no Steam needed; started
@@ -345,6 +346,25 @@ Keyboard (default) and Xbox controller:
   play only (online games use a fresh save of their own, see "Online").
 - A test zip made before 2026-10-16 evening has only the keyboard and Xbox pads.
   `controls.ini` and DirectInput came later.
+
+### Two players on one PC
+
+Open **Settings -> Set up controllers...** and choose **Players on this PC**:
+**Keyboard and controller** puts the keyboard on player 1 and the pad on player 2;
+you can swap them. **Two on the keyboard** enables both keyboard players. New
+layouts use WASD + U/I/J/K for player 1 and arrows + number pad for player 2
+(Num Lock on); Start/Select are Enter/Backspace and Num+/Num-. Existing keyboard
+bindings are kept, and the window tells you when it keeps them or finds shared
+keys. **Two controllers** gives the first two pads separate players. Each device
+row shows its player. **One player** restores the usual shared keyboard/pad
+setup. Save, then restart the game; **Revert** discards unsaved edits, including
+the setup change.
+
+Online still uses the local port pressed last: either device in **Keyboard and
+controller**, either keyboard layout in **Two on the keyboard**, or either pad
+in **Two controllers** can play online. **Two controllers** also keeps the keyboard
+available on player 1. Only one person on this PC plays in an online match.
+A keyboard may limit how many simultaneous keys it can register.
 
 ## Online
 

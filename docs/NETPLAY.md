@@ -399,10 +399,23 @@ own tap latch); a port whose buttons, or a stick pushed past half way (with hyst
 player at once, that press included. A port that never changes (an idle pad, a virtual pad nobody uses, a
 pedal resting at one end, a button held since it was plugged in) never takes over; while the player's port
 was pressed in the last 100 ms another port cannot take over, so one pad seen twice (DS4Windows' virtual pad
-and the real one) never makes the input jump. Port 1 only, as before: `[port1] device = ...` pinned in
+and the real one) never makes the input jump. Port 1 only, as before: an explicit
+XInput/DirectInput `[port1] device = ...` pin in
 `controls.ini` (read once with the runtime's rules), local mode (two players at one PC), netplay off, or
 `T5_NET_PADPORT=N` (that port only; `1` = 1.1.1's behaviour). The log names the rule and every switch:
 `[netplay] local player: port 2 now (pressed there; ...)`.
+
+The launcher's **Players on this PC** choices also work with this rule.
+**Keyboard and controller** reserves the keyboard's port with `device = none`
+and lets the pad take the other port; swapping the players swaps those ports.
+**Two on the keyboard** enables both key sets; **Two controllers** leaves the
+first two ports available to pads. `device = none` reserves a physical pad slot;
+it does not pin the online player to port 1. Either device enabled by the chosen
+setup can become the online player: press either keyboard player's enabled keys
+or either pad. **Two controllers** also keeps the keyboard available on player 1.
+Keyboard focus is still required. Existing explicit XInput/DirectInput pins and
+`T5_NET_PADPORT` keep their old meaning. These choices change local input routing, not online game
+state or exchanged inputs.
 
 Why not merge all ports: a controller resting with something held (a pedal, a stick's drift past half, a
 stuck button on a cheap pad) would then hold that input for the player all match. Why not "the first port
@@ -419,6 +432,13 @@ its extended mode (`PS3_PAD_HID_FAKE`, reports from `tools/ps_hid_reports.py`) t
 picks with the pad file in between). Checks: the presses are in the other PC's frame log, 0 mismatching
 frames, the same result hash. On 1.1.1's code: 695 presses sent, 0 frames with them on the other PC.
 `tests/test_local_pad.py` (tests/c/local_pad_test.cpp) checks the rule with fake ports.
+`tools/controls_players_check.py --exe <built-game> --vfs <game-vfs> --out <fresh-folder>`
+checks every local setup in a short offline versus fight, including swapped
+keyboard/pad players, both keyboard Start/Select pairs, and both scripted pad
+ports. It saves the exact editor output beside an isolated runtime copy that
+only filters out real input providers; its per-run `result.json` reports the
+ports that actually received each press. The local-pad tests also check that a
+reserved `device = none` slot still permits online switching between ports.
 
 ## Always left (1.1.9, casual matches)
 

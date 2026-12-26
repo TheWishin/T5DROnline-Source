@@ -54,6 +54,12 @@ class LocalPadTest(unittest.TestCase):
         self.assertRegex(r.stdout, r"(?m)^PASS \d+ checks$", r.stdout[-3000:])
         self.assertIn("port 1 only ([port1] device in controls.ini)", r.stdout)
 
+    def test_keyboard_reserved_port_keeps_keyboard_and_controller_online(self):
+        r = self.run_exe("reserved", self.tmp.name)
+        self.assertEqual(r.returncode, 0, r.stdout[-3000:] + r.stderr[-2000:])
+        self.assertRegex(r.stdout, r"(?m)^PASS \d+ checks$", r.stdout[-3000:])
+        self.assertIn("the controller pressed last", r.stdout)
+
 
 class SourcesTest(unittest.TestCase):
     """Every reader of this PC's player goes through local_pad.cpp: nothing reads port 1 by itself any more."""

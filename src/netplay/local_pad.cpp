@@ -3,7 +3,7 @@
  *
  *   T5_NET_PADPORT=N   (1..7) the online player is port N only -- N=1 is 1.1.1's way; unset or "auto": the rule
  *
- * Port 1 only, as before: [port1] device = ... in controls.ini (the player chose), local mode (two players at
+ * Port 1 only, as before: [port1] device = xinput... / dinput... in controls.ini, local mode (two players at
  * one PC: P1 = port 1, P2 = port 2), netplay off. Callers: netplay's local sample (sample_local), the in-game
  * select (df_pick.cpp) and the replay controls (t5_hooks.cpp) -- one player, one choice for all of them.
  */

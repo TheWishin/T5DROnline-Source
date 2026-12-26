@@ -213,7 +213,8 @@ static void ini_checks()
         { "[port1]\ndevice = dinput:054C:0CE6\n", true },
         { "[port1]\r\ndevice = xinput\r\n", true },
         { "[PORT1]\nDevice = XInput:0   ; my pad\n", true },
-        { "[port1]\ndevice = none\n", true },
+        { "[port1]\ndevice = none\n", false },
+        { "[PORT1]\nDevice = NONE ; reserved for keyboard\n[port2]\ndevice = auto\n", false },
         { "[port1]\ndevice = gamepad\n", false },                              /* unknown: the runtime says auto */
         { "[port1]\ndevice = dinput:0F0D:00EE\ndevice = auto\n", false },     /* the last one wins */
         { "[port1]\ndevice = auto\ndevice = dinput:Hori\n", true },
@@ -247,12 +248,13 @@ static void set_port(int p, uint16_t buttons, uint8_t lx = 128)
 
 static int sample(HostPadData* out) { return np::local_player_sample(out); }
 
-static void glue_checks(const char* tmpdir)
+static void glue_checks(const char* tmpdir, bool reserved = false)
 {
     char ini[MAX_PATH];
     snprintf(ini, sizeof ini, "%s\\controls_auto.ini", tmpdir);
     FILE* f = fopen(ini, "w");
-    fputs("[port1]\ndevice = auto\n", f);
+    fputs(reserved ? "[general]\nkeyboard = 1\nkeyboard2 = 0\n[port1]\ndevice = none\n[port2]\ndevice = auto\n"
+                  : "[port1]\ndevice = auto\n", f);
     fclose(f);
     SetEnvironmentVariableA("PS3_CONTROLS", ini);
     _putenv_s("PS3_CONTROLS", ini);
@@ -269,6 +271,16 @@ static void glue_checks(const char* tmpdir)
     set_port(1, CROSS);
     p = sample(&out);
     CHECK(p == 1 && out.button[8] == 0x101 && out.button[3] == (CROSS >> 8), "a press on port 2 is the player's (%d)", p);
+    if (reserved) {
+        set_port(1, 0); sample(&out);
+        Sleep(120);
+        set_port(0, SQUARE);
+        CHECK(sample(&out) == 0 && out.button[3] == (SQUARE >> 8), "keyboard can take back online input");
+        set_port(0, 0); sample(&out);
+        Sleep(120);
+        set_port(1, CROSS);
+        CHECK(sample(&out) == 1 && out.button[3] == (CROSS >> 8), "controller can take back online input");
+    }
     const int before_ui0 = g_reads[0], before_ui1 = g_reads[1];
     CHECK(t5_local_player_pad_ui(&out) == 0 && out.button[8] == 0x101 && g_peeks[1] == 1,
           "host UI peeks the already selected device");
@@ -337,6 +349,8 @@ int main(int argc, char** argv)
     const char* dir = argc > 2 ? argv[2] : tmp;
     if (argc > 1 && !strcmp(argv[1], "pinned")) {
         glue_pinned_checks(dir);
+    } else if (argc > 1 && !strcmp(argv[1], "reserved")) {
+        glue_checks(dir, true);
     } else {
         follower_checks();
         ini_checks();

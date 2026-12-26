@@ -13,6 +13,8 @@ import random
 from .i18n import N_, t
 
 RANDOM = "random"
+# UI labels are separate from the stable asset / direct-fight codes.
+_DISPLAY_CODES = {"christie": "CHR"}
 # The stages' names (docs/DIRECTFIGHT.md "Stage ids": each id seen in a fight of its own, named as the Tekken wikis
 # list the game's stages; the game itself shows only pictures). Players know them by these English names in every
 # language, so the catalogs keep them. Ids 17-30 are Dark Resurrection's new versions of the Tekken 5 stages 0-13.
@@ -98,6 +100,13 @@ class Table:
     def fighter_name(self, key):
         x = self._f.get(key)
         return x["name"] if x else (t("Random") if key == RANDOM else (key or "?"))
+
+    def fighter_display_code(self, key):
+        """The capital three-letter label for a narrow fighter name; Random keeps its translated name."""
+        x = self._f.get(key)
+        if not x:
+            return self.fighter_name(key)
+        return str(x.get("display_code") or _DISPLAY_CODES.get(key) or x.get("code") or x["name"]).upper()
 
     def stage_name(self, key):
         """The stage's name: "Ghetto Pit"; a stage without one by its number ("Stage 35", "Tekken 5 stage 6")."""

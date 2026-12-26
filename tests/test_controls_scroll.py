@@ -19,6 +19,8 @@ class ControlsScroll(tc.DialogBase):
         self.root = tc.tk.Tk()
         self.root.withdraw()
         self.addCleanup(self.root.destroy)
+        original_scaling = self.root.tk.call("tk", "scaling")
+        self.addCleanup(lambda: self.root.tk.call("tk", "scaling", original_scaling))
 
     def check_scale(self, scale):
         self.root.tk.call("tk", "scaling", 96 / 72 * scale / 100)
@@ -60,6 +62,29 @@ class ControlsScroll(tc.DialogBase):
         self.assertGreaterEqual(d.socd_box.winfo_rooty(), area.canvas.winfo_rooty())
         self.assertLessEqual(d.socd_box.winfo_rooty() + d.socd_box.winfo_height(), bottom)
         d.top.withdraw()
+
+    def test_wheel_does_not_select_a_setup_or_change_any_non_scrolling_combobox(self):
+        d = self.open(tc.FakePad())
+        d.top.transient("")
+        d.top.attributes("-alpha", 0.0)
+        d.top.deiconify()
+        d.top.update()
+        before = d.editor.doc.render()
+        setup = d.players_var.get()
+        def descendants(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from descendants(child)
+        for widget in descendants(d.top):
+            if widget.winfo_class() != "TCombobox" or d.options_scroll.tag in widget.bindtags():
+                continue
+            value = widget.get()
+            for delta in (-120, 120):
+                widget.event_generate("<MouseWheel>", delta=delta)
+                d.top.update()
+                self.assertEqual(widget.get(), value)
+                self.assertEqual(d.editor.doc.render(), before)
+                self.assertEqual(d.players_var.get(), setup)
 
 
 for _scale in (100, 125, 150):

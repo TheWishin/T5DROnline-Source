@@ -623,5 +623,72 @@ class ThreadTest(unittest.TestCase):
         nav.stop()
 
 
+class ReviewRegressionTest(unittest.TestCase):
+    def test_scan_stall_does_not_arm_a_mashing_button(self):
+        clock = FakeClock()
+
+        class SlowPad(FakePad):
+            def scan(self):
+                super().scan()
+                clock.t += 0.24
+
+        pad = SlowPad()
+        nav = PadNav([pad], clock=clock)
+        self.addCleanup(nav.stop)
+        nav.step(clock())
+        self.assertEqual(nav._up_since["cross"], clock())
+        clock.t += 0.07
+        pad.held.add("A")
+        nav.step(clock())
+        self.assertTrue(nav.events.empty())
+        pad.held.clear()
+        nav.step(clock())
+        clock.t += padnav.ARM_S + 0.01
+        pad.held.add("A")
+        nav.step(clock())
+        self.assertEqual(nav.events.get_nowait().button, "cross")
+
+    def test_slow_scan_stop_is_bounded_and_restart_stays_on_one_worker(self):
+        entered, release, read_again = threading.Event(), threading.Event(), threading.Event()
+        owners, closes = [], []
+
+        class SlowPad(FakePad):
+            def scan(self):
+                owners.append(threading.get_ident())
+                super().scan()
+                if self.scans == 1:
+                    entered.set()
+                    release.wait(3)
+
+            def read(self):
+                if self.scans >= 2:
+                    read_again.set()
+                return super().read()
+
+            def close(self):
+                closes.append(threading.get_ident())
+
+        nav = PadNav([SlowPad()])
+        self.addCleanup(nav.stop)
+        self.addCleanup(release.set)
+        nav.start()
+        self.assertTrue(entered.wait(2))
+        worker = nav._thread
+        started = time.perf_counter()
+        nav.stop(wait=1)
+        self.assertLess(time.perf_counter() - started, 0.10)
+        self.assertEqual(closes, [])
+        nav.start()
+        nav.start()
+        self.assertIs(nav._thread, worker)
+        release.set()
+        self.assertTrue(read_again.wait(2))
+        nav.stop()
+        worker.join(2)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(len(closes), 1)  # one worker: cache survives the pending restart
+        self.assertEqual(set(owners + closes), {worker.ident})
+
+
 if __name__ == "__main__":
     unittest.main()

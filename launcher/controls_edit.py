@@ -15,11 +15,13 @@ port of its parser and binding rules. This module changes the file the way a car
 
 Where it writes: the file the game reads (padmap.find_controls_ini), else `<output>\\controls.ini`.
 """
+import json
 import os
 import re
 import sys
 import tempfile
 from collections import namedtuple
+
 
 _LOBBY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lobby")
 if _LOBBY not in sys.path:
@@ -27,6 +29,7 @@ if _LOBBY not in sys.path:
 
 from t5lobby import padmap  # noqa: E402
 from t5lobby.padmap import DINPUT, KEYS, KEYS1, KEYS2, XINPUT  # noqa: E402
+import controls_keyboard  # noqa: E402
 
 try:    # the launcher's languages (lobby/t5lobby/i18n.py), when this copy has them
     from t5lobby.i18n import N_, t  # noqa: E402,F401
@@ -916,107 +919,158 @@ class ControlsEditor:
         return int(v) - 1 if v.isdigit() and 1 <= int(v) <= padmap.MAX_PORTS else None
 
     def detect_players(self):
-        """Recognize routing, never a launcher-only marker; hand-edited configurations read back too.
-
-        Bindings remain independent of the routing choice. Nonstandard routing, extra device pins and
-        disabled input providers are Custom, rather than suggesting a configuration we cannot promise.
-        """
+        """Recognize effective player routing, independently of provider switches or launcher notes."""
         c = self.controls()
-        if any(self.pinned(p).lower() != "auto" for p in range(2, padmap.MAX_PORTS)):
+        if any(c.ports[p]["kind"] not in ("auto", "none") for p in range(2, padmap.MAX_PORTS)):
             return "custom", 0
-        keys = c.keyboard_port(KEYS1), c.keyboard_port(KEYS2)
-        ports = self.pinned(0).lower(), self.pinned(1).lower()
+        def keyboard_route(kind):
+            if (kind == KEYS2 and not c.table(kind).binds and
+                    (c.ports[0]["kind"], c.ports[1]["kind"]) != ("none", "none")):
+                return -1
+            value = (self.doc.get("general", "keyboard" if kind == KEYS1 else "keyboard2") or "").strip()
+            if not value:
+                # An absent second layout is off by default. Explicit routing,
+                # however, remains a setup even when the person clears its keys.
+                return 0 if kind == KEYS1 else c.keyboard_port(kind)
+            if value.lower() in ("off", "none", "0"):
+                return -1
+            try:
+                player = int(value)
+            except ValueError:
+                player = -99
+            return player - 1 if 1 <= player <= padmap.MAX_PORTS else (0 if kind == KEYS1 else 1)
+        keys = keyboard_route(KEYS1), keyboard_route(KEYS2)
+        ports = c.ports[0]["kind"], c.ports[1]["kind"]
+        controllers = tuple(kind != "none" for kind in ports)
         minimum = (self.doc.get("general", "min_ports") or "1").strip()
         if keys == (0, 1) and ports == ("none", "none"):
             return "keyboard", 0
-        if not (c.use_xinput and c.use_dinput and c.use_hid):
-            return "custom", 0
-        if keys == (0, -1) and ports == ("auto", "auto"):
+        if keys == (0, -1) and controllers == (True, True):
             return ("controllers", 0) if minimum == "2" else (("one", 0) if minimum == "1" else ("custom", 0))
-        if keys == (0, -1) and ports == ("none", "auto"):
+        if keys == (0, -1) and controllers == (False, True):
             return "mixed", 0
-        if keys == (1, -1) and ports == ("auto", "none"):
+        if keys == (1, -1) and controllers == (True, False):
             return "mixed", 1
         return "custom", 0
 
-    def apply_players(self, mode, keyboard_player=0):
-        """Apply one local-player setup, preserving button edits and all unrelated file content.
+    def _swap_player_profiles(self):
+        """Exchange complete port section families without rewriting any of their bodies.
 
-        A `none` pad port reserves that side for the keyboard; keyboards themselves join their port and
-        are not excluded by it. Off keyboard players keep their bindings for the next setup. New keyboard
-        layouts use tekken/numpad; only newly supplied keys may move to avoid a user's existing keys.
-        Existing overlapping user layouts are kept and reported, never silently changed.
+        Renaming headers also covers unknown future port/model settings, duplicate sections,
+        inline comments and unusual spacing. The operation is its own inverse.
+        Device routing is selected separately by apply_players below.
         """
+        for line in self.doc.lines:
+            if line.kind != "section":
+                continue
+            match = re.match(r"port([12])(?=\.|$)", line.name, re.IGNORECASE)
+            if match is None:
+                continue
+            name = line.name[:4] + str(3 - int(match.group(1))) + line.name[5:]
+            # Change only the digit inside the header, preserving its case and whitespace.
+            line.text = re.sub(r"(\[\s*port)[12](?=\s*\]|\.)",
+                               lambda m: m.group(1) + name[4], line.text,
+                               count=1, flags=re.IGNORECASE)
+        # Reparse so the child lines' section references follow their renamed headers too.
+        self.doc = IniDoc(self.doc.render())
+        self._touch()
+
+    def _keyboard_controller_pins(self, restore=False):
+        """Keep named controller choices while both first players are reserved for keys."""
+        prefix = "; launcher controller pins: "
+        marker = next((line for line in self.doc.lines if line.kind == "comment" and
+                       line.text.startswith(prefix)), None)
+        if restore:
+            if marker is None:
+                return
+            try:
+                pins = json.loads(marker.text[len(prefix):])
+                if not isinstance(pins, dict):
+                    return
+                for p in range(2):
+                    value = pins.get(str(p))
+                    if isinstance(value, str) and value and self.pinned(p).lower() == "none":
+                        self.doc.set_value(f"port{p + 1}", "device", value, keep_duplicates=True)
+            except (TypeError, ValueError):
+                return
+            self.doc.lines.remove(marker)
+            self._touch()
+        elif marker is None:
+            pins = {str(p): self.pinned(p) for p in range(2)
+                    if self.pinned(p).lower() not in ("auto", "none")}
+            if pins:
+                self.doc._eol_before_append()
+                self.doc.lines.append(Line("comment", prefix + json.dumps(pins, ensure_ascii=True), self.doc.nl))
+                self._touch()
+
+    def apply_players(self, mode, keyboard_player=0):
+        """Apply player routing while retaining provider choices, device pins and player edits."""
         if mode not in dict(PLAYER_SETUPS) or keyboard_player not in (0, 1):
             raise ValueError((mode, keyboard_player))
         original = self.doc.render()
+        old_setup = self.detect_players()
+        target_setup = mode, keyboard_player if mode == "mixed" else 0
+        history = getattr(self, "_players_roundtrip", None)
+        if history and history[2] != original:
+            history = None                  # never restore over an intervening player edit
+        # Returning an untouched controller to its starting setup restores even absent
+        # routing lines and the exact placement of comments in a hand-written file.
+        if history and target_setup == history[0] and old_setup != target_setup:
+            self.doc = IniDoc(history[1])
+            self._players_roundtrip = None
+            self.notes = []
+            self.player_keys_generated = ()
+            self.player_keys_restored = old_setup[0] == "keyboard"
+            self._touch()
+            return self.detect_players()
         try:
             self._prepare()
+            controls_keyboard.prepare(self, mode)
+            if mode != "keyboard":
+                self._keyboard_controller_pins(restore=True)
             notes = []
+            if history is None and old_setup != target_setup:
+                history = old_setup, original, original
             def set_value(section, key, value):
-                # Only the effective last entry needs changing. Earlier duplicates can have the
-                # owner's comments, so this bulk setup keeps them byte for byte as well.
                 self.doc.set_value(section, key, value, keep_duplicates=True)
-            for key in ("xinput", "dinput", "hid"):
-                # A previously disabled provider must work when a controller is plugged in.
-                if mode != "keyboard":
-                    set_value("general", key, "1")
-            ports = {"one": ("auto", "auto"), "mixed": ("none", "auto") if keyboard_player == 0
-                     else ("auto", "none"), "keyboard": ("none", "none"),
-                     "controllers": ("auto", "auto")}[mode]
-            for p, device in enumerate(ports):
-                set_value(f"port{p + 1}", "device", device)
-            # Existing pins beyond the two local players could steal the first pad.
-            for p in range(2, padmap.MAX_PORTS):
-                if self.pinned(p).lower() != "auto":
+
+            source = 1 if self.pinned(0).lower() == "none" and self.pinned(1).lower() != "none" else 0
+            # A named controller on the second side may be the only controller;
+            # reserve the automatic side without discarding that intentional pin.
+            if (mode == "mixed" and old_setup[0] != "mixed" and
+                    self.pinned(0).lower() == "auto" and
+                    self.pinned(1).lower() not in ("auto", "none")):
+                source = 1
+            target = 1 - keyboard_player if mode == "mixed" else 0
+            if source != target:
+                if history is None:
+                    history = old_setup, original, original
+                self._swap_player_profiles()
+            if mode == "keyboard":
+                self._keyboard_controller_pins()
+            # A named device stays with its controller. Only a keyboard reservation
+            # is released to automatic assignment when that player uses a controller.
+            for p in range(2):
+                reserved = mode == "keyboard" or (mode == "mixed" and p == keyboard_player)
+                if reserved:
+                    set_value(f"port{p + 1}", "device", "none")
+                elif self.pinned(p).lower() == "none":
                     set_value(f"port{p + 1}", "device", "auto")
+            # Pins outside these players can capture their controller before automatic
+            # assignment. Keep unrelated auto lines untouched and report every release.
+            for p in range(2, padmap.MAX_PORTS):
+                if self.controls().ports[p]["kind"] not in ("auto", "none"):
+                    set_value(f"port{p + 1}", "device", "auto")
+                    notes.append(t("A controller assigned to player {player} is now assigned automatically so the first two players can use it.",
+                                   player=p + 1))
             set_value("general", "min_ports", "1" if mode == "one" else "2")
             set_value("general", "keyboard", str(keyboard_player + 1) if mode == "mixed" else "1")
             set_value("general", "keyboard2", "2" if mode == "keyboard" else "off")
             self._touch()
-            if mode in ("one", "mixed", "keyboard", "controllers"):
-                kinds = KEYS if mode == "keyboard" else (KEYS1,)
-                # Protect both existing sets before generating either missing set.
-                kept = {kind for kind in kinds if self.has_content(kind) and self.controls().table(kind).binds}
-                used = {src for kind in kept for src, _mask in self.controls().table(kind).binds}
-                for kind in kinds:
-                    if kind in kept:
-                        notes.append(t("Existing bindings for [{section}] kept.", section=kind))
-                        continue
-                    if mode != "keyboard" and self.controls().table(kind).binds:
-                        continue             # the first player's built-in classic layout is already usable
-                    set_value(kind, "preset", "tekken" if kind == KEYS1 else "numpad")
-                    self._touch()
-                    # An empty old section can explicitly clear its preset buttons. Enabling it must
-                    # supply a usable set too, while retaining those lines and their inline comments.
-                    for src, mask in recipe_pairs(kind, RECIPE_BY_ID[
-                            "keys_tekken" if kind == KEYS1 else "keys_numpad"].specs[kind]):
-                        if self.controls().table(kind).mask_of(src) != mask:
-                            self.doc.add_kv(kind, mask_text(mask), src)
-                            self._touch()
-                    table = self.controls().table(kind)
-                    # Free function keys provide reliable independent keys even for unusual custom files.
-                    free = iter([f"F{n}" for n in range(5, 25) if f"F{n}" not in GAME_KEYS] +
-                                list("QWERTYUIOPASDFGHJKLZXCVBNM") +
-                                ["TAB", "BACKSPACE", "SPACE", "ENTER", "NUMADD", "NUMSUB"])
-                    for src, mask in list(table.binds):
-                        if src in used:
-                            replacement = next((s for s in free if s not in used and
-                                                s not in {x for x, _m in table.binds}), None)
-                            if replacement is None:
-                                raise ValueError("No independent keyboard keys available")
-                            set_value(kind, mask_text(mask), replacement)
-                            used.add(replacement)
-                        else:
-                            used.add(src)
-                    self._touch()
-                if mode == "keyboard":
-                    shared = self.shared_keyboard_keys()
-                    if shared:
-                        notes.append(t("Your keyboard layouts share these keys: {keys}. Change them below.",
-                                       keys=", ".join(shared)))
+            notes.extend(controls_keyboard.apply(self, mode))
             self.notes = notes
             self._touch()
+            self._players_roundtrip = (history[0], history[1], self.doc.render()) if history else None
         except Exception:
             self.doc = IniDoc(original)
             self._touch()

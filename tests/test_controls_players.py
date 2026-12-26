@@ -69,7 +69,6 @@ class PlayersTest(unittest.TestCase):
             self.assertEqual(ed.controls().table(kind).binds, before)
             self.assertIn(text, ed.doc.render())
             self.assertFalse(ed.shared_keyboard_keys())
-            self.assertTrue(any(kind in note for note in ed.notes))
 
     def test_two_existing_overlapping_sets_are_kept_with_explicit_warning(self):
         text = "[keys1]\npreset = tekken\n[ keys2 ]\npreset = tekken\nSTART = RETURN\n"
@@ -110,8 +109,8 @@ class PlayersTest(unittest.TestCase):
             self.assertFalse(ed.dirty)
 
     def test_custom_routing_is_reported_without_modifying_file(self):
-        for text in ("[general]\nkeyboard = 3\n", "[port1]\ndevice = xinput:0\n",
-                     "[keys2]\npreset=numpad\n", "[general]\nxinput=off\n",
+        for text in ("[general]\nkeyboard = 3\n",
+                     "[keys2]\npreset=numpad\n",
                      "[port7]\ndevice=dinput:FFFF:FFFF\n", "[general]\nmin_ports=3\n"):
             ed = ControlsEditor(text)
             self.assertEqual(ed.detect_players(), ("custom", 0))
@@ -153,17 +152,16 @@ class PlayersTest(unittest.TestCase):
         self.assertEqual(ed.controls().table(padmap.KEYS2).mask_of("NUM4"), padmap.target_mask("1"))
         self.assertIn("START= ; cleared before", ed.doc.render())
 
-    def test_disabled_input_providers_are_enabled_for_controllers(self):
-        for mode in ("one", "mixed", "controllers"):
-            ed = ControlsEditor("[general]\nxinput=off\ndinput=off\nhid=off\n")
+    def test_disabled_input_providers_are_preserved_for_all_setups(self):
+        text = "[general]\nxinput=off ; virtual pad only\ndinput=off\nhid=off\n"
+        for mode, _label in PLAYER_SETUPS:
+            ed = ControlsEditor(text)
             ed.apply_players(mode)
             c = ed.controls()
-            self.assertTrue(c.use_xinput and c.use_dinput and c.use_hid)
+            self.assertFalse(c.use_xinput or c.use_dinput or c.use_hid)
             self.assertEqual(ed.detect_players()[0], mode)
-        ed = ControlsEditor("[general]\nxinput=off\ndinput=off\nhid=off\n")
-        ed.apply_players("keyboard")
-        self.assertFalse(ed.controls().use_xinput or ed.controls().use_dinput or ed.controls().use_hid)
-        self.assertEqual(ed.detect_players(), ("keyboard", 0))
+            for line in text.splitlines()[1:]:
+                self.assertIn(line + "\n", ed.doc.render())
 
     def test_save_load_and_undo_follow_the_normal_editor_contract(self):
         with tempfile.TemporaryDirectory() as folder:

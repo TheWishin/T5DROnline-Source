@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -81,12 +82,16 @@ class DirectInputTest(unittest.TestCase):
         self.now = 1000.0
         provider = FakeProvider(*(devices or (info(),)))
         source = padnav.DirectInput8Source(provider=provider, clock=lambda: self.now, **kwargs)
-        self.addCleanup(source.pause)
+        self.addCleanup(source.close)
         return provider, source
+
+    def ready_scan(self, source):
+        source.scan()
+        self.now += padnav.DI_SETTLE_S + .001
 
     def tick(self, source):
         self.now += padnav.SCAN_S + .01
-        source.scan()
+        self.ready_scan(source)
 
     def test_buttons_axes_and_hats_keep_binding_names(self):
         provider, source = self.make()
@@ -96,7 +101,7 @@ class DirectInputTest(unittest.TestCase):
         packet.rgdwPOV[0], packet.rgdwPOV[1] = 4500, 18000
         packet.rglSlider[0], packet.rglSlider[1] = 32767, -32768
         provider.states["stick"] = packet
-        source.scan()
+        self.ready_scan(source)
         devices = source.read()
         self.assertEqual(len(devices), 1)
         self.assertEqual(devices[0].kind, padnav.DINPUT)
@@ -123,7 +128,7 @@ class DirectInputTest(unittest.TestCase):
 
     def test_raw_list_count_and_handles_gate_enumeration(self):
         provider, source = self.make()
-        source.scan()
+        self.ready_scan(source)
         self.assertEqual(provider.enum_count, 1)
         for _ in range(3):
             self.tick(source)
@@ -137,7 +142,7 @@ class DirectInputTest(unittest.TestCase):
 
     def test_changed_raw_list_is_not_checked_more_than_scan_interval(self):
         provider, source = self.make()
-        source.scan()
+        self.ready_scan(source)
         provider.snapshot = (1, (303,))
         for _ in range(20):
             self.now += .01
@@ -147,12 +152,15 @@ class DirectInputTest(unittest.TestCase):
         self.tick(source)
         self.assertEqual(provider.enum_count, 2)
 
-    def test_unavailable_raw_snapshot_does_not_repeat_enumeration(self):
+    def test_unavailable_raw_snapshot_retries_enumeration_for_hotplug(self):
         provider, source = self.make()
         provider.snapshot = None
-        source.scan()
+        self.ready_scan(source)
+        provider.devices.append(info("late"))
+        provider.states["late"] = state()
         self.tick(source)
-        self.assertEqual(provider.enum_count, 1)
+        self.assertEqual(provider.enum_count, 2)
+        self.assertEqual(len(source.read()), 2)
 
     def test_xinput_and_hid_playstation_devices_are_not_opened_twice(self):
         devices = (info(), info("xbox", 0x045E, 0x02FF), info("xinput-stick", 0x0F0D, 0x1234),
@@ -160,26 +168,26 @@ class DirectInputTest(unittest.TestCase):
                    info("dualsense", 0x054C, 0x0CE6), info("edge", 0x054C, 0x0DF2))
         provider, source = self.make(*devices, covered=lambda vid, pid: vid == 0x054C)
         provider.ids = {(0x045E, 0x02FF), (0x0F0D, 0x1234)}
-        source.scan()
+        self.ready_scan(source)
         self.assertEqual([c[1] for c in provider.calls if c[0] == "open"], ["stick"])
         self.assertEqual([d.vid for d in source.read()], [0x0F0D])
 
     def test_microsoft_fallback_when_xinput_ids_unavailable(self):
         provider, source = self.make(info(), info("xbox", 0x045E, 0x02FF))
         provider.ids = None
-        source.scan()
+        self.ready_scan(source)
         self.assertEqual([c[1] for c in provider.calls if c[0] == "open"], ["stick"])
 
     def test_covered_device_is_skipped(self):
         provider, source = self.make(info(), info("covered", 0x1234, 0x5678),
                                      covered=lambda vid, pid: (vid, pid) == (0x1234, 0x5678))
-        source.scan()
+        self.ready_scan(source)
         self.assertEqual([d.pid for d in source.read()], [0x00EE])
 
     def test_coverage_changes_reconcile_without_enumerating_unchanged_raw_list(self):
         covered = [True]
         provider, source = self.make(covered=lambda vid, pid: covered[0])
-        source.scan()
+        self.ready_scan(source)
         self.assertEqual(source.read(), [])
         covered[0] = False
         self.tick(source)
@@ -204,7 +212,7 @@ class DirectInputTest(unittest.TestCase):
                 hid.configure(padnav.padmap.Controls(config))
                 hid.scan()
                 provider, source = self.make(info("dualsense", 0x054C, 0x0CE6), covered=hid.covers)
-                source.scan()
+                self.ready_scan(source)
                 self.assertEqual(bool(source.read()), should_read)
                 self.assertEqual(provider.enum_count, 1)
                 source.pause()
@@ -213,7 +221,7 @@ class DirectInputTest(unittest.TestCase):
         for failure in (None, OSError("unplugged")):
             with self.subTest(failure=failure):
                 provider, source = self.make()
-                source.scan()
+                self.ready_scan(source)
                 provider.states["stick"] = failure
                 self.assertEqual(source.read(), [])
                 self.assertEqual(source.read(), [])
@@ -222,29 +230,73 @@ class DirectInputTest(unittest.TestCase):
 
     def test_raw_list_removal_closes_disappeared_device(self):
         provider, source = self.make()
-        source.scan()
+        self.ready_scan(source)
         provider.devices = []
         provider.snapshot = (0, ())
         self.tick(source)
         self.assertEqual(source.read(), [])
         self.assertEqual([c[0] for c in provider.calls].count("close_device"), 1)
 
-    def test_pause_releases_all_and_can_restart(self):
+    def test_ten_focus_changes_keep_enumeration_and_reset_scan_time(self):
         provider, source = self.make()
-        source.scan()
-        self.assertEqual(len(source.read()), 1)
-        source.pause()
-        self.assertEqual(source.read(), [])
-        self.assertEqual([c[0] for c in provider.calls].count("close_device"), 1)
+        for _ in range(10):
+            self.ready_scan(source)
+            self.assertEqual(len(source.read()), 1)
+            source.pause()
+            self.assertEqual(source.read(), [])
+            self.now += .1
+        self.assertEqual(provider.enum_count, 1)
+        self.assertEqual([c[0] for c in provider.calls].count("start"), 1)
+        self.assertEqual([c[0] for c in provider.calls].count("close_device"), 10)
+        self.assertEqual([c[0] for c in provider.calls].count("close"), 0)
+        source.close()
+        source.close()
         self.assertEqual([c[0] for c in provider.calls].count("close"), 1)
-        source.pause()
-        self.assertEqual([c[0] for c in provider.calls].count("close"), 1)
-        source.scan()
-        self.assertEqual(source.read(), [])
-        self.assertEqual(provider.enum_count, 1, "pause must not bypass the scan interval")
-        self.tick(source)
+        self.ready_scan(source)
         self.assertEqual(len(source.read()), 1)
         self.assertEqual(provider.enum_count, 2)
+
+    def test_first_empty_state_is_hidden_while_device_settles(self):
+        provider, source = self.make()
+        source.scan()
+        self.assertEqual(source.read(), [])
+        provider.states["stick"] = state(lRx=-32768, lRy=-32768)
+        self.now += .004
+        self.assertEqual(source.read(), [])
+        self.now += padnav.DI_SETTLE_S
+        self.assertEqual(source.read()[0].pressed, {"RX-", "RY-"})
+        self.assertEqual([c[0] for c in provider.calls].count("read"), 3)
+
+    def test_failed_enumeration_and_open_log_once_per_message_and_device(self):
+        messages = []
+        provider, source = self.make(log=messages.append)
+        provider.enumerate_devices = mock.Mock(side_effect=OSError("enum failure"))
+        for _ in range(3):
+            self.tick(source)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("enumeration failed", messages[0])
+        provider.enumerate_devices = lambda: list(provider.devices)
+        provider.open_device = mock.Mock(side_effect=OSError("open failure"))
+        for _ in range(3):
+            self.tick(source)
+        self.assertEqual(len(messages), 2, messages)
+        self.assertIn("stick", messages[1])
+        self.assertIn("cannot be opened", messages[1])
+        provider.devices.append(info("second"))
+        provider.snapshot = (3, (101, 202, 303))
+        self.tick(source)
+        self.assertEqual(len(messages), 3, messages)
+        self.assertIn("second", messages[-1])
+
+    def test_device_open_returning_none_logs_once(self):
+        messages = []
+        provider, source = self.make(log=messages.append)
+        provider.open_device = lambda device: None
+        for _ in range(3):
+            self.tick(source)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("stick", messages[0])
+        self.assertIn("cannot be opened", messages[0])
 
     def test_unavailable_directinput_reads_nothing_and_logs_once(self):
         provider = FakeProvider(info())
@@ -253,7 +305,7 @@ class DirectInputTest(unittest.TestCase):
         now = [1000.0]
         with mock.patch.object(padnav, "_DI_UNAVAILABLE_LOGGED", False):
             source = padnav.DirectInput8Source(provider=provider, log=messages.append, clock=lambda: now[0])
-            self.addCleanup(source.pause)
+            self.addCleanup(source.close)
             for _ in range(3):
                 source.scan()
                 self.assertEqual(source.read(), [])
@@ -328,6 +380,43 @@ class ThreadOwnershipTest(unittest.TestCase):
                     provider.read_gate.set()
                     nav.stop()
                 self.assertFalse(worker.is_alive())
+
+    def test_pending_restart_reuses_enumeration_until_the_worker_ends(self):
+        for consumer in self.consumers():
+            with self.subTest(consumer=consumer.__name__):
+                provider = FakeProvider(info())
+                entered, release = threading.Event(), threading.Event()
+                enumerate_devices = provider.enumerate_devices
+
+                def slow_scan():
+                    entered.set()
+                    release.wait(3)
+                    return enumerate_devices()
+
+                provider.enumerate_devices = slow_scan
+                source = padnav.DirectInput8Source(provider=provider)
+                nav = consumer([source], foreground=lambda: True)
+                self.addCleanup(nav.stop)
+                self.addCleanup(release.set)
+                nav.start()
+                self.assertTrue(entered.wait(2))
+                worker = nav._thread
+                nav.stop(wait=0)
+                nav.start()
+                release.set()
+                deadline = time.monotonic() + 2
+                while not nav.devices and time.monotonic() < deadline:
+                    time.sleep(.005)
+                self.assertTrue(nav.devices, nav.error)
+                self.assertIs(nav._thread, worker)
+                self.assertEqual(provider.enum_count, 1)
+                self.assertEqual([c[0] for c in provider.calls].count("start"), 1)
+                self.assertEqual([c[0] for c in provider.calls].count("close"), 0)
+                nav.stop()
+                worker.join(2)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual([c[0] for c in provider.calls].count("close"), 1)
+                self.assertTrue(all(c[2] == worker.ident for c in provider.calls))
 
 
 class LegacyApiGuardTest(unittest.TestCase):

@@ -307,9 +307,10 @@ Tastatur (Standard) und Xbox-Controller:
 
 - Die Tastatur geht nur, solange das Spielfenster den Fokus hat. Pads gehen auch
   ohne Fokus.
-- Tastatur und das erste Pad steuern beide Spieler 1. Online ist der Controller,
-  den du drückst, dein Spieler, egal an welchem Port (ein in der `controls.ini`
-  festgelegtes `[port1] device` bleibt der einzige).
+- Tastatur und das erste Pad steuern normalerweise beide Spieler 1. Die Auswahl
+  unten trennt sie. Online folgt das Spiel den zuletzt gedrückten Tasten oder
+  dem zuletzt gedrückten Controller. Nur ein ausdrücklich mit `[port1] device`
+  gewählter XInput-/DirectInput-Controller legt Spieler 1 fest; `none` tut das nicht.
 - PlayStation-Pads (DualShock 4, DualSense) liest das Spiel direkt, über USB und
   Bluetooth, auch nachdem Steam oder DS4Windows sie benutzt haben (Steam ist nicht
   nötig; startet Steam das Spiel mit Steam Input, nimmt das Spiel das virtuelle
@@ -340,7 +341,11 @@ Tastatur (Standard) und Xbox-Controller:
   `native\controls.ini`; das Spiel liest sie beim Start. **Reset to defaults**
   (auf Standard zurücksetzen) stellt den Controller auf die Standardknöpfe
   zurück. Deine Kommentare und übrigen Einstellungen in der Datei bleiben
-  erhalten. Mit dem Controller selbst: Oben / Unten wählen einen Knopf, Kreuz
+  erhalten. Seit 1.2.6 liest DirectInput 8 die Knöpfe B1-B128, vier
+  Steuerkreuze (Hats), sechs Achsen und zwei Schieberegler, mit denselben
+  Eingabenamen und Schwellwerten wie das Spiel. Der PlayStation-Leser erkennt
+  auch volle Bluetooth-Berichte, nachdem Steam oder DS4Windows das Pad benutzt
+  hat. Mit dem Controller selbst: Oben / Unten wählen einen Knopf, Kreuz
   setzt ihn, Dreieck löscht ihn, Start speichert, Kreis schließt (die Knöpfe
   des Controllers, wie deine `controls.ini` sie hat). Das geht nur, solange
   dieses Fenster vorne ist; nimm das Häkchen bei "Move through this window with
@@ -357,6 +362,37 @@ Tastatur (Standard) und Xbox-Controller:
   Spielen offline (Online-Spiele haben einen eigenen frischen Spielstand, siehe "Online").
 - Eine Test-Zip von vor dem Abend des 2026-10-16 kennt nur Tastatur und
   Xbox-Pads. `controls.ini` und DirectInput kamen später.
+
+### Zwei Spieler an einem PC
+
+Öffne **Settings -> Set up controllers...** und wähle **Spieler an diesem PC**:
+**Tastatur und Controller** legt die Tastatur auf Spieler 1 und den Controller
+auf Spieler 2. Du kannst beide tauschen; die Einstellungen und die Geräteauswahl
+des Controllers ziehen mit um. **Zwei an der Tastatur** schaltet beide
+Tastaturspieler ein; Controller werden dabei nicht benutzt. Ohne eigene
+Belegung spielt Spieler 1 mit W A S D und U I J K, Spieler 2 mit den Pfeiltasten
+und Ziffernblock 4 5 1 2 (Num Lock an). Start/Auswahl liegen auf
+Eingabe/Rücktaste und Ziffernblock +/−. Eigene Tasten bleiben erhalten;
+für einen fehlenden Spieler wählt das Fenster freie Tastengruppen und zeigt
+die tatsächlichen Tasten an. Beim Verlassen dieser Auswahl bekommt Spieler 1
+seine vorherigen Tasten zurück, auch nach Speichern und erneutem Öffnen,
+solange du sie nicht selbst geändert hast.
+
+**Zwei Controller** gibt den ersten beiden Controllern je einen Spieler; die
+Tastatur bleibt zusätzlich für Spieler 1 nutzbar. **Ein Spieler** stellt die
+übliche gemeinsame Steuerung durch Tastatur und ersten Controller wieder her.
+Abgeschaltete Controller-Arten und gewählte Geräte bleiben erhalten.
+Speichere und starte das Spiel neu. **Zurücksetzen** verwirft ungespeicherte
+Änderungen des Fensters; Schließen ohne Speichern ändert keine Datei.
+
+Online spielt nur einer von euch. Das Spiel folgt den zuletzt gedrückten Tasten
+oder dem zuletzt gedrückten Controller: Niemand sollte während eines
+Online-Matches die Tasten oder den Controller des anderen berühren. Unter
+**Settings -> Extra settings** legt `T5_NET_PADPORT=1` die Online-Eingabe auf
+Spieler 1 fest, `T5_NET_PADPORT=2` auf Spieler 2 (die lokale Zuordnung, unabhängig
+von der Kampfseite online). Ein ausdrücklich für Spieler 1 gewählter Controller
+legt die Eingabe ebenfalls auf Spieler 1 fest; `device = none` tut das nicht.
+Eine Tastatur kann die Zahl gleichzeitig gedrückter Tasten begrenzen.
 
 ## Online
 

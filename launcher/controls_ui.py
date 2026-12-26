@@ -28,6 +28,7 @@ from collections import namedtuple
 from tkinter import ttk
 
 import controls_edit as ce
+import controls_keyboard
 from first_start import CONTROLS_HINT
 from scroll_area import VScroll
 from controls_edit import N_, t  # noqa: F401  (N_ marks texts for translation)
@@ -42,6 +43,7 @@ IDLE_S = 0.05
 SETTLE_S = 0.08            # presses this close together are one press of several buttons
 RETURN_S = 0.3             # an axis end coming on this soon after its other end went off is the axis going back
 PAD_TIMEOUT_S = 8.0        # a capture started with the controller gives up (skips) after this
+CHOSEN_GRACE_S = 2.0      # a focus change or brief disconnect keeps the controller being edited
 REPEAT_DELAY_S, REPEAT_S = 0.45, 0.12
 COLORS = {"ok": "#1a7f37", "muted": "#57606a", "live": "#dafbe1", "warn": "#9a6700", "error": "#cf222e"}
 
@@ -76,7 +78,8 @@ class DevicePoller:
 
     The end an axis rests at is never a press (1.1.5). A trigger read as a full axis rests at one end (RX- /
     RY- of many DirectInput pads; PlayStation pads no longer report it at all, padnav.half_axis_sources): an
-    axis end held when the controller is first seen stays its rest for as long as the controller is, and an
+    axis end held when the controller is first seen (or in its first nonempty report after initial empty
+    states) stays its rest for as long as the controller is, and an
     axis end that comes on within RETURN_S of the other end of the same axis going off is that axis going
     back to rest (a trigger let go), not a press, until it goes off again. Up to 1.1.4 a resting end counted
     as a press once the trigger had been pulled and let go, so a capture took "RX-" and the game then held
@@ -103,8 +106,11 @@ class DevicePoller:
         self._raw = {}               # key -> frozenset the source reported at the previous poll
         self._off = {}               # key -> {axis source: when it last went off}
         self._back = {}              # key -> axis sources back at rest (left out until they go off)
+        self._reported = set()       # devices whose first nonempty report supplied their axis rest
         self._thread = None
         self._stop = threading.Event()
+        self._thread_lock = threading.Lock()
+        self._wanted = False
 
     # ---------------------------------------------------------------- one poll
     def step(self, now):
@@ -133,6 +139,8 @@ class DevicePoller:
                     s.scan()
                 except Exception as e:      # noqa: BLE001
                     self.error = f"{type(s).__name__}.scan: {e}"
+            now = max(now, self.clock())
+            self._next_scan = now + self.scan_s
         found = []
         for s in self.sources:
             try:
@@ -159,6 +167,10 @@ class DevicePoller:
                         other = x[:-1] + ("-" if x[-1] == "+" else "+")
                         if other in off and now - off[other] <= RETURN_S:
                             back.add(x)
+            if d.key not in self._reported and cur:
+                # Zeros before the first physical report do not prove a pedal/trigger was released.
+                self._rest[d.key].update(x for x in cur if is_axis_source(x))
+                self._reported.add(d.key)
             self._raw[d.key] = cur
             eff = cur - self._rest[d.key] - self._back[d.key]
             if not first:
@@ -169,6 +181,7 @@ class DevicePoller:
         for k in list(self._prev):
             if k not in keys:
                 del self._prev[k]
+                self._reported.discard(k)
                 for m in (self._rest, self._raw, self._off, self._back):
                     m.pop(k, None)
         self.devices = tuple(found)
@@ -181,6 +194,7 @@ class DevicePoller:
         self._active = False
         for m in (self._prev, self._rest, self._raw, self._off, self._back):
             m.clear()
+        self._reported.clear()
         self.held = {}
         for s in self.sources:
             try:
@@ -198,21 +212,55 @@ class DevicePoller:
 
     # ---------------------------------------------------------------- the thread
     def start(self):
-        if self._thread is not None and self._thread.is_alive():
-            return
+        with self._thread_lock:
+            self._wanted = True
+            if self._thread is not None and self._thread.is_alive():
+                return                 # finalizer restarts after releasing the sources
+            self._start_worker()
+
+    def _start_worker(self):
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="controls-poll", daemon=True)
         self._thread.start()
 
-    def stop(self, wait=1.0):
-        th = self._thread
-        self._stop.set()
+    def stop(self, wait=0.05):
+        with self._thread_lock:
+            self._wanted = False
+            th = self._thread
+            self._stop.set()
         if th is None:
-            self._forget()             # manually driven poller: this thread owns its sources
+            self._finish_sources()     # manually driven poller: this thread owns its sources
         elif th is not threading.current_thread():
-            th.join(wait)
+            th.join(max(0.0, min(wait, 0.05)))
+
+    def _finish_sources(self):
+        self._forget()
+        for source in self.sources:
+            try:
+                close = getattr(source, "close", None)
+                if close is not None:
+                    close()
+            except Exception as e:          # noqa: BLE001
+                self.error = f"{type(source).__name__}.close: {e}"
 
     def _run(self):
+        while True:
+            self._run_session()
+            with self._thread_lock:
+                if self._wanted:
+                    # A restart requested during a scan keeps this thread and its enumeration cache.
+                    self._stop.clear()
+                    continue
+            # Driver cleanup must never hold the lock used by start()/stop() on the window's thread.
+            self._finish_sources()
+            with self._thread_lock:
+                if self._wanted:       # a request may arrive while the driver is closing
+                    self._stop.clear()
+                    continue
+                self._thread = None
+                return
+
+    def _run_session(self):
         period = 1.0 / self.hz
         due = self.clock()
         try:
@@ -232,7 +280,7 @@ class DevicePoller:
                     due = self.clock() + wait
                 time.sleep(max(wait, 0.0))
         finally:
-            # DirectInput objects and HID handles belong to this polling thread.
+            # Release acquired devices, retaining the provider cache for a pending same-thread restart.
             self._forget()
 
 
@@ -380,6 +428,7 @@ class ControlsDialog:
         self.portmap = padmap.PortMap(self.editor.controls())
         self.nav = PadNavigator()
         self.chosen = None              # key of the controller being set up
+        self._chosen_missing = None
         self.scope_of = {}              # device key -> scope
         self._sig = None
         self._rows = {}                 # player-list iid -> device key or None
@@ -447,6 +496,10 @@ class ControlsDialog:
                                        values=[t(title) for _key, title in ce.PLAYER_SETUPS],
                                        width=self.chars([t(title) for _key, title in ce.PLAYER_SETUPS]))
         self.players_box.pack(side="left", padx=8)
+        # Tk's TCombobox class changes readonly values on a wheel event. This
+        # choice applies immediately, so scrolling over it must never edit the file.
+        for event in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.players_box.bind(event, lambda _e: "break")
         self.players_box.bind("<<ComboboxSelected>>", lambda _e: self._on_players())
         self.btn_swap = ttk.Button(setup, text=t("Swap players"), command=self._swap_players)
         self.btn_swap.pack(side="left")
@@ -579,7 +632,7 @@ class ControlsDialog:
         self.directions_help = ttk.Label(pt, style="Muted.TLabel", wraplength=px(340), justify="left", text=t(
             "Left stick, 8-way d-pad: a hitbox or stick in left-stick mode sends the direction as a stick; the "
             "game then reads it as d-pad presses. Left+Right (or Up+Down) at once happens on keyboards and "
-            "hitboxes; the game cannot take both. Stick and opposite directions belong to the player's port."))
+            "hitboxes; the game cannot take both. These settings follow the controller when you swap players."))
         self.directions_help.grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self.options_scroll.adopt()
         self.options_scroll.refresh()
@@ -711,13 +764,21 @@ class ControlsDialog:
     # ---------------------------------------------------------------- devices
     def _sync_devices(self, devices):
         controls = self.editor.controls()
+        now = self.poller.clock()
+        keys = {d.key for d in devices}
+        if self.chosen is not None and self.chosen not in keys:
+            if self._chosen_missing is None:
+                self._chosen_missing = now
+            elif now - self._chosen_missing >= CHOSEN_GRACE_S:
+                self.chosen = None
+        else:
+            self._chosen_missing = None
         sig = (tuple((d.key, d.name, d.kind, d.vid, d.pid) for d in devices), id(controls), self.no_pads)
+        sig += (self.chosen,)
         if sig == self._sig:
             return
         self._sig = sig
         self.portmap.update(list(devices), controls)
-        if self.chosen not in {d.key for d in devices}:
-            self.chosen = None
         if self.chosen is None:
             self.chosen = self._default_choice(devices)
         self._fill_players(devices)
@@ -761,7 +822,9 @@ class ControlsDialog:
                 self._rows[iid] = d.key
                 tv.insert("", "end", iid=iid, values=("", "-", self._device_text(d), self._why_unused(d)),
                           tags=("none",))
-        if any(d.kind == padmap.KEYS1 for d in devices) and not any(d.kind == padmap.KEYS2 for d in devices):
+        mode, _ = self.editor.detect_players()
+        if mode not in ("one", "keyboard") and any(d.kind == padmap.KEYS1 for d in devices) and not any(
+                d.kind == padmap.KEYS2 for d in devices):
             iid = "missing:keys2"
             self._rows[iid] = None
             tv.insert("", "end", iid=iid, values=("", "-", t("Keyboard, second player"),
@@ -774,25 +837,37 @@ class ControlsDialog:
         elif not devices:
             self.pad_note.configure(text=t("No controller found. Plug one in; it shows up here by itself."))
         else:
-            missing_keys = any(d.kind in KEYS and not self.editor.controls().table(d.kind).binds for d in devices)
-            missing_keys |= any(d.kind == padmap.KEYS1 for d in devices) and not any(
-                d.kind == padmap.KEYS2 for d in devices)
-            self.pad_note.configure(text=t("Choose Two on the keyboard above to turn it on.") if missing_keys else "")
+            second_keyboard = self.editor.controls().keyboard_port(padmap.KEYS2) >= 0
+            self.pad_note.configure(text=t('Second keyboard player: choose "Two on the keyboard" above.')
+                                    if mode != "one" and not second_keyboard else "")
 
     def _device_text(self, d):
         if d.kind in KEYS:
-            return f"{d.name}  ([{d.kind}])"
+            return self._keyboard_name(d.kind)
         ids = f", {d.vid:04X}:{d.pid:04X}" if d.vid else ""
         kind = t("PlayStation pad, read directly") if padmap.is_hid_key(d.key) else _kind_name(d.kind)
         return f"{d.name}  ({kind}{ids})"
 
+    def _keyboard_name(self, kind):
+        if self.editor.detect_players()[0] == "keyboard":
+            return t("Keyboard, player {n}", n=1 if kind == padmap.KEYS1 else 2)
+        return t("Keyboard")
+
     def _why_unused(self, d):
-        c = self.editor.controls()
-        if d.kind in KEYS and not c.table(d.kind).binds:
-            return t("No keys bound")
-        if not c.reads_kind(d):
-            return t("switched off in [general]")
-        return t("no free player port")
+        return t("not used in this setup")
+
+    def _used_by_setup(self, d):
+        player = self.portmap.port.get(d.key, -1)
+        if player < 0:
+            return False
+        mode, keyboard_player = self.editor.detect_players()
+        if mode == "one":
+            return player == 0
+        if mode == "keyboard":
+            return d.kind in KEYS and player in (0, 1)
+        if mode == "mixed":
+            return player == (keyboard_player if d.kind in KEYS else 1 - keyboard_player)
+        return mode == "custom" or player in (0, 1)
 
     def _select_row(self):
         for iid, key in self._rows.items():
@@ -824,6 +899,7 @@ class ControlsDialog:
 
     def _choose(self, key):
         self.chosen = key
+        self._chosen_missing = None
         self.nav.reset()
         self._select_row()
         self._refresh_all()
@@ -859,13 +935,14 @@ class ControlsDialog:
         names = {ce.SCOPE_MODEL: t("This controller model ({vid}:{pid})", vid=f"{dev.vid:04X}", pid=f"{dev.pid:04X}")
                  if dev.vid else t("This controller model (no USB ID)"),
                  ce.SCOPE_KIND: t("All Xbox pads (XInput)") if dev.kind == XINPUT else t("All DirectInput controllers"),
-                 ce.SCOPE_PORT: t("Only the controller on player {n}'s port", n=dev.port + 1)}
+                 ce.SCOPE_PORT: t("Only the controller assigned to player {n}", n=dev.port + 1)}
         if dev.kind in KEYS:
-            names[ce.SCOPE_KIND] = t("The keyboard ([{section}] in controls.ini)", section=dev.kind)
+            names[ce.SCOPE_KIND] = self._keyboard_name(dev.kind)
         for sc, b in self.scope_btns.items():
             b.configure(text=names[sc], state="normal" if sc in avail else "disabled")
         port_txt = t("player {n}", n=dev.port + 1) if dev.port >= 0 else t("no player")
-        self.head_var.set(f"{d.name}  -  {port_txt}")
+        name = self._keyboard_name(dev.kind) if dev.kind in KEYS else d.name
+        self.head_var.set(f"{name}  -  {port_txt}")
         own = self.editor.own_masks(dev, scope)
         for s in ce.SLOTS:
             srcs = self.editor.sources(dev, s.key)
@@ -973,6 +1050,10 @@ class ControlsDialog:
         for iid, key in self._rows.items():
             if iid == "missing:keys2":
                 continue
+            if key is None:
+                self.tv_players.set(iid, "lamp", "")
+                self.tv_players.set(iid, "state", "")
+                continue
             h = held.get(key, frozenset()) if key else frozenset()
             if key and key == self.chosen and dev is not None:
                 parts = []
@@ -983,7 +1064,7 @@ class ControlsDialog:
             else:
                 state = ",  ".join(sorted(h)[:6])
             d = self.device(key)
-            if d is not None and self.portmap.port.get(key, -1) < 0 and not h:
+            if d is not None and not self._used_by_setup(d):
                 state = self._why_unused(d)
             self.tv_players.set(iid, "lamp", "●" if h else "○")
             self.tv_players.set(iid, "state", state)
@@ -1160,6 +1241,34 @@ class ControlsDialog:
         self._refresh_all()
 
     # ---------------------------------------------------------------- options
+    @staticmethod
+    def _key_names(sources):
+        sources = list(sources)
+        if sources == ["UP", "LEFT", "DOWN", "RIGHT"]:
+            return t("arrow keys")
+        if sources and all(s.startswith("NUM") and len(s) == 4 and s[-1].isdigit() for s in sources):
+            return t("number pad {keys} (Num Lock on)", keys=" ".join(s[-1] for s in sources))
+        numpad = {"NUMADD": "+", "NUMSUB": "-", "NUMMUL": "*", "NUMDIV": "/", "NUMDEC": "."}
+        punctuation = {"SEMICOLON": ";", "APOSTROPHE": "'", "LBRACKET": "[", "RBRACKET": "]",
+                       "BACKSLASH": "\\", "COMMA": ",", "PERIOD": ".", "SLASH": "/",
+                       "MINUS": "-", "EQUALS": "=", "GRAVE": "`"}
+        names = {"ENTER": N_("Enter"), "TAB": N_("Tab"), "SPACE": N_("Space"),
+                 "BACKSPACE": N_("Backspace"), "UP": N_("Up arrow"), "LEFT": N_("Left arrow"),
+                 "DOWN": N_("Down arrow"), "RIGHT": N_("Right arrow")}
+        return " ".join(t(names[s]) if s in names else
+                        t("number pad {keys}", keys=numpad[s]) if s in numpad else
+                        punctuation.get(s, s) for s in sources) or t("none")
+
+    def _keyboard_summary(self, kind):
+        table = self.editor.controls().table(kind)
+        def sources(keys):
+            return [s for key in keys for s in table.sources_exactly(padmap.target_mask(key))]
+        return t("Player {n}: {directions} and {attacks}. Start: {start}; Select: {select}.",
+                 n=1 if kind == padmap.KEYS1 else 2,
+                 directions=self._key_names(sources(("UP", "LEFT", "DOWN", "RIGHT"))),
+                 attacks=self._key_names(sources(("1", "2", "3", "4"))),
+                 start=self._key_names(sources(("START",))), select=self._key_names(sources(("SELECT",))))
+
     def _refresh_players(self):
         mode, keyboard_player = self.editor.detect_players()
         self.players_var.set(t(dict(ce.PLAYER_SETUPS).get(mode, N_("Custom"))))
@@ -1169,7 +1278,10 @@ class ControlsDialog:
             text = t("Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.",
                      keyboard=keyboard_player + 1, controller=2 - keyboard_player)
         elif mode == "keyboard":
-            text = t("Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.")
+            text = self._keyboard_summary(padmap.KEYS1) + " " + self._keyboard_summary(padmap.KEYS2)
+            if controls_keyboard.has_restore(self.editor):
+                text += " " + t("One player gives you your old keys back.")
+            text += " " + t("Controllers are not used in this setup.")
             shared = self.editor.shared_keyboard_keys()
             if shared:
                 text += " " + t("Your keyboard layouts share these keys: {keys}. Change them below.",
@@ -1177,15 +1289,41 @@ class ControlsDialog:
         elif mode == "controllers":
             text = t("Player 1: first controller or keyboard. Player 2: second controller.")
         elif mode == "one":
-            text = t("Player 1: keyboard and first controller, as usual.")
+            if getattr(self.editor, "player_keys_restored", False):
+                text = t("Your old keys are back: arrow keys and A S Z X. Start: Enter; Select: Tab.")
+            else:
+                text = t("Player 1: keyboard and first controller, as usual.")
         else:
             text = t("Custom player assignments. Choose a setup above or edit each controller below.")
+        if mode != "keyboard":
+            changed_keys = set(getattr(self.editor, "player_keys_generated", ()))
+            if mode != "one" and getattr(self.editor, "player_keys_restored", False):
+                changed_keys.add(padmap.KEYS1)
+            for kind in sorted(changed_keys):
+                text += " " + self._keyboard_summary(kind)
+        if mode in ("mixed", "keyboard", "controllers"):
+            text += " " + t("Online only one of you can play: the game follows the keys or the controller pressed last. "
+                             "Leave the other one alone during an online match.")
+        controls = self.editor.controls()
+        for enabled, label, setting in (
+                (controls.use_xinput, N_("Xbox controllers"), "xinput"),
+                (controls.use_dinput, N_("DirectInput controllers"), "dinput"),
+                (controls.use_hid, N_("PlayStation controllers read directly"), "hid")):
+            if not enabled:
+                text += " " + t("Not read: {controllers}. To enable them, set {setting} = 1 in controls.ini.",
+                                controllers=t(label), setting=setting)
         self.players_text.set(text)
 
     def _on_players(self):
         for mode, title in ce.PLAYER_SETUPS:
             if self.players_var.get() == t(title):
-                self.editor.apply_players(mode)
+                try:
+                    self.editor.apply_players(mode)
+                except ValueError:
+                    self._refresh_players()
+                    self.status(t("There is no free group of keyboard keys. Change the existing keys below, then try again."),
+                                WARN)
+                    return
                 self._players_changed()
                 break
 
@@ -1199,9 +1337,15 @@ class ControlsDialog:
         self._poll_controls = self.editor.controls()
         self._sync_devices(self.poller.devices)
         msg = t("Player setup changed. Save to keep it.")
+        mode, _keyboard_player = self.editor.detect_players()
+        if mode != "keyboard":
+            changed_keys = set(getattr(self.editor, "player_keys_generated", ()))
+            if mode != "one" and getattr(self.editor, "player_keys_restored", False):
+                changed_keys.add(padmap.KEYS1)
+            for kind in sorted(changed_keys):
+                msg += " " + self._keyboard_summary(kind)
         if self.editor.notes:
             msg += " " + " ".join(self.editor.notes)
-        mode, _keyboard_player = self.editor.detect_players()
         self.status(msg, WARN if mode == "keyboard" and self.editor.shared_keyboard_keys() else MUTED)
 
     def _on_scope(self):

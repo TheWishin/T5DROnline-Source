@@ -23,6 +23,7 @@ class PlayersLayout(unittest.TestCase):
             except tc.tk.TclError as error:
                 self.skipTest(str(error))
             root.withdraw()
+            original_scaling = root.tk.call('tk', 'scaling')
             root.tk.call('tk', 'scaling', 96 / 72 * scale / 100)
             theme.apply(root)
             pads = [tc.xpad(), tc.FakePad(padmap.XINPUT, 'xinput:1', 'Pad 2', 0, 0, 1),
@@ -43,6 +44,13 @@ class PlayersLayout(unittest.TestCase):
                         dialog._on_players()
                         self.assertEqual(dialog.editor.detect_players(), (mode, 0))
                         self.assertEqual(dialog.players_var.get(), i18n.t(title))
+                        self.assertNotRegex(dialog.players_text.get(), r'\[keys[12]\]|\[general\]|\bport\b')
+                        if mode in ('one', 'keyboard'):
+                            self.assertEqual(dialog.pad_note.cget('text'), '')
+                        if mode == 'keyboard':
+                            self.assertIn('W A S D', dialog.players_text.get())
+                            self.assertIn(i18n.t('arrow keys'), dialog.players_text.get())
+                            self.assertIn(i18n.t('Controllers are not used in this setup.'), dialog.players_text.get())
                         dialog.top.update_idletasks()
                         cuts = i18n_layout.problems(dialog.top)
                         self.assertEqual(cuts, [], (language, scale, mode, cuts))
@@ -76,6 +84,7 @@ class PlayersLayout(unittest.TestCase):
                 if dialog is not None:
                     dialog.editor.saved_text = dialog.editor.doc.render()
                     dialog.close()
+                root.tk.call('tk', 'scaling', original_scaling)
                 root.destroy()
                 dialog = root = None
                 gc.collect()

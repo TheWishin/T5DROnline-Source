@@ -334,6 +334,9 @@ Keyboard (default) and Xbox controller:
   a d-pad. **Save** writes `native\controls.ini`; the game reads it when it
   starts. **Reset to defaults** takes the controller back to the default buttons.
   Your comments and other settings in the file are kept.
+  Since 1.2.6, DirectInput 8 reads buttons B1-B128, four hats, six axes and two
+  sliders with the game's source names and thresholds. The PlayStation reader
+  also sees full Bluetooth reports after Steam or DS4Windows used the pad.
   With the controller itself: Up / Down choose a button, Cross sets it,
   Triangle clears it, Start saves, Circle closes (the controller's buttons as
   your `controls.ini` has them). This works only while that window is in front;
@@ -355,19 +358,25 @@ Keyboard (default) and Xbox controller:
 
 Open **Settings -> Set up controllers...** and choose **Players on this PC**:
 **Keyboard and controller** puts the keyboard on player 1 and the pad on player 2;
-you can swap them. **Two on the keyboard** enables both keyboard players. New
-layouts use WASD + U/I/J/K for player 1 and arrows + number pad for player 2
+you can swap them, with the pad's settings and chosen device. **Two on the keyboard**
+enables both keyboard players; controllers are not used in that setup. With no
+custom keys, player 1 uses WASD + U/I/J/K and player 2 uses arrows + number pad
 (Num Lock on); Start/Select are Enter/Backspace and Num+/Num-. Existing keyboard
-bindings are kept, and the window tells you when it keeps them or finds shared
-keys. **Two controllers** gives the first two pads separate players. Each device
+bindings are kept; a missing player gets free groups of nearby keys, shown in
+the window. Leaving **Two on the keyboard** restores player 1's earlier keys,
+even after saving and reopening, unless you changed those keys yourself.
+**Two controllers** gives the first two pads separate players. Each device
 row shows its player. **One player** restores the usual shared keyboard/pad
 setup. Save, then restart the game; **Revert** discards unsaved edits, including
-the setup change.
+the setup change. Your disabled controller types and chosen devices are kept.
 
-Online still uses the local port pressed last: either device in **Keyboard and
-controller**, either keyboard layout in **Two on the keyboard**, or either pad
-in **Two controllers** can play online. **Two controllers** also keeps the keyboard
-available on player 1. Only one person on this PC plays in an online match.
+Online, only one of you plays. The game follows the keys or controller pressed
+last, so nobody should touch the other player's keys or controller during an
+online match. In **Settings -> Extra settings**, `T5_NET_PADPORT=1` fixes online
+input to player 1; `T5_NET_PADPORT=2` fixes it to player 2 (the local player
+assignment, regardless of your side in the online fight). A specific controller
+pinned to player 1 also keeps online input on player 1; `device = none` does not.
+**Two controllers** also keeps the keyboard available on player 1.
 A keyboard may limit how many simultaneous keys it can register.
 
 ## Online

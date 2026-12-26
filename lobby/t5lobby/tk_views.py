@@ -1221,7 +1221,8 @@ class OnlineView:
                                     command=tab.do_report)
         pad = ttk.Frame(st)
         pad.grid(row=0, column=2, sticky="e")
-        ttk.Label(pad, textvariable=tab.pad_info_var, style="Faint.TLabel").pack(side="left", padx=(0, px(10)))
+        ttk.Label(pad, textvariable=tab.pad_info_var, style="Faint.TLabel", wraplength=px(260),
+                  justify="left").pack(side="left", padx=(0, px(10)))
         tab.pad_check = ttk.Checkbutton(pad, text=t("Use a controller here"), variable=tab.pad_var,
                                         command=tab._pad_toggle)
         tab.pad_check.pack(side="left")

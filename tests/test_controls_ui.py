@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -857,6 +858,103 @@ class PollerTest(unittest.TestCase):
         self.run_for(0.1)
         self.assertEqual([e.source for e in self.poller.drain()], ["B1"])
 
+    def test_empty_first_state_does_not_make_later_trigger_rest_a_press(self):
+        pad = FakePad()
+        self.rig(pad)
+        self.run_for(1 / 60)
+        pad.held = {"RX-", "RY-"}
+        self.run_for(0.2)
+        self.assertEqual(self.poller.drain(), [])
+        self.assertFalse(self.poller.held[pad.key])
+        self.assertTrue(cu.Capture(self.clock(), held=self.poller.held[pad.key]).armed)
+
+    def test_first_report_after_five_seconds_keeps_its_button_but_ignores_rest_axes(self):
+        pad = FakePad()
+        self.rig(pad)
+        self.run_for(5.0)
+        capture = cu.Capture(self.clock(), held=self.poller.held[pad.key])
+        pad.held = {"B13", "RX-", "RY-"}
+        self.run_for(0.2)
+        edges = self.poller.drain()
+        self.assertEqual([e.source for e in edges], ["B13"])
+        self.assertEqual(capture.update(self.clock(), edges, self.poller.held[pad.key]), ("ok", "B13"))
+        pad.held = {"RX-", "RY-"}
+        self.run_for(0.2)
+        self.assertFalse(self.poller.held[pad.key])
+
+    def test_centered_axis_is_released_after_a_trustworthy_report(self):
+        pad = FakePad()
+        pad.held = {"B1"}
+        self.rig(pad)
+        self.run_for(0.1)
+        pad.held = set()
+        self.run_for(0.1)
+        pad.held = {"X+"}
+        self.run_for(0.1)
+        self.assertEqual([e.source for e in self.poller.drain()], ["X+"])
+
+    def test_edge_time_is_taken_after_a_slow_scan(self):
+        pad = FakePad()
+        self.rig(pad)
+        self.run_for(0.1)
+        def scan():
+            self.clock.t += 0.25
+        pad.scan = scan
+        pad.held = {"B1"}
+        self.clock.t += 2
+        self.poller.step(self.clock())
+        edge, = self.poller.drain()
+        self.assertEqual(edge.t, self.clock())
+        self.assertGreater(self.poller._next_scan, self.clock())
+
+    def test_stop_during_scan_is_quick_and_start_restarts_after_cleanup(self):
+        class Slow(FakePad):
+            def __init__(self):
+                super().__init__()
+                self.entered = threading.Event()
+                self.release = threading.Event()
+                self.restarted = threading.Event()
+                self.scans = self.closes = self.pauses = self.active = self.maximum = 0
+            def scan(self):
+                self.scans += 1
+                self.active += 1
+                self.maximum = max(self.maximum, self.active)
+                try:
+                    if self.scans == 1:
+                        self.entered.set()
+                        self.release.wait(2)
+                    else:
+                        self.restarted.set()
+                finally:
+                    self.active -= 1
+            def close(self):
+                self.closes += 1
+            def pause(self):
+                self.pauses += 1
+        source = Slow()
+        poller = cu.DevicePoller([source])
+        poller.start()
+        worker = poller._thread
+        try:
+            self.assertTrue(source.entered.wait(1))
+            started = time.monotonic()
+            poller.stop(wait=1)
+            self.assertLess(time.monotonic() - started, 0.15)
+            poller.start()
+            self.assertEqual(source.scans, 1)
+            source.release.set()
+            self.assertTrue(source.restarted.wait(2))
+            self.assertIs(poller._thread, worker)
+            self.assertEqual(source.maximum, 1)
+            self.assertGreaterEqual(source.pauses, 1)
+            self.assertEqual(source.closes, 0)
+        finally:
+            source.release.set()
+            poller.stop()
+            if poller._thread:
+                poller._thread.join(2)
+        self.assertEqual(source.closes, 1)
+
     def test_the_end_an_axis_rests_at_is_never_a_press(self):
         # 1.1.5 ("L2/R2 are active all the time"): a trigger read as a full axis rests at RX-. Up to 1.1.4 its
         # resting end became a press once the trigger had been pulled and let go: a capture took "RX-" and the
@@ -1103,6 +1201,22 @@ class DialogBase(unittest.TestCase):
 
 
 class DialogTest(DialogBase):
+    def test_chosen_controller_survives_a_short_absence_then_expires(self):
+        first, second = FakePad(), FakePad(key="dinput:1", name="Second")
+        d = self.open(first, second)
+        d._choose(second.key)
+        second.plugged = False
+        self.run_for(0.5)
+        self.assertEqual(d.chosen, second.key)
+        self.assertIsNone(d.device())
+        second.plugged = True
+        self.run_for(0.2)
+        self.assertEqual(d.chosen, second.key)
+        self.assertIsNotNone(d.device())
+        second.plugged = False
+        self.run_for(2.2)
+        self.assertEqual(d.chosen, first.key)
+
     def test_it_shows_the_controller_on_its_player_with_its_buttons(self):
         stick = FakePad()
         d = self.open(stick)
@@ -1529,7 +1643,7 @@ class DialogTest(DialogBase):
     def test_no_controller(self):
         d = self.open(FakePad())
         d.poller.sources[0].plugged = False
-        self.run_for(0.3)
+        self.run_for(2.2)                       # the remembered choice expires after a brief-disconnect grace
         self.assertIsNone(d.chosen)
         self.assertIn("No controller found", d.pad_note.cget("text"))
         self.assertEqual(str(d.btn_all.cget("state")), "disabled")

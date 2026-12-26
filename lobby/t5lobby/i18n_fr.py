@@ -179,7 +179,6 @@ MESSAGES = {
     "Keyboard: pick a game button, then Set selected (or double-click it) and press the key. Esc stops. The game reads the keyboard while its window has the focus.": "Clavier : choisis un bouton du jeu, puis « Régler la sélection » (ou double-clic) et appuie sur la touche. Échap arrête. Le jeu lit le clavier tant que sa fenêtre a le focus.",
     "Press only that one key. Esc stops.": "Appuie sur cette seule touche. Échap arrête.",
     "Press the key for {button}...": "Appuie sur la touche pour {button}...",
-    "The keyboard ([{section}] in controls.ini)": "Le clavier ([{section}] dans controls.ini)",
     "W A S D move; U I are 1 2, J K are 3 4, O is 1+2, L is 3+4. Y P are L1 R1, H and ; are L2 R2, Enter is Start, Backspace is Select.": "W A S D déplacent ; U I sont 1 2, J K sont 3 4, O est 1+2, L est 3+4. Y P sont L1 R1, H et ; sont L2 R2, Entrée est Start, Retour arrière est Select.",
     "{key} is the game's own key; press another one.": '{key} est une touche du jeu lui-même ; appuie sur une autre.',
     "{source} is also {other} for the second keyboard player.": "{source} est aussi {other} pour le second joueur au clavier.",
@@ -217,14 +216,6 @@ MESSAGES = {
     "This controller is": "Cette manette est",
     "Left stick": "Stick gauche",
     "Opposite directions": "Directions opposées",
-    "Left stick, 8-way d-pad: a hitbox or stick in left-stick mode sends the direction "
-    "as a stick; the game then reads it as d-pad presses. Left+Right (or Up+Down) at "
-    "once happens on keyboards and hitboxes; the game cannot take both. Stick and "
-    "opposite directions belong to the player's port.":
-        "Stick gauche, croix 8 directions : un hitbox ou un stick en mode stick gauche envoie la direction comme un "
-        "stick ; le jeu la lit comme des appuis sur la croix. Gauche+Droite (ou Haut+Bas) en même temps arrive sur "
-        "les claviers et hitboxes ; le jeu ne peut pas prendre les deux. Stick et directions opposées dépendent du "
-        "port du joueur.",
     "Skip": "Passer",
     "Stop": "Arrêter",
     "Save": "Enregistrer",
@@ -234,14 +225,11 @@ MESSAGES = {
     "Controllers cannot be read on this PC.": "Impossible de lire les manettes sur ce PC.",
     "No controller found. Plug one in; it shows up here by itself.":
         "Aucune manette trouvée. Branches-en une ; elle apparaîtra ici toute seule.",
-    "switched off in [general]": "désactivé dans [general]",
-    "no free player port": "aucun port joueur libre",
     "No controller chosen": "Aucune manette choisie",
     "This controller model ({vid}:{pid})": "Ce modèle de manette ({vid}:{pid})",
     "This controller model (no USB ID)": "Ce modèle de manette (sans ID USB)",
     "All DirectInput controllers": "Toutes les manettes DirectInput",
     "All Xbox pads (XInput)": "Toutes les manettes Xbox (XInput)",
-    "Only the controller on player {n}'s port": "Seulement la manette sur le port du joueur {n}",
     "no player": "aucun joueur",
     "player {n}": "joueur {n}",
     "yours": "perso",
@@ -3272,14 +3260,11 @@ MESSAGES.update({
     "Keyboard and controller": "Clavier et manette",
     "Two on the keyboard": "Deux sur le clavier",
     "Two controllers": "Deux manettes",
-    "Existing bindings for [{section}] kept.": "Les touches de [{section}] sont conservées.",
     "Your keyboard layouts share these keys: {keys}. Change them below.": "Vos configurations clavier partagent ces touches : {keys}. Modifiez-les ci-dessous.",
     "Players on this PC": "Joueurs sur ce PC",
     "Swap players": "Inverser les joueurs",
-    "Choose Two on the keyboard above to turn it on.": "Choisissez « Deux sur le clavier » en haut pour l’activer.",
     "Custom": "Personnalisé",
     "Player {keyboard}: keyboard. Player {controller}: controller. Swap players to switch sides.": "Joueur {keyboard} : clavier. Joueur {controller} : manette. Inversez les joueurs pour changer de côté.",
-    "Player 1: [keys1]. Player 2: [keys2]. Existing keyboard bindings are kept.": "Joueur 1 : [keys1]. Joueur 2 : [keys2]. Les touches déjà configurées sont conservées.",
     "Player 1: first controller or keyboard. Player 2: second controller.": "Joueur 1 : première manette ou clavier. Joueur 2 : seconde manette.",
     "Player 1: keyboard and first controller, as usual.": "Joueur 1 : clavier et première manette, comme avant.",
     "Custom player assignments. Choose a setup above or edit each controller below.": "Attribution personnalisée des joueurs. Choisissez une configuration en haut ou modifiez chaque manette ci-dessous.",
@@ -3287,3 +3272,40 @@ MESSAGES.update({
 })
 
 MESSAGES.update({"No keys bound": "Aucune touche définie"})
+
+# Reviewed local-player controls.
+MESSAGES.update({
+    "Second keyboard player: choose \"Two on the keyboard\" above.": "Deuxième joueur au clavier : choisissez « Deux au clavier » ci-dessus.",
+    "Keyboard, player {n}": "Clavier, joueur {n}",
+    "not used in this setup": "inutilisé dans cette configuration",
+    "Only the controller assigned to player {n}": "Uniquement la manette du joueur {n}",
+    "arrow keys": "touches fléchées",
+    "number pad {keys} (Num Lock on)": "pavé numérique {keys} (Verr Num activé)",
+    "Space": "Espace",
+    "Backspace": "Retour arrière",
+    "Up arrow": "Flèche haut",
+    "Left arrow": "Flèche gauche",
+    "Down arrow": "Flèche bas",
+    "Right arrow": "Flèche droite",
+    "none": "aucune",
+    "Player {n}: {directions} and {attacks}. Start: {start}; Select: {select}.": "Joueur {n} : {directions} et {attacks}. Start : {start} ; Select : {select}.",
+    "Controllers are not used in this setup.": "Les manettes sont inutilisées dans cette configuration.",
+    "One player gives you your old keys back.": "« Un joueur » rétablit vos anciennes touches.",
+    "Xbox controllers": "manettes Xbox",
+    "DirectInput controllers": "manettes DirectInput",
+    "PlayStation controllers read directly": "manettes PlayStation lues directement",
+    "Not read: {controllers}. To enable them, set {setting} = 1 in controls.ini.": "Non lus : {controllers}. Pour les activer, définissez {setting} = 1 dans controls.ini.",
+    "A controller assigned to player {player} is now assigned automatically so the first two players can use it.": "Une manette du joueur {player} est désormais attribuée automatiquement pour que les deux premiers joueurs puissent l’utiliser.",
+    "Left stick, 8-way d-pad: a hitbox or stick in left-stick mode sends the direction as a stick; the game then reads it as d-pad presses. Left+Right (or Up+Down) at once happens on keyboards and hitboxes; the game cannot take both. These settings follow the controller when you swap players.": "Stick gauche, croix à 8 directions : une hitbox ou un stick en mode stick transmet la direction comme un stick ; le jeu la lit comme des pressions de croix. Gauche+Droite (ou Haut+Bas) simultanés arrivent sur les claviers et hitboxes ; le jeu ne prend pas les deux. Ces réglages suivent la manette quand vous échangez les joueurs.",
+})
+
+MESSAGES.update({"number pad {keys}": "pavé numérique {keys}"})
+
+MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "Aucun groupe de touches n’est libre. Modifiez les touches existantes ci-dessous, puis réessayez."})
+
+# Controller-reader review: player-facing guidance.
+MESSAGES.update({
+    "Online only one of you can play: the game follows the keys or the controller pressed last. Leave the other one alone during an online match.": "En ligne, un seul de vous peut jouer : le jeu suit les touches ou la manette utilisées en dernier. Ne touchez pas à l'autre pendant un match en ligne.",
+    "Your old keys are back: arrow keys and A S Z X. Start: Enter; Select: Tab.": "Vos anciennes touches sont rétablies : flèches et A S Z X. Start : Entrée ; Select : Tab.",
+    "Controller navigation is disabled by T5_PAD_NAV=0.": "La navigation à la manette est désactivée par T5_PAD_NAV=0."
+})

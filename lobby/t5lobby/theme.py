@@ -1593,6 +1593,22 @@ class Band(tk.Canvas):
         self.tag_lower("band")
 
 
+def _virtual_desktop(widget):
+    """Desktop bounds in root coordinates, including monitors left of or above the primary."""
+    bounds = (widget.winfo_vrootx(), widget.winfo_vrooty(),
+              widget.winfo_vrootwidth(), widget.winfo_vrootheight())
+    if os.name == "nt":
+        # Tk 8.6 on Windows can report only the primary monitor through winfo_vroot.
+        try:
+            user32 = ctypes.windll.user32
+            virtual = tuple(user32.GetSystemMetrics(n) for n in (76, 77, 78, 79))
+            if virtual[2] > 0 and virtual[3] > 0:
+                bounds = virtual
+        except (AttributeError, OSError):
+            pass
+    return bounds
+
+
 class Portrait(tk.Canvas):
     """The player's main fighter in the Play online account card: a square picture (the fighter's head and
     shoulders from the player's own game, fighter_art.py, when the launcher has it; else a drawn placeholder: a
@@ -1630,11 +1646,15 @@ class Portrait(tk.Canvas):
         tip.configure(bg=C["line_hi"])
         ttk.Label(tip, text=self.full_name, style="Card.TLabel", padding=self.th.px(6)).pack(padx=1, pady=1)
         tip.update_idletasks()
-        x = min(self.winfo_rootx(), max(0, self.winfo_screenwidth() - tip.winfo_reqwidth()))
+        left, top, width, height = _virtual_desktop(self)
+        right, bottom = left + width, top + height
+        x = max(left, min(self.winfo_rootx(), right - tip.winfo_reqwidth()))
         y = self.winfo_rooty() + self.h + self.th.px(4)
-        if y + tip.winfo_reqheight() > self.winfo_screenheight():
+        if y + tip.winfo_reqheight() > bottom:
             y = self.winfo_rooty() - tip.winfo_reqheight() - self.th.px(4)
-        tip.geometry(f"+{max(0, x)}+{max(0, y)}")
+        y = max(top, min(y, bottom - tip.winfo_reqheight()))
+        # '+-N' is an absolute negative root coordinate; '-N' anchors to the right/bottom.
+        tip.geometry(f"+{x}+{y}")
         tip.deiconify()
 
     def _tooltip_hide(self, _event=None):
@@ -1648,7 +1668,8 @@ class Portrait(tk.Canvas):
     def set(self, key, name, photo=None):
         """Fighter `key` (None: nobody / random) named `name`, its picture `photo` (a PhotoImage `side` px square)
         or None for the placeholder."""
-        self._tooltip_hide()
+        if name != self.full_name:
+            self._tooltip_hide()
         self.key, self.photo = key, photo
         self.full_name = name
         self.delete("all")

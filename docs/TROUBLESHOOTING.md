@@ -279,8 +279,21 @@ whole zip again."
 
 Windows' old joystick API can crash inside Windows while listing connected devices, closing the whole
 launcher when the Online tab or Controls window reads controllers; 1.2.6 fixes this by using DirectInput 8.
-For 1.2.5, set the Windows environment variable `T5_PAD_NAV=0` before starting the launcher and avoid
-Settings -> **Set up controllers...**: the variable stops controller reading in the Online tab only.
+For 1.2.5, turn off controller navigation before starting the launcher:
+
+1. Close the launcher. In Windows Search, type **environment variables** and open
+   **Edit environment variables for your account**.
+2. Under your user variables, click **New**. Enter `T5_PAD_NAV` as the variable
+   name and `0` as its value, then confirm the dialogs with **OK**.
+3. Start the launcher again. Avoid Settings -> **Set up controllers...** on
+   1.2.5: the variable stops controller reading in the Online tab only.
+
+Putting `T5_PAD_NAV=0` in Settings -> **Extra settings** does **not** work for
+this: those settings reach the game, not the launcher itself. The Online tab's
+info line next to **Use a controller here** says when this variable disables
+controller navigation. After updating to **1.2.6**, delete `T5_PAD_NAV` from your
+user environment variables and restart the launcher so controller navigation
+works in the Online tab again.
 
 ## Updates
 
@@ -802,7 +815,27 @@ device = dinput:054C:0CE6
 (`054C:0CE6` = DualSense, `054C:0DF2` = DualSense Edge, `054C:09CC` or
 `054C:05C4` = DualShock 4; the `[pad] found HID` line shows yours.) If the other
 controller is an Xbox-type one you never use, `xinput = 0` under `[general]`
-does the same. A pinned port 1 stays the only online player in 1.1.2 too.
+does the same. An explicit XInput/DirectInput device pinned to player 1 stays
+the only online player; `device = none` does not pin the online player.
+
+### Two players on one PC, and online input
+
+In **Settings -> Set up controllers... -> Players on this PC**, choose
+**Keyboard and controller**, **Two on the keyboard**, or **Two controllers**
+for local Versus. The window shows the actual keys. **Two on the keyboard**
+does not use controllers. Leaving that setup restores the first player's old
+keys unless you changed them yourself, including after saving and reopening.
+Controller settings and a chosen device follow the controller when you swap
+players. Choosing a setup keeps controller types you switched off; the window
+explains which controllers are therefore not read.
+
+Online, only one of you plays. The game follows the keys or controller pressed
+last, so nobody should touch the other player's keys or controller during an
+online match. To fix it to one local player, put `T5_NET_PADPORT=1` (player 1)
+or `T5_NET_PADPORT=2` (player 2) in **Settings -> Extra settings**. These are the
+local player assignments, regardless of the side you play online. Remove that
+line to follow presses again. Reserving a keyboard player with `device = none`
+does not fix online input to that player.
 
 ### The Controls screen (Settings -> Set up controllers...)
 
@@ -816,13 +849,16 @@ controller it is.
   read while the game or another program has the focus). Click into it and
   press again. Does Windows see the controller? Open `joy.cpl` and press a
   button. Xbox pads and XInput-mode sticks show as "Xbox pad (XInput)", everything
-  else as "DirectInput controller". The screen reads DirectInput controllers
-  through the Windows joystick API, which knows buttons B1 to B32 and one hat;
-  a button above B32 has to be written by hand (`1 = B40`). A DualShock 4 or
-  DualSense on Bluetooth that Steam or DS4Windows used since it was turned on
-  is not seen here (the game reads it): turn the pad off and on with Steam
-  closed (see [PlayStation controllers and
-  Steam](#playstation-controllers-dualshock-4-dualsense-and-steam)).
+  else as "DirectInput controller". Since 1.2.6 the screen reads DirectInput
+  controllers through DirectInput 8, with buttons **B1-B128**, all **four hats**,
+  the **X, Y, Z, RX, RY and RZ axes**, and **two sliders**. These use the same
+  source names and thresholds as the game, so a button such as B40 can be set
+  here directly. DualShock 4, DualSense and DualSense Edge use the PlayStation
+  reader over USB and Bluetooth, including full Bluetooth reports after Steam
+  or DS4Windows used the pad; there is no need to turn the pad off first (see
+  [PlayStation controllers and
+  Steam](#playstation-controllers-dualshock-4-dualsense-and-steam)). Xbox pads
+  use XInput. Each controller appears once, and nothing is sent to a controller.
 - **"That was several buttons at once".** Two buttons (or a stick moved
   diagonally) went down together. Press one button, or move the stick in one
   direction only. Macros like 1+2 are set by pressing the one button that should

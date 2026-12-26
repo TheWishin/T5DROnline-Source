@@ -57,7 +57,8 @@ class PadSource:
     """One way of reading controllers. scan(): find devices (about once a second); read(): the
     devices known after the last scan, each with the set of sources held right now. configure(): the
     controls.ini the game reads (padmap.Controls), before each scan. pause(): nothing will be read for a
-    while (the window left the front): let go of what is open."""
+    while (the window left the front): let go of acquired devices. Sources with
+    retained discovery state also provide close() for final owner-thread cleanup."""
 
     def scan(self):
         pass
@@ -214,7 +215,7 @@ def half_axis_sources(name, value, lo, hi):
     return {name + "+"} if (value - lo) * 32767 // (hi - lo) > 16384 else set()
 
 
-def dinput_sources(state, ps_pad=False):
+def dinput_sources(state, ps_pad=False, ranges=None):
     """The game's DIJOYSTATE2 names, retaining the launcher's strict half-deflection thresholds."""
     held = {f"B{i + 1}" for i, value in enumerate(state.rgbButtons) if value & 0x80}
     for i, pov in enumerate(state.rgdwPOV):
@@ -224,10 +225,11 @@ def dinput_sources(state, ps_pad=False):
             (("X", "lX"), ("Y", "lY"), ("Z", "lZ"), ("RX", "lRx"), ("RY", "lRy"), ("RZ", "lRz"))]
     axes += [(f"S{i}", value) for i, value in enumerate(state.rglSlider)]
     for name, value in axes:
+        lo, hi = (ranges or {}).get(name, (-32768, 32767))
         if ps_pad and name in ("RX", "RY"):
-            held |= half_axis_sources(name, value, -32768, 32767)
+            held |= half_axis_sources(name, value, lo, hi)
         else:
-            held |= axis_sources(name, value, -32768, 32767)
+            held |= axis_sources(name, value, lo, hi)
     return held
 
 
@@ -384,9 +386,20 @@ def _joystick_data_format():
 class _DirectInput8Provider:
     """Read-only native operations, created/released on the polling thread."""
 
-    def __init__(self):
+    def __init__(self, log=None):
         self.di = None
         self.dll = self.user32 = self._format = None
+        self.log = log
+        self._logged = set()
+
+    def _log_once(self, key, message):
+        if key not in self._logged:
+            self._logged.add(key)
+            if self.log:
+                self.log(message)
+            else:
+                import logging
+                logging.getLogger(__name__).warning(message)
 
     def start(self):
         if self.di:
@@ -451,7 +464,7 @@ class _DirectInput8Provider:
         hr = _di_call(self.di, 3, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p)(
             self.di, ctypes.byref(info["instance"]), ctypes.byref(ptr), None)
         if hr < 0 or not ptr:
-            return None
+            raise OSError(f"CreateDevice failed (0x{hr & 0xFFFFFFFF:08X})")
         try:
             path = DIPROPGUIDANDPATH()
             path.diph = DIPROPHEADER(ctypes.sizeof(path), ctypes.sizeof(DIPROPHEADER), 0, 0)
@@ -459,29 +472,50 @@ class _DirectInput8Provider:
                 if "IG_" in _utf16(path.wszPath).upper():
                     self.close_device(ptr)
                     return None
-            if _di_call(ptr, 11, ctypes.POINTER(DIDATAFORMAT))(ptr, ctypes.byref(self._format[0])) < 0:
-                self.close_device(ptr)
-                return None
+            hr = _di_call(ptr, 11, ctypes.POINTER(DIDATAFORMAT))(ptr, ctypes.byref(self._format[0]))
+            if hr < 0:
+                raise OSError(f"SetDataFormat failed (0x{hr & 0xFFFFFFFF:08X})")
             # Default cooperative level is background/nonexclusive, as in pad_host_win32.c.
             # No force-feedback, device-command, output-report or feature-report calls.
             prop = DIPROPRANGE(DIPROPHEADER(ctypes.sizeof(DIPROPRANGE), ctypes.sizeof(DIPROPHEADER), 0, 0),
                                -32768, 32767)
+            ptr.axis_ranges = {}
             if _di_call(ptr, 6, ctypes.c_void_p, ctypes.c_void_p)(ptr, 4, ctypes.byref(prop)) < 0:
                 callback_type = ctypes.WINFUNCTYPE(ctypes.c_int32, ctypes.POINTER(DIDEVICEOBJECTINSTANCEW),
                                                    ctypes.c_void_p)
-                normalized = [True]
+                errors = []
+                fallback = []
 
                 def set_axis(obj, _context):
-                    prop.diph.dwObj, prop.diph.dwHow = obj.contents.dwType, 2
-                    if _di_call(ptr, 6, ctypes.c_void_p, ctypes.c_void_p)(ptr, 4, ctypes.byref(prop)) < 0:
-                        normalized[0] = False
+                    try:
+                        prop.diph.dwObj, prop.diph.dwHow = obj.contents.dwType, 2
+                        prop.lMin, prop.lMax = -32768, 32767
+                        if _di_call(ptr, 6, ctypes.c_void_p, ctypes.c_void_p)(ptr, 4, ctypes.byref(prop)) < 0:
+                            offset = obj.contents.dwOfs
+                            names = ("X", "Y", "Z", "RX", "RY", "RZ", "S0", "S1")
+                            if (offset > 28 or offset % 4 or
+                                    _di_call(ptr, 5, ctypes.c_void_p, ctypes.c_void_p)(ptr, 4, ctypes.byref(prop)) < 0 or
+                                    prop.lMax <= prop.lMin):
+                                errors.append(obj.contents.dwType)
+                            else:
+                                name = names[offset // 4]
+                                ptr.axis_ranges[name] = (prop.lMin, prop.lMax)
+                                fallback.append(f"{name}={prop.lMin}..{prop.lMax}")
+                    except Exception as exc:     # exceptions must not escape a ctypes callback
+                        errors.append(str(exc))
                     return 1
 
                 cb = callback_type(set_axis)
                 hr = _di_call(ptr, 4, callback_type, ctypes.c_void_p, _DWORD)(ptr, cb, None, 3)
-                if hr < 0 or not normalized[0]:
-                    self.close_device(ptr)
-                    return None             # unknown ranges must never look like held directions
+                key = info.get("key", repr(bytes(info["instance"])))
+                if hr < 0 or errors:
+                    self._log_once((key, "range-unsafe"), f"[pad] DirectInput 8 {key}: range cannot be set; "
+                                   "device skipped because GetProperty did not provide safe axis ranges")
+                    raise OSError("axis ranges unavailable; cannot read directions safely")
+                if fallback:
+                    self._log_once((key, "range-fallback", tuple(sorted(ptr.axis_ranges.items()))),
+                                   f"[pad] DirectInput 8 {key}: range cannot be set; "
+                                   "using GetProperty ranges " + ", ".join(fallback))
             deadzone = DIPROPDWORD(DIPROPHEADER(ctypes.sizeof(DIPROPDWORD), ctypes.sizeof(DIPROPHEADER), 0, 0), 0)
             _di_call(ptr, 6, ctypes.c_void_p, ctypes.c_void_p)(ptr, 5, ctypes.byref(deadzone))
             _di_call(ptr, 7)(ptr)
@@ -519,11 +553,14 @@ class _DirectInput8Provider:
 
 _DI_UNAVAILABLE_LOGGED = False
 _DI_LOG_LOCK = threading.Lock()
+DI_SETTLE_S = 0.12          # Keep reading after Acquire before publishing a device's first state.
 
 
 class DirectInput8Source(PadSource):
     """Generic controllers; creation/read/release stay on the scan thread.
 
+    Read during the initial settle interval without publishing the empty Acquire
+    state. pause() releases devices; close() also releases the provider and cache.
     An injected provider supports _DirectInput8Provider's operations for device-free tests.
     """
 
@@ -537,6 +574,16 @@ class DirectInput8Source(PadSource):
         self._snapshot = None
         self._entries = []
         self._next_scan = 0.0
+        self._logged = set()
+
+    def _log_once(self, key, message):
+        if key not in self._logged:
+            self._logged.add(key)
+            if self.log:
+                self.log(message)
+            else:
+                import logging
+                logging.getLogger(__name__).warning(message)
 
     def _check_thread(self):
         if self._owner is not None and self._owner != threading.get_ident():
@@ -554,7 +601,7 @@ class DirectInput8Source(PadSource):
             self._owner = threading.get_ident()
             try:
                 if self.provider is None:
-                    self.provider = _DirectInput8Provider()
+                    self.provider = _DirectInput8Provider(log=self.log)
                 self.provider.start()
                 self._started = True
             except (OSError, AttributeError) as exc:
@@ -573,9 +620,15 @@ class DirectInput8Source(PadSource):
                         logging.getLogger(__name__).warning(message)
                 return
         snapshot = self.provider.raw_snapshot()
-        if not self._scanned or (snapshot is not None and snapshot != self._snapshot):
-            self._entries = self.provider.enumerate_devices()
+        if not self._scanned or snapshot is None or snapshot != self._snapshot:
+            try:
+                entries = self.provider.enumerate_devices()
+            except OSError as exc:
+                self._log_once(("enumeration", str(exc)), f"[pad] DirectInput 8 enumeration failed: {exc}")
+                return
+            self._entries = entries
             self._snapshot, self._scanned = snapshot, True
+        self._next_scan = self.clock() + self.scan_s
         # A controls.ini or HID/Steam ownership change needs no device enumeration.
         entries = self._entries
         present = {info["key"] for info in entries}
@@ -594,10 +647,15 @@ class DirectInput8Source(PadSource):
             if key not in self.devs:
                 try:
                     device = self.provider.open_device(info)
-                except OSError:
+                except OSError as exc:
+                    self._log_once((key, "open", str(exc)),
+                                   f"[pad] DirectInput 8 {key} ({info['name']}) cannot be opened: {exc}")
                     continue
                 if device is not None:
-                    self.devs[key] = dict(info, device=device)
+                    self.devs[key] = dict(info, device=device, ready_at=self.clock() + DI_SETTLE_S)
+                else:
+                    self._log_once((key, "open"),
+                                   f"[pad] DirectInput 8 {key} ({info['name']}) cannot be opened or is an XInput device")
 
     def _drop(self, key):
         info = self.devs.pop(key)
@@ -621,15 +679,24 @@ class DirectInput8Source(PadSource):
             if state is None:
                 self._drop(key)
                 continue
+            if self.clock() < info["ready_at"]:
+                continue
             out.append(Device(DINPUT, f"dinput:{key}", info["name"], info["vid"], info["pid"], None,
-                              frozenset(dinput_sources(state, ps_pad=ps_model(info["vid"], info["pid"]) is not None))))
+                              frozenset(dinput_sources(state, ps_pad=ps_model(info["vid"], info["pid"]) is not None,
+                                                       ranges=getattr(info["device"], "axis_ranges", None)))))
         return out
 
     def pause(self):
         self._check_thread()
+        for key in list(self.devs):
+            self._drop(key)
+        self._next_scan = 0.0
+        self._failed = False
+
+    def close(self):
+        self._check_thread()
         try:
-            for key in list(self.devs):
-                self._drop(key)
+            self.pause()
         finally:
             if self.provider is not None and self._started:
                 self.provider.close()
@@ -637,8 +704,6 @@ class DirectInput8Source(PadSource):
             self._started = self._failed = self._scanned = False
             self._snapshot = None
             self._entries = []
-
-    close = pause
 
 
 # ---------------------------------------------------------------------- PlayStation pads read directly (HID)
@@ -1390,22 +1455,30 @@ class PadNav:
         self._labels_for = None                 # the Controls the labels were made from
         self._thread = None
         self._stop = threading.Event()
+        self._lifecycle = threading.Lock()
+        self._restart = False
 
     # ------------------------------------------------------------------ the thread
     def start(self):
-        if self._thread is not None and self._thread.is_alive():
-            return
-        self._stop.clear()
-        self._thread = threading.Thread(target=_run, args=(self,), name="padnav", daemon=True)
-        self._thread.start()
+        with self._lifecycle:
+            if self._thread is not None and self._thread.is_alive():
+                if self._stop.is_set():
+                    self._restart = True
+                return
+            self._restart = False
+            self._stop.clear()
+            self._thread = threading.Thread(target=_run, args=(self,), name="padnav", daemon=True)
+            self._thread.start()
 
-    def stop(self, wait=1.0):
-        t = self._thread
-        self._stop.set()
+    def stop(self, wait=0.05):
+        with self._lifecycle:
+            t = self._thread
+            self._restart = False
+            self._stop.set()
         if t is None:
-            self._forget()             # manually driven navigator: this thread owns its sources
+            self._close_sources()      # manually driven navigator: this thread owns its sources
         elif t is not threading.current_thread():
-            t.join(wait)
+            t.join(max(0.0, min(wait, 0.05)))
 
     # ------------------------------------------------------------------ one poll
     def step(self, now):
@@ -1424,7 +1497,10 @@ class PadNav:
             self._next_scan = 0.0
         if now >= self._next_scan:
             self._scan(now)
+            self._next_scan = self.clock() + self.scan_s
         devices = self._read()
+        # A driver stall before the sample cannot count as foreground up time.
+        now = self.clock()
         self.stats["polls"] += 1
         down, sources = self._buttons_down(devices)
         pressed_now = []
@@ -1462,6 +1538,16 @@ class PadNav:
                 s.scan()
             except Exception as e:      # noqa: BLE001
                 self.error = f"{type(s).__name__}.scan: {e}"
+
+    def _close_sources(self):
+        self._forget()
+        for source in self.sources:
+            close = getattr(source, "close", None)
+            if close is not None:
+                try:
+                    close()
+                except Exception as e:      # noqa: BLE001
+                    self.error = f"{type(source).__name__}.close: {e}"
 
     def _read(self):
         devices = []
@@ -1546,6 +1632,27 @@ class PadNav:
 
 
 def _run(nav):
+    """A pending restart keeps this worker's enumeration, after releasing devices."""
+    while True:
+        _run_session(nav)
+        with nav._lifecycle:
+            if nav._restart:
+                nav._restart = False
+                nav._stop.clear()
+                continue
+        # No restart was pending. Release COM on its owner, outside the lock:
+        # even a slow driver must not block the UI's start/stop calls.
+        nav._close_sources()
+        with nav._lifecycle:
+            if nav._restart:             # start arrived while resources were closing
+                nav._restart = False
+                nav._stop.clear()
+            else:
+                nav._thread = None
+                return
+
+
+def _run_session(nav):
     """The polling thread. Holds the navigator only: no Tk object, no reference to the UI."""
     nav.stats["started"] = time.monotonic()
     period = 1.0 / nav.hz
@@ -1567,7 +1674,9 @@ def _run(nav):
                 wait = due - now
             else:
                 due = nav.clock() + wait
-            time.sleep(max(wait, 0.0))       # (Event.wait rounds up to the 15.6 ms timer tick; sleep does not, on 3.11+)
+            if wait >= IDLE_S:
+                nav._stop.wait(wait)       # wake immediately when an idle reader is stopped
+            else:
+                time.sleep(max(wait, 0.0)) # high-resolution sleep preserves 60 Hz on Windows
     finally:
-        # DirectInput objects and HID handles are released on their creating thread.
-        nav._forget()
+        nav._forget()                   # release acquired devices before a pending restart

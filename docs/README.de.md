@@ -336,7 +336,11 @@ Tastatur (Standard) und Xbox-Controller:
   `native\controls.ini`; das Spiel liest sie beim Start. **Reset to defaults**
   (auf Standard zurücksetzen) stellt den Controller auf die Standardknöpfe
   zurück. Deine Kommentare und übrigen Einstellungen in der Datei bleiben
-  erhalten. Mit dem Controller selbst: Oben / Unten wählen einen Knopf, Kreuz
+  erhalten. Seit 1.2.6 liest DirectInput 8 die Knöpfe B1-B128, vier
+  Steuerkreuze (Hats), sechs Achsen und zwei Schieberegler, mit denselben
+  Eingabenamen und Schwellwerten wie das Spiel. Der PlayStation-Leser erkennt
+  auch volle Bluetooth-Berichte, nachdem Steam oder DS4Windows das Pad benutzt
+  hat. Mit dem Controller selbst: Oben / Unten wählen einen Knopf, Kreuz
   setzt ihn, Dreieck löscht ihn, Start speichert, Kreis schließt (die Knöpfe
   des Controllers, wie deine `controls.ini` sie hat). Das geht nur, solange
   dieses Fenster vorne ist; nimm das Häkchen bei "Move through this window with

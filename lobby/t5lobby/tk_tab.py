@@ -3000,6 +3000,7 @@ class OnlineTab:
             return self.pad
         if sources is None:
             if os.environ.get("T5_PAD_NAV") == "0":
+                self._pad_info()
                 return None
             sources = padnav.default_sources(log=_launcher_log)
             if not sources:                 # (not Windows, no scripted pad)
@@ -3088,7 +3089,9 @@ class OnlineTab:
 
     def _pad_info(self):
         p = self.pad
-        if not self.pad_var.get():
+        if p is None and os.environ.get("T5_PAD_NAV") == "0":
+            text = t("Controller navigation is disabled by T5_PAD_NAV=0.")
+        elif not self.pad_var.get():
             text = t("Controller off.")
         elif p is None or not p.stats["polls"]:
             text = ""
@@ -3103,6 +3106,7 @@ class OnlineTab:
         """Every poll: tell the pad thread whether the tab is showing, refresh the names, run the presses."""
         p = self.pad
         if p is None:
+            self._pad_info()
             return
         p.visible = self._safe_visible()
         p.enabled = bool(self.pad_var.get())

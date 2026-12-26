@@ -19,6 +19,8 @@ class ControlsScroll(tc.DialogBase):
         self.root = tc.tk.Tk()
         self.root.withdraw()
         self.addCleanup(self.root.destroy)
+        original_scaling = self.root.tk.call("tk", "scaling")
+        self.addCleanup(lambda: self.root.tk.call("tk", "scaling", original_scaling))
 
     def check_scale(self, scale):
         self.root.tk.call("tk", "scaling", 96 / 72 * scale / 100)

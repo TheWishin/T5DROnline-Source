@@ -3221,7 +3221,6 @@ MESSAGES.update({
     "Player {n}: {directions} and {attacks}. Start: {start}; Select: {select}.": "プレイヤー{n}：{directions} と {attacks}。Start：{start}、Select：{select}。",
     "Controllers are not used in this setup.": "この設定ではコントローラーを使用しません。",
     "One player gives you your old keys back.": "「1人プレイ」に戻すと以前のキーに戻ります。",
-    "Online, one of you plays: the last keys or controller pressed take over. Leave the other one alone. Extra settings: T5_NET_PADPORT=1 fixes player 1; =2 fixes player 2.": "オンラインでは1人だけがプレイします。最後に押したキーかコントローラーに操作が切り替わるので、もう一方に触れないでください。追加設定のT5_NET_PADPORT=1でプレイヤー1、=2でプレイヤー2に固定できます。",
     "Xbox controllers": "Xboxコントローラー",
     "DirectInput controllers": "DirectInputコントローラー",
     "PlayStation controllers read directly": "直接読み取るPlayStationコントローラー",
@@ -3233,3 +3232,10 @@ MESSAGES.update({
 MESSAGES.update({"number pad {keys}": "テンキー {keys}"})
 
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "空いているキーの組がありません。下で既存のキーを変更してから、もう一度お試しください。"})
+
+# Controller-reader review: player-facing guidance.
+MESSAGES.update({
+    "Online only one of you can play: the game follows the keys or the controller pressed last. Leave the other one alone during an online match.": "オンラインではどちらか1人だけがプレイできます。ゲームは最後に押されたキーまたはコントローラーに従います。オンライン対戦中はもう一方に触れないでください。",
+    "Your old keys are back: arrow keys and A S Z X. Start: Enter; Select: Tab.": "以前のキー設定に戻りました：矢印キーと A S Z X。Start：Enter、Select：Tab。",
+    "Controller navigation is disabled by T5_PAD_NAV=0.": "T5_PAD_NAV=0 によりコントローラー操作が無効になっています。"
+})

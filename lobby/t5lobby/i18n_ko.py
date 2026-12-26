@@ -3188,7 +3188,6 @@ MESSAGES.update({
     "Player {n}: {directions} and {attacks}. Start: {start}; Select: {select}.": "플레이어 {n}: {directions} 및 {attacks}. Start: {start}; Select: {select}.",
     "Controllers are not used in this setup.": "이 설정에서는 컨트롤러를 사용하지 않습니다.",
     "One player gives you your old keys back.": "“한 명”으로 돌아가면 이전 키가 복원됩니다.",
-    "Online, one of you plays: the last keys or controller pressed take over. Leave the other one alone. Extra settings: T5_NET_PADPORT=1 fixes player 1; =2 fixes player 2.": "온라인에서는 한 명만 플레이합니다. 마지막으로 누른 키나 컨트롤러로 전환되므로 다른 쪽은 만지지 마세요. 추가 설정에서 T5_NET_PADPORT=1은 플레이어 1, =2는 플레이어 2로 고정합니다.",
     "Xbox controllers": "Xbox 컨트롤러",
     "DirectInput controllers": "DirectInput 컨트롤러",
     "PlayStation controllers read directly": "직접 읽는 PlayStation 컨트롤러",
@@ -3200,3 +3199,10 @@ MESSAGES.update({
 MESSAGES.update({"number pad {keys}": "숫자 키패드 {keys}"})
 
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "사용 가능한 키 묶음이 없습니다. 아래에서 기존 키를 변경한 후 다시 시도하세요."})
+
+# Controller-reader review: player-facing guidance.
+MESSAGES.update({
+    "Online only one of you can play: the game follows the keys or the controller pressed last. Leave the other one alone during an online match.": "온라인에서는 두 사람 중 한 명만 플레이할 수 있습니다. 게임은 마지막으로 누른 키나 컨트롤러를 따릅니다. 온라인 경기 중에는 다른 쪽을 건드리지 마세요.",
+    "Your old keys are back: arrow keys and A S Z X. Start: Enter; Select: Tab.": "기존 키가 복원되었습니다: 방향키와 A S Z X. Start: Enter; Select: Tab.",
+    "Controller navigation is disabled by T5_PAD_NAV=0.": "T5_PAD_NAV=0으로 컨트롤러 탐색이 꺼져 있습니다."
+})

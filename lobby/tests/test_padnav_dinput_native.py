@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import unittest
 import weakref
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from t5lobby import padnav  # noqa: E402
@@ -35,6 +36,8 @@ class NativeRig:
         self.root, self.device = FakeCom(), FakeCom()
         self.calls, self.properties, self.read_sizes = [], [], []
         self.range_whole = self.range_axis = self.enum_result = 0
+        self.range_get = -1
+        self.reported_range = (0, 65535)
         self.acquire_result = self.format_result = 0
         self.read_results = [0]
         self.path = ""
@@ -81,6 +84,11 @@ class NativeRig:
         return 0
 
     def get_property(self, ptr, prop, output):
+        if prop == 4:
+            self.calls.append("get-range")
+            values = ctypes.cast(output, ctypes.POINTER(padnav.DIPROPRANGE)).contents
+            values.lMin, values.lMax = self.reported_range
+            return self.range_get
         self.calls.append("get-path")
         path = ctypes.cast(output, ctypes.POINTER(padnav.DIPROPGUIDANDPATH)).contents
         encoded = self.path.encode("utf-16-le")
@@ -104,9 +112,10 @@ class NativeRig:
     def enum_objects(self, ptr, callback, context, flags):
         self.calls.append("enum-axes")
         self.object_flags = flags
-        for instance in (0x102, 0x202):
+        for index, instance in enumerate((0x102, 0x202)):
             obj = padnav.DIDEVICEOBJECTINSTANCEW()
             obj.dwSize, obj.dwType = ctypes.sizeof(obj), instance
+            obj.dwOfs = index * 4
             callback(ctypes.byref(obj), context)
         return self.enum_result
 
@@ -205,9 +214,80 @@ class NativeProviderTests(unittest.TestCase):
                         rig.range_axis = -1
                     else:
                         rig.enum_result = -1
-                self.assertIsNone(rig.open())
+                with self.assertRaises(OSError):
+                    rig.open()
                 self.assertEqual(rig.calls[-2:], ["unacquire", "device-release"])
                 self.assertNotIn("acquire", rig.calls)
+
+    def test_range_failure_uses_reported_ranges_and_logs_once(self):
+        rig = self.make()
+        messages = []
+        rig.provider.log = messages.append
+        rig.range_whole = rig.range_axis = -1
+        rig.range_get = 0
+        for _ in range(2):
+            device = rig.open()
+            self.assertIsNotNone(device)
+            self.assertEqual(device.axis_ranges, {"X": (0, 65535), "Y": (0, 65535)})
+            packet = padnav.DIJOYSTATE2()
+            packet.rgdwPOV[:] = (0xFFFFFFFF,) * 4
+            packet.lX, packet.lY = 32768, 0
+            self.assertEqual(padnav.dinput_sources(packet, ranges=device.axis_ranges), {"Y-"})
+            packet.lX = 65535
+            self.assertEqual(padnav.dinput_sources(packet, ranges=device.axis_ranges), {"X+", "Y-"})
+            rig.provider.close_device(device)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("using GetProperty ranges", messages[0])
+
+    def test_invalid_reported_range_is_refused_with_reason_once(self):
+        rig = self.make()
+        messages = []
+        rig.provider.log = messages.append
+        rig.range_whole = rig.range_axis = -1
+        rig.range_get = 0
+        rig.reported_range = (0, 0)
+        for _ in range(2):
+            with self.assertRaisesRegex(OSError, "cannot read directions safely"):
+                rig.open()
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("GetProperty did not provide safe axis ranges", messages[0])
+
+    def test_range_fallback_then_unsafe_range_logs_each_message_once(self):
+        rig = self.make()
+        messages = []
+        rig.provider.log = messages.append
+        rig.range_whole = rig.range_axis = -1
+        rig.range_get = 0
+        device = rig.open()
+        rig.provider.close_device(device)
+        rig.reported_range = (0, 0)
+        for _ in range(2):
+            with self.assertRaises(OSError):
+                rig.open()
+        self.assertEqual(len(messages), 2, messages)
+        self.assertIn("using GetProperty ranges", messages[0])
+        self.assertIn("device skipped", messages[1])
+
+    def test_axis_callback_exception_is_caught_and_device_released(self):
+        rig = self.make()
+        rig.range_whole = rig.range_axis = -1
+        original = padnav._di_call
+
+        def intercept(ptr, index, *types):
+            call = original(ptr, index, *types)
+            if index == 5:
+                def get_property(*args):
+                    if args[1] == 4:
+                        raise OSError("range query failed")
+                    return call(*args)
+                return get_property
+            return call
+
+        with mock.patch.object(padnav, "_di_call", side_effect=intercept):
+            with self.assertRaisesRegex(OSError, "cannot read directions safely"):
+                rig.open()
+        self.assertEqual(rig.calls[-2:], ["unacquire", "device-release"])
+        self.assertNotIn("acquire", rig.calls)
 
     def test_native_xinput_path_is_released_before_read_setup(self):
         rig = self.make()

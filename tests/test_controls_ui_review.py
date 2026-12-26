@@ -41,9 +41,10 @@ class ControlsReview(tc.DialogBase):
         text = d.players_text.get()
         for phrase in ('W A S D', 'U I J K', 'arrow keys', 'number pad 4 5 1 2',
                        'Num Lock on', 'One player gives you your old keys back.',
-                       'Controllers are not used', 'Online, one of you plays',
-                       'T5_NET_PADPORT=1', '=2'):
+                       'Controllers are not used', 'Online only one of you can play',
+                       'Leave the other one alone during an online match.'):
             self.assertIn(phrase, text)
+        self.assertNotIn('T5_NET_PADPORT', text)
         dev = tc.ce.DeviceRef(padmap.KEYS1, 0, 0, 0)
         d.editor.bind(dev, tc.ce.SCOPE_KIND, '1', ['F'])
         d._refresh_all()
@@ -67,7 +68,7 @@ class ControlsReview(tc.DialogBase):
                        'xinput = 1 in controls.ini', 'dinput = 1 in controls.ini', 'hid = 1 in controls.ini'):
             self.assertIn(phrase, d.players_text.get())
         self.select_setup('mixed')
-        self.assertIn('Online, one of you plays', d.players_text.get())
+        self.assertIn('Online only one of you can play', d.players_text.get())
         self.assertFalse(d.editor.controls().use_xinput)
 
     def test_player_text_and_keyboard_rows_have_no_internal_section_names(self):
@@ -78,7 +79,7 @@ class ControlsReview(tc.DialogBase):
             for text in [d.players_text.get(), d.pad_note.cget('text')] + [
                     d.tv_players.set(iid, 'device') for iid in d._rows]:
                 self.assertNotRegex(text, r'\[keys[12]\]|\[general\]|\bport\b')
-        self.assertEqual(d._device_text(tc.FakePad(kind='keys1', key='keys1')), 'Keyboard, player 1')
+        self.assertEqual(d._device_text(tc.FakePad(kind='keys1', key='keys1')), 'Keyboard')
 
     def test_no_free_direction_group_keeps_file_and_selection_with_help(self):
         d = self.open(self.keyboard(), ini='[keys1]\n1 = W\n2 = I\n3 = T\n4 = NUM8\n')

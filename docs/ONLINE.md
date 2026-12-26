@@ -1744,10 +1744,11 @@ The Online tab runs with a pad or an arcade stick, no mouse or keyboard needed o
   Input hands out as a virtual Xbox pad (Steam started the launcher, the pad is in Steam's list) is left to
   that virtual pad while there is one, as in the game (`steam_input = 0` reads it anyway); `hid = 0` in
   `controls.ini` leaves these pads to DirectInput 8, as the game then does. Everything else (PS3/PS4-mode
-  sticks and hitboxes, generic pads) is read with DirectInput 8 (`dinput8.dll`): the same button numbers,
-  axis names and hat as the game, no packages. Devices are enumerated on the first active scan and when the
-  raw input device list changes, at most once a second; devices are opened in background, non-exclusive mode and released when
-  polling pauses or stops. If DirectInput 8 is unavailable, those devices are not read and the launcher logs
+  sticks and hitboxes, generic pads) is read with DirectInput 8 (`dinput8.dll`): buttons B1-B128, four hats,
+  six axes and two sliders, with the same source names and thresholds as the game, no packages. Devices are
+  enumerated on the first active scan and when the raw input device list changes, at most once a second;
+  devices are opened in background, non-exclusive mode and released when polling pauses or stops.
+  If DirectInput 8 is unavailable, those devices are not read and the launcher logs
   the reason once. A pad that Windows shows through
   more than one is read once (XInput, else HID). Devices get the ports in the game's order (XInput, the
   PlayStation pads, the rest), so `[portN.dinput]` layers match. Test hook: the game's `PS3_PAD_HID_FAKE`

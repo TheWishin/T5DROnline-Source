@@ -3243,7 +3243,6 @@ MESSAGES.update({
     "Player {n}: {directions} and {attacks}. Start: {start}; Select: {select}.": "Jogador {n}: {directions} e {attacks}. Start: {start}; Select: {select}.",
     "Controllers are not used in this setup.": "Os controles não são usados nesta configuração.",
     "One player gives you your old keys back.": "“Um jogador” restaura suas teclas anteriores.",
-    "Online, one of you plays: the last keys or controller pressed take over. Leave the other one alone. Extra settings: T5_NET_PADPORT=1 fixes player 1; =2 fixes player 2.": "Online, só um joga: as últimas teclas ou o controle pressionado assumem. Não toque no outro. Configurações extras: T5_NET_PADPORT=1 fixa o jogador 1; =2 o jogador 2.",
     "Xbox controllers": "controles Xbox",
     "DirectInput controllers": "controles DirectInput",
     "PlayStation controllers read directly": "controles PlayStation lidos diretamente",
@@ -3255,3 +3254,10 @@ MESSAGES.update({
 MESSAGES.update({"number pad {keys}": "teclado numérico {keys}"})
 
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "Não há um grupo de teclas livre. Altere as teclas existentes abaixo e tente novamente."})
+
+# Controller-reader review: player-facing guidance.
+MESSAGES.update({
+    "Online only one of you can play: the game follows the keys or the controller pressed last. Leave the other one alone during an online match.": "Online, só um de vocês pode jogar: o jogo segue as teclas ou o controle pressionado por último. Não mexa no outro durante uma partida online.",
+    "Your old keys are back: arrow keys and A S Z X. Start: Enter; Select: Tab.": "Suas teclas antigas estão de volta: setas e A S Z X. Start: Enter; Select: Tab.",
+    "Controller navigation is disabled by T5_PAD_NAV=0.": "A navegação pelo controle está desativada por T5_PAD_NAV=0."
+})

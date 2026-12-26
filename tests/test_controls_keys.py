@@ -133,6 +133,45 @@ class EveryButtonTest(unittest.TestCase):
 
 
 class DialogKeysTest(tcu.DialogBase):
+    def test_keyboard_name_follows_setup_in_rows_heading_and_scope(self):
+        first = self.keyboard()
+        second = tcu.FakePad(kind=KEYS2, key=KEYS2, name="Keyboard, player 2", vid=0, pid=0)
+        d = self.open(tcu.FakePad(), first, second)
+        for mode in ("one", "mixed", "keyboard", "controllers"):
+            d.editor.apply_players(mode)
+            d._players_changed()
+            if mode == "mixed":
+                d._swap_players()
+            self.choose(KEYS1)
+            expected = "Keyboard, player 1" if mode == "keyboard" else "Keyboard"
+            rows = [d.tv_players.item(i, "values") for i in d.tv_players.get_children()
+                    if d._rows[i] == KEYS1]
+            self.assertTrue(rows)
+            self.assertEqual(rows[0][2], expected)
+            self.assertTrue(d.head_var.get().startswith(expected + "  -  "))
+            self.assertEqual(d.scope_btns[ce.SCOPE_KIND].cget("text"), expected)
+            if mode == "mixed":
+                self.assertEqual(rows[0][1], "Player 2")
+            if mode == "keyboard":
+                self.choose(KEYS2)
+                self.assertTrue(d.head_var.get().startswith("Keyboard, player 2  -  "))
+            if mode in ("mixed", "keyboard", "controllers"):
+                self.assertIn("Online only one of you can play:", d.players_text.get())
+                self.assertIn("during an online match.", d.players_text.get())
+                self.assertNotIn("T5_NET_PADPORT", d.players_text.get())
+
+    def test_returning_to_one_player_explains_restored_keys_once(self):
+        d = self.open(self.keyboard())
+        d.editor.apply_players("keyboard")
+        d._players_changed()
+        d.editor.apply_players("one")
+        d._players_changed()
+        expected = "Your old keys are back: arrow keys and A S Z X. Start: Enter; Select: Tab."
+        self.assertEqual(d.players_text.get(), expected)
+        self.assertNotIn("Player 1:", d.players_text.get())
+        self.assertNotIn("Player 1:", d.status_var.get())
+        self.assertNotIn("A S Z X", d.status_var.get())
+
     """The window with a keyboard (a fake one: what GetAsyncKeyState would say) and a pad."""
 
     def keyboard(self):
@@ -146,8 +185,8 @@ class DialogKeysTest(tcu.DialogBase):
         kb, pad = self.keyboard(), tcu.FakePad()
         d = self.open(pad, kb)
         rows = {d.tv_players.item(i, "values")[2]: d.tv_players.item(i, "values")[1] for i in d.tv_players.get_children()}
-        self.assertIn("Keyboard, player 1", rows)
-        self.assertEqual(rows["Keyboard, player 1"], "Player 1")
+        self.assertIn("Keyboard", rows)
+        self.assertEqual(rows["Keyboard"], "Player 1")
         self.assertEqual(d.chosen, pad.key)                         # a pad first
         self.press(kb, "Z")
         self.assertEqual(d.chosen, pad.key)                         # keys work the window: never picked by a key
@@ -159,7 +198,7 @@ class DialogKeysTest(tcu.DialogBase):
     def test_a_keyboard_alone_has_player_1s_row(self):
         d = self.open(self.keyboard())
         rows = [d.tv_players.item(i, "values")[1:3] for i in d.tv_players.get_children()]
-        self.assertEqual(rows[0], ("Player 1", "Keyboard, player 1"))
+        self.assertEqual(rows[0], ("Player 1", "Keyboard"))
         self.assertEqual(sum(1 for r in rows if "Keyboard" in r[1]), 1)
         self.assertNotIn("missing:keys2", d.tv_players.get_children())
         self.assertEqual(d.pad_note.cget("text"), "")

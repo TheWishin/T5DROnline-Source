@@ -402,7 +402,8 @@ was pressed in the last 100 ms another port cannot take over, so one pad seen tw
 and the real one) never makes the input jump. Port 1 only, as before: an explicit
 XInput/DirectInput `[port1] device = ...` pin in
 `controls.ini` (read once with the runtime's rules), local mode (two players at one PC), netplay off, or
-`T5_NET_PADPORT=N` (that port only; `1` = 1.1.1's behaviour). The log names the rule and every switch:
+an explicit online input override (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md#controllers-and-keyboard)).
+The log names the rule and every switch:
 `[netplay] local player: port 2 now (pressed there; ...)`.
 
 The launcher's **Players on this PC** choices also work with this rule.
@@ -415,11 +416,11 @@ setup can become the online player: press either keyboard player's enabled keys
 or either pad. **Two controllers** also keeps the keyboard available on player 1.
 Only one person on this PC plays online. Nobody should touch the other local
 player's keys or controller during an online match: a press can take over the
-online input. **Settings -> Extra settings** accepts `T5_NET_PADPORT=1` for local
-player 1 or `T5_NET_PADPORT=2` for local player 2, independent of the fight side.
-Keyboard focus is still required. Existing explicit XInput/DirectInput pins and
-`T5_NET_PADPORT` keep their old meaning. These choices change local input routing, not online game
-state or exchanged inputs.
+online input. To keep online input on one local player, see
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md#controllers-and-keyboard). Keyboard focus
+is still required. Existing explicit XInput/DirectInput pins and online input
+overrides keep their old meaning. These choices change local input routing, not
+online game state or exchanged inputs.
 
 Why not merge all ports: a controller resting with something held (a pedal, a stick's drift past half, a
 stuck button on a cheap pad) would then hold that input for the player all match. Why not "the first port

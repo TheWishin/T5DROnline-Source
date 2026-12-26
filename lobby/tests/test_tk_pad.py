@@ -391,6 +391,24 @@ class PadStickTest(PadTabBase):
 
 
 @unittest.skipIf(tk is None, "no tkinter")
+class PadEnvironmentTest(TkBase):
+    def test_environment_workaround_explains_why_the_switch_cannot_enable_pads(self):
+        from unittest import mock
+        self.tab.pad = None
+        with mock.patch.dict(os.environ, {"T5_PAD_NAV": "0"}), \
+                mock.patch.object(padnav, "default_sources") as sources:
+            self.assertIsNone(self.tab.start_pad())
+            sources.assert_not_called()
+            expected = "Controller navigation is disabled by T5_PAD_NAV=0."
+            self.assertEqual(self.tab.pad_info_var.get(), expected)
+            for enabled in (0, 1):
+                self.tab.pad_var.set(enabled)
+                self.tab._pad_toggle()
+                self.tab._pad_tick()
+                self.assertEqual(self.tab.pad_info_var.get(), expected)
+
+
+@unittest.skipIf(tk is None, "no tkinter")
 class PadWindowHandleTest(TkBase):
     """The tab's own foreground check (no test hook): the launcher window's handle is looked up again when Tk
     shows the window -- before that, Tk on Windows has only its inner window, never the foreground window

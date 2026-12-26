@@ -330,6 +330,9 @@ Keyboard (default) and Xbox controller:
   a d-pad. **Save** writes `native\controls.ini`; the game reads it when it
   starts. **Reset to defaults** takes the controller back to the default buttons.
   Your comments and other settings in the file are kept.
+  Since 1.2.6, DirectInput 8 reads buttons B1-B128, four hats, six axes and two
+  sliders with the game's source names and thresholds. The PlayStation reader
+  also sees full Bluetooth reports after Steam or DS4Windows used the pad.
   With the controller itself: Up / Down choose a button, Cross sets it,
   Triangle clears it, Start saves, Circle closes (the controller's buttons as
   your `controls.ini` has them). This works only while that window is in front;

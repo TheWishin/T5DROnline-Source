@@ -3284,7 +3284,6 @@ MESSAGES.update({
     "Player {n}: {directions} and {attacks}. Start: {start}; Select: {select}.": "Joueur {n} : {directions} et {attacks}. Start : {start} ; Select : {select}.",
     "Controllers are not used in this setup.": "Les manettes sont inutilisées dans cette configuration.",
     "One player gives you your old keys back.": "« Un joueur » rétablit vos anciennes touches.",
-    "Online, one of you plays: the last keys or controller pressed take over. Leave the other one alone. Extra settings: T5_NET_PADPORT=1 fixes player 1; =2 fixes player 2.": "En ligne, un seul joue : les dernières touches ou la manette utilisées prennent le contrôle. Ne touchez pas à l’autre. Réglages supplémentaires : T5_NET_PADPORT=1 fixe le joueur 1 ; =2 le joueur 2.",
     "Xbox controllers": "manettes Xbox",
     "DirectInput controllers": "manettes DirectInput",
     "PlayStation controllers read directly": "manettes PlayStation lues directement",
@@ -3296,3 +3295,10 @@ MESSAGES.update({
 MESSAGES.update({"number pad {keys}": "pavé numérique {keys}"})
 
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "Aucun groupe de touches n’est libre. Modifiez les touches existantes ci-dessous, puis réessayez."})
+
+# Controller-reader review: player-facing guidance.
+MESSAGES.update({
+    "Online only one of you can play: the game follows the keys or the controller pressed last. Leave the other one alone during an online match.": "En ligne, un seul de vous peut jouer : le jeu suit les touches ou la manette utilisées en dernier. Ne touchez pas à l'autre pendant un match en ligne.",
+    "Your old keys are back: arrow keys and A S Z X. Start: Enter; Select: Tab.": "Vos anciennes touches sont rétablies : flèches et A S Z X. Start : Entrée ; Select : Tab.",
+    "Controller navigation is disabled by T5_PAD_NAV=0.": "La navigation à la manette est désactivée par T5_PAD_NAV=0."
+})

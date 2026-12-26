@@ -23,6 +23,7 @@ class PlayersLayout(unittest.TestCase):
             except tc.tk.TclError as error:
                 self.skipTest(str(error))
             root.withdraw()
+            original_scaling = root.tk.call('tk', 'scaling')
             root.tk.call('tk', 'scaling', 96 / 72 * scale / 100)
             theme.apply(root)
             pads = [tc.xpad(), tc.FakePad(padmap.XINPUT, 'xinput:1', 'Pad 2', 0, 0, 1),
@@ -83,6 +84,7 @@ class PlayersLayout(unittest.TestCase):
                 if dialog is not None:
                     dialog.editor.saved_text = dialog.editor.doc.render()
                     dialog.close()
+                root.tk.call('tk', 'scaling', original_scaling)
                 root.destroy()
                 dialog = root = None
                 gc.collect()

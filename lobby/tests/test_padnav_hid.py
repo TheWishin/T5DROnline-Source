@@ -325,9 +325,12 @@ class SourceTest(unittest.TestCase):
         self.assertFalse(src.covers(0x054C, 0x09CC))
         from test_padnav_dinput import FakeProvider, info
         provider = FakeProvider(info("dualsense", 0x054C, 0x0CE6), info())
-        other = padnav.DirectInput8Source(provider=provider, covered=src.covers)
-        self.addCleanup(other.pause)
+        now = [1000.0]
+        other = padnav.DirectInput8Source(provider=provider, covered=src.covers, clock=lambda: now[0])
+        self.addCleanup(other.close)
         other.scan()
+        self.assertEqual(other.read(), [])       # newly acquired devices are still settling
+        now[0] += padnav.DI_SETTLE_S + .001
         self.assertEqual([d.vid for d in other.read()], [0x0F0D])
 
     def test_the_games_fake_pad_file(self):

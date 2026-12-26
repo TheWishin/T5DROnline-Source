@@ -215,6 +215,20 @@ def check():
             ("included in this package" if llvm and llvm.startswith(ROOT) else llvm) if llvm
             else "missing from toolchain\\llvm -- extract the release zip again", "compile")
         return items
+    if sys.platform == "darwin":
+        # macOS (tools/build_game.py compile_unix): the system compiler, CMake + Ninja, and glslang + spirv-cross
+        # for the Metal shaders -- no Visual Studio, Windows SDK or clang-cl. Nothing to offer through winget:
+        # the detail says what to install (Homebrew / xcode-select).
+        cc = shutil.which("cc")
+        add("cc", "Xcode command line tools (clang)", cc, cc or "not found -- xcode-select --install", "compile")
+        cm, nj = cmake_ninja()
+        add("cmake", "CMake + Ninja", cm and nj,
+            f"{cm} / {nj}" if cm and nj else "missing -- brew install cmake ninja", "compile")
+        gl = shutil.which("glslangValidator") or shutil.which("glslang")
+        sx = shutil.which("spirv-cross")
+        add("shaders", "glslang + spirv-cross (Metal shaders)", gl and sx,
+            f"{gl} / {sx}" if gl and sx else "missing -- brew install glslang spirv-cross", "compile")
+        return items
     vs = vs_install()
     add("msvc", "C++ build tools (MSVC x64)", vs, vs or "not found", "compile",
         None if vs else "Microsoft.VisualStudio.2022.BuildTools")

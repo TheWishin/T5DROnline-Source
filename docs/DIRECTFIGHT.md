@@ -1899,25 +1899,30 @@ The following are facts checked against the supplied US ELF and its lifted
 code; addresses are guest addresses. They describe the game's original path,
 before the option changes its result:
 
-- `0x53C88` prepares an encounter. Its second argument is the single-player
-  run object. The object records the ladder position at `+0x30`, and the human
-  and CPU ports at `+0x26`/`+0x27`. Arcade is battle type 0; Ghost is type 1.
+- `0x53C88` prepares an encounter. Its second argument is the run object.
+  The object records the number of humans in the byte at `+0x24`, the ladder
+  position at `+0x30`, and the human and CPU ports at `+0x26`/`+0x27`.
+  `0x5133C` counts the active human ports. Arcade is battle type 0; Ghost
+  is type 1. A second player joining Arcade keeps battle type 0 but changes
+  the human count to two, so battle type alone does not identify a CPU fight.
 - Arcade builds its stage ladder once when the run starts:
   `0x5DB14` calls `0x5C0B4`, which delegates to `0x5BE54`. That builder
   chooses randomly from position-specific pools, records used stages to
   avoid repeats, and installs late preset/special stages. The resulting
   nine-slot stage ladder lives at `0x10094200`. Opponents are built
   separately through `0x5C664`/`0x5C114`.
-- For each encounter, `0x5DFD4` uses the run's ladder position to obtain
-  an opponent through `0x5BC44` and a stage through `0x5BD20`.
+- For each encounter with exactly one human, `0x5DFD4` uses the run's ladder
+  position to obtain an opponent through `0x5BC44` and a stage through `0x5BD20`.
   The stage getter indexes the stage ladder by position modulo nine;
   `0x1328C` writes its result to `0x1008F088`. This is a stage selected
   by ladder position, not the opponent's home stage. The inspected Arcade
   path contains no original Tekken 5 opponent-to-home-stage association.
-- `0x5DB14` resets the ladder position at `0x5DBD8`. After a win,
-  `0x5E3B8` advances it. A retry keeps that position and therefore obtains
-  the same native stage again. The run object's `+0x124`/`+0x128` cached
-  opponent/stage and the history-based picker `0x5C6F0`/`0x5C714` are used
+- `0x5DB14` resets the ladder position at `0x5DBD8`. After an Arcade win,
+  `0x5E364` through `0x5E370` increments and stores it. The store at `0x5E3B8`
+  belongs to the Ghost path (types 1/6). A retry keeps that position and
+  therefore obtains the same native stage again. The run object's
+  `+0x124`/`+0x128` cached opponent/stage and the history-based picker
+  `0x5C6F0`/`0x5C714` are used
   by Ghost (types 1/6), not by Arcade. The original game continues to own
   the ladder, bonuses, continue flow, result, and save; this option replaces
   only the completed stage selection.
@@ -1940,8 +1945,12 @@ EU Online v02.00/v02.01 uses the mappings in
 `src/platform/t5_addr_eu_online.inc`, proven from corresponding code in the
 US and EU programs with `tools/addr_map.py`. This includes encounter setup,
 the two selected-model words and the battle, scene and stage fields. The EU
-encounter code retains the same run-object layout for the CPU port and ladder
-position. EU v01.00 remains disabled.
+encounter code retains the same run-object layout for the human-count byte,
+CPU port and ladder position. The corresponding human-count initializer is
+`0x517AC` (US `0x5133C`); the CPU/stage picker is `0x5E270` (US `0x5DFD4`).
+Both pickers require exactly one human: US `0x5E010` through `0x5E018`, EU
+`0x5E2AC` through `0x5E2B4`. EU Arcade advances at `0x5E600` through `0x5E60C`;
+its Ghost position store is `0x5E654`. EU v01.00 remains disabled.
 
 ### Replacement policy and source
 
@@ -1977,6 +1986,12 @@ stage; the no-repeat rule concerns successive ladder encounters. Starting a
 new game through `0x4E9DC` resets the host's stage history. The hook writes
 only the active stage word, after `0x53C88` returns and before loading; it
 does not rewrite the game's stage ladder or save.
+
+Before reading an opponent or changing either the stage or retry history,
+the option requires exactly one human (`run+0x24 == 1`). Counts of zero, two
+or three leave the native selection and the option's history alone. This
+also excludes a human challenger during Arcade and preserves the interrupted
+CPU encounter's stage when that encounter resumes.
 
 Any nonempty `T5_NET_MODE`, `T5_CTL_DIR`, `T5_FIGHT`, `T5_FIGHT_FILE`,
 `T5_REPLAY_FILE` or `T5_REPLAY_LIVE` excludes the option. Active netplay,

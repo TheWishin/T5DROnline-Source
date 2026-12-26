@@ -56,7 +56,7 @@ file's `values`, OpenRecomp's setting id).
 | `notify`, `notify_sound`, `notify_voice`, `notify_sound_name`, `notify_challenge_sound`, `notify_challenge_sound_name` | match / challenge sounds | no | shared (the chosen WAV itself stays in the T5DR folder) |
 | `replays`, `replay_dir`, `replay_names` | replays | yes | shared |
 | `spectators`, `spectators_ranked`, `auto_spectate`, `auto_watch_table` | spectating | the first three | shared |
-| `unlock_stages`, `unlock_items`, `unlock_jinpachi` | offline unlocks | the first two | shared |
+| `unlock_stages`, `unlock_items`, `unlock_jinpachi`, `arcade_t5_stages` | offline unlocks | the first two | shared |
 | `nickname`, `router_ports`, `discord_presence`, `discord_app_id` | online | name | shared |
 | `extra_env`, `low_priority` | extra game settings, build priority | no | shared |
 | `settings_version` | which defaults the values were saved under | no | shared |

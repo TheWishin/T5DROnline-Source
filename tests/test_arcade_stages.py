@@ -36,7 +36,7 @@ class StagePolicy(unittest.TestCase):
             result = subprocess.run([exe], cwd=d, capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertRegex(result.stdout, r"(?m)^PASS \d+ checks$")
-            for label in ("offline gate ok", "table bounds and no repeat ok", "final boss ok",
+            for label in ("offline gate ok", "single-human gate ok", "table bounds and no repeat ok", "final boss ok",
                           "unknown opponents ok"):
                 self.assertIn(label, result.stdout)
             print(result.stdout.strip())
@@ -56,7 +56,20 @@ class RuntimeBoundary(unittest.TestCase):
             self.assertIn(guard, gate)
         setup = self.source.split("void h_setup(", 1)[1].split("void h_music(", 1)[0]
         self.assertLess(setup.index("blocked()"), setup.index("df::wr32("))
-        self.assertRegex(setup, re.compile(r"if\s*\(blocked\(\).*?return;", re.S))
+        self.assertRegex(setup, re.compile(r"if\s*\(blocked\(\)\).*?return;", re.S))
+
+    def test_only_one_human_reaches_stage_writes_or_retry_bookkeeping(self):
+        setup = self.source.split("void h_setup(", 1)[1].split("void h_music(", 1)[0]
+        self.assertIn("const uint32_t humans = df::rd8(run + 0x24);", setup)
+        guard = setup.index("if (!arcade::single_human(humans))")
+        end = setup.index("if (blocked()) return;", guard)
+        self.assertIn("return;", setup[guard:end])
+        self.assertIn("stage and retry state unchanged", setup[guard:end])
+        # The gate precedes even opponent/retry reads and the session latch.
+        self.assertLess(guard, setup.index("blocked()"))
+        for later in ("run + 0x27", "const bool retry", "df::wr32(",
+                      "g_previous =", "++g_serial", "g_run =", "g_stage ="):
+            self.assertLess(end, setup.index(later))
 
     def test_unsupported_programs_are_disabled_before_installing_hooks(self):
         install = self.source.split('extern "C" void t5_arcade_install(', 1)[1]

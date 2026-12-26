@@ -47,6 +47,10 @@ int main()
     }
     puts("offline gate ok");
 
+    for (unsigned humans : {0u, 1u, 2u, 3u})
+        CHECK(arcade::single_human(humans) == (humans == 1));
+    puts("single-human gate ok");
+
     // Every regular opponent and every normal DR stage produces an original
     // stage. Varying the prior stage exercises collisions in shared homes.
     for (int opponent = 0; opponent < 35; ++opponent) {

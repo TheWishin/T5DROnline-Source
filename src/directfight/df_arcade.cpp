@@ -48,8 +48,19 @@ void h_setup(ppu_context* ctx)
 {
     const uint32_t run = (uint32_t)ctx->gpr[4];
     o_setup(ctx);
-    if (blocked() || !run || !vm_base || (uint32_t)ctx->gpr[3] != 1 ||
+    if (!run || !vm_base || (uint32_t)ctx->gpr[3] != 1 ||
         df::rd32(T5A(0x1008EBAC)) != 0 || df::rd32(T5A(0x1008F074)) != 3) return;
+    // Both programs retain the human-count byte at +0x24. A challenger keeps
+    // game type 0, but has no CPU opponent; leave the interrupted ladder's
+    // stage/retry memory intact until its one-human fight resumes.
+    const uint32_t humans = df::rd8(run + 0x24);
+    if (!arcade::single_human(humans)) {
+        if (g_trace || g_enabled)
+            df::note("arcade-t5: ignored setup run 0x%08X humans %u (requires exactly one human); stage and retry state unchanged",
+                     run, humans);
+        return;
+    }
+    if (blocked()) return;
     const uint32_t cpu = df::rd8(run + 0x27);
     if (cpu > 1) return;
     // The fixed live fighter blocks are populated later by loading. Use the

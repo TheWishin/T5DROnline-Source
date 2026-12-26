@@ -43,7 +43,8 @@ class LauncherIntegration(unittest.TestCase):
                   "ON_OFF_MODES", "GRAPHICS", "TRAINING_MODES", "TRAINING_POS", "PRACTICE_DUMMY", "PRACTICE_WAKEUP",
                   "DISPLAY_MODES", "TRUE_43", "TRUE_43_ONLINE", "PICTURE_FORMATS", "WINDOW_SIZE_MIN", "WINDOW_SIZE_MAX",
                   "MATCH_SOUNDS", "ONLINE_FEELS", "CHALLENGE_SOUNDS"}
-        namespace = {"N_": lambda text: text, "SETTINGS_FILE": "unused", "json": json}
+        namespace = {"N_": lambda text: text, "SETTINGS_FILE": "unused", "json": json,
+                     "recomp_data": lambda: None}
         for node in tree.body:
             if (isinstance(node, ast.Assign) and any(
                     isinstance(target, ast.Name) and target.id in tables for target in node.targets)) or (

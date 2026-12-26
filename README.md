@@ -18,6 +18,8 @@ connection, 26 ms ping, 60 fps). Please end matches normally, not with Alt+F4.
 <!-- players:start -->
 Found a bug? Please report it (see "Bug reports" below).
 
+Also works with RecompLauncher (a launcher by another team).
+
 Deutsch: `docs\README.de.md` in this folder.
 
 **Languages:** the launcher speaks English, Deutsch, Español, 한국어, 日本語, Português (Brasil)

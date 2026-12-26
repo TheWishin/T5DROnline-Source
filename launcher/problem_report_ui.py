@@ -173,8 +173,7 @@ class ReportDialog:
         row = ttk.Frame(b)
         row.grid(row=7, column=0, sticky="we", pady=(6, 10))
         self.send_btn = ttk.Button(row, text=t("Send to the developer"), command=self.send, default="active")
-        self.save_btn = ttk.Button(row, text=t("Save on the Desktop instead") if self.sender else
-                                   t("Save report on the Desktop"), command=self.save)
+        self.save_btn = ttk.Button(row, text=self._save_label(), command=self.save)
         self.cancel_btn = ttk.Button(row, text=t("Cancel"), command=self.close)
         if self.sender is not None:
             self.send_btn.pack(side="left")
@@ -210,10 +209,17 @@ class ReportDialog:
         ttk.Label(b, wraplength=600, justify="left", text=t(PRIVACY)).grid(row=10, column=0, sticky="w", pady=(8, 0))
         self._total()
 
+    def _save_label(self, save_only=False):
+        if os.environ.get("RECOMPLAUNCHER_DATA"):
+            return t("Save report in the reports folder")
+        return t("Save on the Desktop instead") if self.sender and not save_only else t("Save report on the Desktop")
+
     def _lead(self):
         if self.sender is not None:
             return t("Press Send: your logs and settings go straight to the developer. Or save the zip and send it "
                      "yourself.")
+        if os.environ.get("RECOMPLAUNCHER_DATA"):
+            return t("The zip with your logs and settings will be saved in {folder}.", folder=self.dest_dir)
         return t("This makes one zip file on your Desktop with the logs and settings that help to find the "
                  "problem. Send the zip to the person who gave you the game, or attach it to an issue.")
 
@@ -263,7 +269,7 @@ class ReportDialog:
         self.send_btn.pack_forget()
         self.notice.grid_remove()
         self.contact_row.grid_remove()
-        self.save_btn.configure(text=t("Save report on the Desktop"))
+        self.save_btn.configure(text=self._save_label(save_only=True))
         self.save_btn.focus_set()
         self.lead.configure(text=why)
 

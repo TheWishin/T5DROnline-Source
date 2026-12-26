@@ -69,6 +69,31 @@ OPENRECOMP_URL = "https://github.com/TheWishin/OpenRecomp-FGC/releases"
 _log_lock = threading.Lock()
 
 
+def recomp_data():
+    """RecompLauncher owns this copy. Fall back inside the install even if its data path is missing."""
+    if os.environ.get("RECOMPLAUNCHER") == "1":
+        return os.path.abspath(os.environ.get("RECOMPLAUNCHER_DATA") or os.path.join(ROOT, "recompdata"))
+    return None
+
+
+def configure_recomplauncher():
+    """Call before Tk starts. Children inherit the same private paths, including after a language change."""
+    data = recomp_data()
+    if not data:
+        return
+    tmp = os.path.join(data, "cache", "tmp")
+    os.makedirs(tmp, exist_ok=True)
+    os.environ.update(RECOMPLAUNCHER_DATA=data, T5_SETTINGS_DIR=data, T5_ONLINE_DIR=data,
+                      PS3_CLIPS_DIR=os.path.join(data, "clips"),
+                      T5_UI_CACHE=os.path.join(data, "cache"), TEMP=tmp, TMP=tmp, TMPDIR=tmp)
+    tempfile.tempdir = tmp
+    os.environ.pop("T5DR_PLAYTIME_FILE", None)
+    os.environ.pop("PS3_SAVEDATA_DIR", None)
+    for name in ("PS3_FRAMELOG", "PS3_LATENCY_LOG", "T5_TRAINING_LOG"):
+        if os.environ.get(name) and not writable_location(os.environ[name]):
+            os.environ.pop(name)
+
+
 def log(msg, path=None):
     """Add one timestamped line to launcher.log. Never raises: a full disk must not stop the launcher."""
     path = path or LAUNCHER_LOG
@@ -222,6 +247,12 @@ def _under(path, parent):
         return False
 
 
+def writable_location(path):
+    """Keep even custom output paths in the managed copy, before making a write probe."""
+    data = recomp_data()
+    return not data or _under(path, ROOT) or _under(path, data)
+
+
 def shared_settings_refusal(environ=None):
     """Why this process must not use the player's own settings folder (%APPDATA%/T5DROnline), or None for a
     launcher a player started from an installed folder. A folder named by T5_SETTINGS_DIR / T5_ONLINE_DIR is never
@@ -250,6 +281,8 @@ def shared_settings_dir():
     """The folder of the settings both launchers share, or None when this process must not use it: switched off
     (T5_SETTINGS_SHARED=0), or it is not a player's launcher and did not say where its own folder is
     (shared_settings_refusal: never the player's real file)."""
+    if recomp_data():
+        return recomp_data()
     if os.environ.get("T5_SETTINGS_SHARED") == "0":
         return None
     if not (os.environ.get("T5_SETTINGS_DIR") or os.environ.get("T5_ONLINE_DIR")):
@@ -296,7 +329,13 @@ class Settings(dict):
         if self["internal_res"] not in INTERNAL_RES:
             self["internal_res"] = "native"
         version = saved.get("settings_version") if isinstance(saved, dict) else SETTINGS_VERSION
-        if not isinstance(version, int) or version < 1:
+        if recomp_data():
+            # RecompLauncher edits this flat file, including before the very first run.
+            # It has no legacy version or internal_res_set flag. Honour even an explicit Native.
+            if self._local and "internal_res" in self._local:
+                self["internal_res_set"] = True
+            self["out"] = ""
+        elif not isinstance(version, int) or version < 1:
             # A launcher.json of 1.1.3 or older stores every default, so its "on" / "native" were not chosen:
             # Stage blur / glow goes Off once (On, chosen in Settings, stays from then on), and only a step
             # other than Native was the player's own choice (Auto on integrated graphics replaces the default).
@@ -396,6 +435,13 @@ class Settings(dict):
         merged = dict(saved or {})
         merged.update({k: v for k, v in result.values.items() if k in DEFAULTS})
         self._had = frozenset(merged)
+        if recomp_data() and saved:
+            # A restore to a new install or two writes with the same timestamp must not
+            # let an older mirror override the file RecompLauncher just edited.
+            for key in ("internal_res", "display", "stage_blur", "power_saving", "language"):
+                if key in saved and merged.get(key) != saved[key]:
+                    merged[key] = saved[key]
+                    self._had = self._had.difference((key,))
         return merged
 
     def _sync_log(self):
@@ -472,7 +518,7 @@ class Settings(dict):
             try:
                 settings_folder = os.path.dirname(os.path.abspath(self.path))
                 folder = os.path.abspath(os.path.join(settings_folder, selected))
-                if _replay_folder_writable(folder):
+                if writable_location(folder) and _replay_folder_writable(folder):
                     return folder, ""
             except (OSError, ValueError):
                 pass
@@ -596,6 +642,16 @@ class Settings(dict):
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
                 env_set(env, k.strip(), v.strip())
+        if recomp_data():
+            env["PS3_CONTROLS"] = os.path.join(self.out_dir, "controls.ini")
+            env["PS3_CLIPS_DIR"] = os.path.join(recomp_data(), "clips")
+            env["T5_PRACTICE_DIR"] = os.path.join(self.out_dir, "practice")
+            env["T5_RB_COST_FILE"] = os.path.join(self.out_dir, "rb_cost.txt")
+            for key in ("PS3_SAVEDATA_DIR", "PS3_HDD0_ROOT", "PS3_VFS_ROOT"):
+                env.pop(key, None)  # run_game supplies the built game's own paths
+            for key in ("PS3_FRAMELOG", "PS3_LATENCY_LOG", "T5_TRAINING_LOG"):
+                if env.get(key) and not writable_location(os.path.join(self.out_dir, env[key])):
+                    env.pop(key)
         # One folder for recording, the Replays tab and problem reports. Extra settings cannot send
         # recordings somewhere the launcher cannot find; recording Off also removes an old override.
         if self["replays"]:
@@ -2589,6 +2645,8 @@ def wine_host_dirs():
 def desktop_dir():
     """The Desktop folder (also when OneDrive or the player moved it), else the home folder. Under Wine / Proton
     the Linux Desktop (else the Linux home): the prefix's Desktop is hidden inside steamapps/compatdata."""
+    if recomp_data():
+        return os.path.join(recomp_data(), "reports")
     if run_game.under_wine():
         home = run_game.wine_home()
         if home:

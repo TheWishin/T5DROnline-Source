@@ -10,6 +10,17 @@ Same keys and groups as i18n_de.py; tests/test_i18n.py and tools/i18n_extract.py
 """
 
 MESSAGES = {
+    "Press Ctrl+F10 or hold SELECT + R3 for 1 second to save an MP4 to {folder}. "
+    "Includes game sound only. Disabled while power saving is on. Windows only.":
+        "Ctrl+F10を押すか、SELECT + R3を1秒間押し続けると、{folder}にMP4を保存します。ゲーム音声のみを含みます。省電力モードでは無効です。Windowsのみ対応。",
+    "RecompLauncher updates this copy":
+        "このコピーは RecompLauncher が更新します",
+    "Use the login saved on this PC for {name} on {server} in this copy?":
+        "この PC に保存された {server} での {name} のログイン情報をこのコピーでも使用しますか？",
+    "Save report in the reports folder":
+        "reports フォルダーにレポートを保存",
+    "The zip with your logs and settings will be saved in {folder}.":
+        "ログと設定を含む ZIP ファイルを {folder} に保存します。",
     "Arcade Mode with the Tekken 5 stages":
         "鉄拳5のステージでアーケードモードをプレイ",
     "OpenRecomp-FGC is open: you can be online in one launcher at a time.":

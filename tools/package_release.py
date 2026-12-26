@@ -43,7 +43,7 @@ What goes in:
   toolchain/llvm/          (--llvm) clang-cl + lld-link + clang's headers: the player's PC
                            compiles the game DLL with these (tools/build_game_dll.py)
   runtime/                 (--prebuilt-host) t5dr.exe + t5dr.lib, the runtime without game code
-  LICENSES/, README.txt, release.json
+  LICENSES/, README.txt, release.json, recomplauncher.json (Windows)
   (left out of deps/ps3recomp, python/tcl and toolchain/llvm: whatever trim_reason names -- TRIM_RULES, TRIM_ALWAYS)
 
 Code signing (docs/RELEASING.md "Code signing"): the release workflow signs T5DR Online.exe and
@@ -308,6 +308,17 @@ def add_our_files(stage):
     for g in OUR_GLOBS:
         for src in sorted(glob.glob(os.path.join(ROOT, g))):
             copy(src, os.path.join(stage, os.path.relpath(src, ROOT)))
+
+
+def add_recomplauncher(stage, version):
+    """Easy Setup for the Windows zip. Format 1 has a display name but no version field."""
+    with open(os.path.join(ROOT, "recomplauncher.json"), encoding="utf-8") as f:
+        manifest = json.load(f)
+    manifest["name"] += f" {version}"
+    with open(os.path.join(stage, "recomplauncher.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    copy(os.path.join(ROOT, "tools", "recomp_prepare.py"), os.path.join(stage, "tools", "recomp_prepare.py"))
 
 
 def strip_pkg_keys(path):
@@ -1518,6 +1529,7 @@ def main():
             add_macos_files(stage)                 # hook slots + T5DR Online.command (no Windows starter)
             stub = None
         else:
+            add_recomplauncher(stage, version)
             stub = build_stub(stage, clang, version, a.stub_compiler, a.stub_variant)
         if not stub and a.release:
             fail("--release needs the native starter T5DR Online.exe (MSVC or clang-cl)")

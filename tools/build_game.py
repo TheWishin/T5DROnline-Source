@@ -463,15 +463,19 @@ def pkg_peek(path, want=("PARAM.SFO", "EBOOT.BIN"), limit=1 << 16, deps=None, ke
         return None
 
 
-def package_facts(path, deps=None, keys=None):
+def package_facts(path, deps=None, keys=None, include_header=False):
     """What a package says about itself before anything is unpacked: {"title", "title_id", "version" (PARAM.SFO),
     "program" (the content ID of its program, whose license it needs)}, or None when it cannot be read that way."""
     files = pkg_peek(path, deps=deps, keys=keys)
     if not files:
         return None
     s = parse_sfo(files.get("PARAM.SFO", b""))
-    return {"title": s.get("TITLE", "?"), "title_id": s.get("TITLE_ID", "?"), "version": sfo_version(s),
-            "program": self_content_id(files.get("EBOOT.BIN", b"")), "sfo": s}
+    header = files.get("EBOOT.BIN", b"")
+    facts = {"title": s.get("TITLE", "?"), "title_id": s.get("TITLE_ID", "?"), "version": sfo_version(s),
+             "program": self_content_id(header), "sfo": s}
+    if include_header:
+        facts["header"] = header
+    return facts
 
 
 def keys_env():
@@ -1549,6 +1553,13 @@ def main():
     try:
         for step in STEPS:
             if step in a.steps:
+                # Easy Setup can terminate the entire process tree at any instruction.
+                # Journal the step before it touches any files, not when the parent reads stdout.
+                if os.environ.get("T5_RECOMP_PREPARE") == "1":
+                    marker = os.path.join(P.out, ".prepare-step")
+                    with open(marker + ".tmp", "w", encoding="ascii") as f:
+                        f.write(step)
+                    os.replace(marker + ".tmp", marker)
                 print(f"[{step}]", flush=True)
                 t0 = time.time()
                 globals()["step_" + step](a)

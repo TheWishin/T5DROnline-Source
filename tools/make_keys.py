@@ -62,8 +62,12 @@ def main():
     c = read(a.source, "key_vault.cpp")
 
     lines = []
-    for n in NAMED:
+    # The free-licence edition (EU Online 02.00) uses this additional
+    # named entry. Older local sources still work for the other editions.
+    for n in NAMED + ["NP_KLIC_FREE"]:
         m = re.search(r"constexpr u8 %s\[0x10\] = \{([^}]*)\}" % n, h)
+        if not m and n == "NP_KLIC_FREE":
+            continue
         if not m:
             sys.exit(f"{n} not found in key_vault.h")
         lines.append("%s=%s" % (n, "".join(re.findall(r"0x([0-9A-Fa-f]{2})", m.group(1))).upper()))

@@ -6,6 +6,7 @@ import ctypes
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -103,6 +104,16 @@ class GameLog(unittest.TestCase):
             cmd = ([sys.executable, "-c", "print('[fps] 60.0 (game)')"], dict(os.environ, RSX_VERTEX_THREADS="0",
                                                                           PS3_LWM_FAST="0"), d)
             logged = []
+            tail_finished = threading.Event()
+            tail = g._tail
+
+            def read_tail():
+                try:
+                    tail()
+                finally:
+                    tail_finished.set()
+
+            g._tail = read_tail
             with mock.patch.object(core.run_game, "under_wine", lambda: info), \
                     mock.patch.object(core.run_game, "game_command", lambda out, env: cmd), \
                     mock.patch.object(core, "log", logged.append):
@@ -111,9 +122,9 @@ class GameLog(unittest.TestCase):
                 end = time.monotonic() + 10
                 while g.fps is None and time.monotonic() < end:
                     time.sleep(0.05)
+                self.assertTrue(tail_finished.wait(10), "the game-log reader did not finish")
             with open(g.log_path, encoding="utf-8") as f:
                 lines = f.read().splitlines()
-            time.sleep(0.3)                                    # (the tail thread lets go of the log)
         self.assertEqual(lines[0], "[wine] Wine 10.0 Proton: proton-cachyos-slr on Linux 6.17 -- "
                                    "RSX_VERTEX_THREADS=0, PS3_LWM_FAST=0")
         self.assertEqual(lines[1], "[fps] 60.0 (game)")          # the game's own output follows it

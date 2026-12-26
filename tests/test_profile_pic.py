@@ -18,6 +18,7 @@ import textwrap
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -31,8 +32,9 @@ from t5lobby import picfmt  # noqa: E402
 FAKE_GAME = textwrap.dedent('''
     import os, sys, time
     env = os.environ
-    with open("fake_pid.txt", "w") as f:
+    with open("fake_pid.txt.tmp", "w") as f:
         f.write(str(os.getpid()))
+    os.replace("fake_pid.txt.tmp", "fake_pid.txt")
     with open("fake_env.txt", "a") as f:
         f.write(repr({k: v for k, v in env.items() if k.startswith(("T5_", "PS3_", "RSX_", "LD_"))}) + "\\n")
     mode = env.get("FAKE_MODE", "")
@@ -67,8 +69,7 @@ FAKE_GAME = textwrap.dedent('''
     req = env["RSX_TEST_BB_SHOT"]
     w, h = 160, 90
     n = 0
-    t_end = time.time() + 30
-    while time.time() < t_end:
+    while True:                                    # the capture owner ends this stand-in
         if os.path.exists(req):
             out = open(req).read().strip()
             os.remove(req)
@@ -198,7 +199,9 @@ class RefreshTest(Case):
         for e in envs:
             self.assertFalse({"T5_NET_MODE", "T5_CTL_DIR", "T5_REPLAY_DIR", "T5_FIGHT_FILE"} & set(e))
             self.assertTrue(e["PS3_SAVEDATA_DIR"].startswith("./profile-pics/work/"))
-            self.assertEqual(e["T5_COSTUME_SAVE"], "profile-pics/work/SYS-DATA")
+            self.assertRegex(e["T5_COSTUME_SAVE"], r"^profile-pics/work/capture-[^/]+/SYS-DATA$")
+        self.assertEqual(len({e["T5_COSTUME_SAVE"] for e in envs}), 2,
+                         "each capture gets its own save copy, even if previous files remain held")
         self.assertEqual(hashlib.sha256(open(self.save, "rb").read()).hexdigest(), before)   # the save: untouched
         self.assertFalse(os.path.exists(os.path.join(self.out, "profile-pics", "work")))     # nothing left behind
         self.assertEqual(sorted(os.listdir(os.path.join(self.out, "profile-pics"))), ["index.json", "kazuya-2.png"])
@@ -223,8 +226,42 @@ class RefreshTest(Case):
     def test_two_costumes(self):
         self.write_save({14: {1: (2, None), 2: (3, 1)}})
         r = self.refresh()
-        self.assertEqual((r["state"], r["ran"], [k for k, _ in r["pics"]]), ("ok", 2, [1, 2]))
+        self.assertEqual((r["state"], r["ran"], [k for k, _ in r["pics"]]), ("ok", 2, [1, 2]), r.get("error"))
         self.assertNotEqual(r["pics"][0][1], r["pics"][1][1])
+
+    def test_request_is_invisible_until_the_path_is_complete(self):
+        """A poll between open and write must never see an empty request."""
+        self.write_save({14: {1: (2, None)}})
+        real_open = open
+        observed = []
+        case = self
+
+        class RequestWriter:
+            def __init__(self, f, request):
+                self.f, self.request = f, request
+
+            def __enter__(self):
+                # Poll independently before the producer writes or closes it.
+                reader = threading.Thread(target=lambda: observed.append(os.path.exists(self.request)))
+                reader.start()
+                reader.join(10)
+                case.assertFalse(reader.is_alive())
+                case.assertFalse(observed[-1], "the game can consume an incomplete request")
+                return self.f
+
+            def __exit__(self, *args):
+                return self.f.__exit__(*args)
+
+        def checking_open(path, mode="r", *args, **kw):
+            f = real_open(path, mode, *args, **kw)
+            if mode == "w" and os.path.basename(path) in ("shot.req", "shot.req.tmp"):
+                return RequestWriter(f, os.path.join(os.path.dirname(path), "shot.req"))
+            return f
+
+        with mock.patch.object(pp, "open", checking_open, create=True):
+            r = self.refresh()
+        self.assertEqual((r["state"], [k for k, _ in r["pics"]]), ("ok", [1]), r.get("error"))
+        self.assertEqual(observed, [False] * 4)
 
     def test_not_customized_no_picture(self):
         self.write_save({20: {1: (9, None)}})
@@ -235,7 +272,7 @@ class RefreshTest(Case):
         # customized later: taken
         self.write_save({14: {1: (2, None)}})
         r = self.refresh()
-        self.assertEqual((r["state"], [k for k, _ in r["pics"]]), ("ok", [1]))
+        self.assertEqual((r["state"], [k for k, _ in r["pics"]]), ("ok", [1]), r.get("error"))
 
     def test_costume_no_button_reaches(self):
         self.write_save({14: {3: (2, None)}})              # the stand-in's buttons give costumes 1 and 2 only
@@ -290,6 +327,27 @@ class RefreshTest(Case):
         r = self.refresh()
         self.assertEqual((r["state"], r["ran"]), ("ok", 1))
 
+    def test_previous_capture_files_still_held_are_not_overwritten(self):
+        self.write_save({14: {1: (2, None), 2: (3, 1)}})
+        work = os.path.join(self.out, "profile-pics", "work")
+        os.makedirs(work)
+        retained = os.path.join(work, "SYS-DATA")
+        with open(retained, "wb") as f:
+            f.write(b"previous capture held by scanner")
+        copyfile = pp.shutil.copyfile
+
+        def deny_overwriting_retained_file(src, dst, *args, **kw):
+            if dst == retained:
+                raise PermissionError("the scanner still holds the previous save copy")
+            return copyfile(src, dst, *args, **kw)
+
+        with mock.patch.object(pp.shutil, "rmtree"), \
+                mock.patch.object(pp.shutil, "copyfile", deny_overwriting_retained_file):
+            r = self.refresh()
+        self.assertEqual((r["state"], r["ran"], [k for k, _ in r["pics"]]), ("ok", 2, [1, 2]), r.get("error"))
+        with open(retained, "rb") as f:
+            self.assertEqual(f.read(), b"previous capture held by scanner")
+
     def test_stop(self):
         self.mode = "hang"
         self.write_save({14: {1: (2, None)}})
@@ -315,9 +373,10 @@ class RefreshTest(Case):
 class LauncherGoneTest(Case):
     @staticmethod
     def alive(pid):
-        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"], capture_output=True,
-                             creationflags=0x08000000).stdout or b""
-        return f'"{pid}"'.encode() in out
+        # tasklist can return a stale snapshot immediately after process startup.
+        # Query the Windows process handle, as the updater already does.
+        import updater
+        return not updater.wait_for_exit(pid, 0)
 
     def test_a_killed_launcher_leaves_no_hidden_game(self):
         self.write_save({14: {1: (2, None)}})
@@ -339,7 +398,6 @@ class LauncherGoneTest(Case):
             t_end = time.monotonic() + 30
             while not os.path.exists(pid_file) and time.monotonic() < t_end:
                 time.sleep(0.1)
-            time.sleep(0.3)
             with open(pid_file) as f:
                 game = int(f.read())
             self.assertTrue(self.alive(game))
@@ -352,6 +410,7 @@ class LauncherGoneTest(Case):
         finally:
             if launcher.poll() is None:
                 launcher.kill()
+            launcher.wait(10)
         # and the next start is not held up by what that run left in the work folder
         r = self.refresh()
         self.assertEqual(r["state"], "ok")

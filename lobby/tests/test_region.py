@@ -51,7 +51,10 @@ class Base(unittest.IsolatedAsyncioTestCase):
         return p
 
     def queue(self, *players, mode="quick", waited=0.0):
-        now = time.monotonic()
+        # These tests drive match_queue(now) directly; they need no real clock.
+        # A wall-clock origin can make (now + 60) - now round just below 60,
+        # making the exact one-minute boundary assert the wrong elapsed time.
+        now = 1024.0
         for p in players:
             self.srv._enqueue(p, mode, now - waited)
         return now
@@ -101,8 +104,8 @@ class EstimateTest(Base):
         self.srv.cfg.blind_ready = True
         a = self.player("A", 150, {"usw": 25}, caps=("relays", "blind_ready"))
         b = self.player("B", 150, {"usw": 30}, caps=("relays", "blind_ready"))
-        self.queue(a, b)
-        self.assertEqual(len(self.srv.match_queue()), 1)
+        now = self.queue(a, b)
+        self.assertEqual(len(self.srv.match_queue(now)), 1)
         for p in (a, b):
             found = [m for m in p.conn.sent if m["t"] == "match_found"][0]
             self.assertEqual(found["ping"], {"ms": 55, "kind": "estimate", "known": True})

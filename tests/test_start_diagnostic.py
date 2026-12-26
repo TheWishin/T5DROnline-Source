@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 
 
@@ -26,7 +26,7 @@ class StartDiagnosticTest(unittest.TestCase):
             core = f.read()
         start = core.index("std::atomic<bool> g_no_start")
         end = core.index("/* This PC's devices", start)
-        with tempfile.TemporaryDirectory() as tmp:
+        with NativeTemporaryDirectory() as tmp:
             with open(os.path.join(tmp, "pad_into_under_test.h"), "w", encoding="utf-8") as f:
                 f.write(core[start:end])
             exe = os.path.join(tmp, "start_diagnostic_test.exe")

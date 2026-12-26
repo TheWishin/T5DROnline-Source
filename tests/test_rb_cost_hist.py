@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_always_left import build, compiler
 
 
@@ -23,7 +23,7 @@ def text(*p):
 class CostHist(unittest.TestCase):
     def test_c_unit_test_passes(self):
         vcvars, clang = compiler()
-        with tempfile.TemporaryDirectory() as d:
+        with NativeTemporaryDirectory() as d:
             exe = os.path.join(d, "rb_cost_hist_test.exe")
             build(vcvars, clang, os.path.join(ROOT, "tests", "c", "rb_cost_hist_test.cpp"), exe, "/std:c++17 /EHsc")
             r = subprocess.run([exe], capture_output=True, text=True, timeout=120)

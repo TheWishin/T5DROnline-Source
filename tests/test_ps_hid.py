@@ -19,7 +19,7 @@ import sys
 import tempfile
 import unittest
 
-from helpers import ROOT, ps3recomp_series_problem
+from helpers import ROOT, ps3recomp_series_problem, NativeTemporaryDirectory
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import ps_hid_reports as phr  # noqa: E402
@@ -139,7 +139,7 @@ class RuntimeParserTest(unittest.TestCase):
                                              if os.path.isfile(r"C:\Program Files\LLVM\bin\clang-cl.exe") else None)
         if not vcvars or not (clang or shutil.which("cl")):
             raise unittest.SkipTest("no Windows C compiler")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         exe = os.path.join(cls.tmp.name, "ps_hid_test.exe")
         inc = [os.path.join(cls.tree, *p) for p in (("libs", "input"), ("libs",), ("runtime",), ("include",))]

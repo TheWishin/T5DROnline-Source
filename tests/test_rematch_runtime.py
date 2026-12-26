@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from helpers import NativeTemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "patches/ps3recomp/0089-ingame-rematch-overlay.patch"
@@ -192,7 +193,7 @@ class RematchRuntimePatch(unittest.TestCase):
         if not compiler:
             self.skipTest("set CC to a C compiler for the standalone overlay harness")
         files = overlay_after_patch()
-        with tempfile.TemporaryDirectory() as directory:
+        with NativeTemporaryDirectory() as directory:
             work = Path(directory)
             for name in ("rsx_overlay.c", "rsx_overlay.h"):
                 (work / name).write_text(files[f"libs/video/{name}"], encoding="utf-8")
@@ -219,7 +220,7 @@ class RematchTapRuntime(unittest.TestCase):
             self.skipTest("requires the patched runtime, clang-cl and Visual Studio build tools")
         header = Path(tree, "libs/input/pad_host.h").read_text(encoding="utf-8")
         self.assertIn("PADH_READER_UI", header, "prepare the runtime through patch 0116")
-        with tempfile.TemporaryDirectory() as directory:
+        with NativeTemporaryDirectory() as directory:
             executable = os.path.join(directory, "rematch_ui_tap_test.exe")
             source = ROOT / "tests/c/rematch_ui_tap_test.c"
             includes = " ".join(f'/I "{Path(tree, *p)}"' for p in

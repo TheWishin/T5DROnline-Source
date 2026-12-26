@@ -19,7 +19,7 @@ import sys
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_training import code_only, find_vcvars
 
 for _sub in ("launcher", "lobby"):
@@ -42,7 +42,7 @@ class ButtonNamesLogicTest(unittest.TestCase):
                                              if os.path.isfile(r"C:\Program Files\LLVM\bin\clang-cl.exe") else None)
         if not vcvars or not (clang or shutil.which("cl")):
             raise unittest.SkipTest("no Windows C compiler")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         exe = os.path.join(cls.tmp.name, "button_names_test.exe")
         cc = f'"{clang}"' if clang else "cl"

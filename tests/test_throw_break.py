@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 
 
@@ -19,7 +19,7 @@ class ThrowBreakRuleTest(unittest.TestCase):
         clang = shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe"
         if not vcvars or not os.path.isfile(clang):
             self.skipTest("no clang-cl / Visual Studio build tools")
-        with tempfile.TemporaryDirectory() as tmp:
+        with NativeTemporaryDirectory() as tmp:
             exe = os.path.join(tmp, "throw_break_test.exe")
             obj = os.path.join(tmp, "throw_break_test.obj")
             src = os.path.join(ROOT, "tests", "c", "throw_break_test.cpp")

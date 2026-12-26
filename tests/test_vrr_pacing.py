@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from helpers import NativeTemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "patches/ps3recomp/0103-vrr-pacing.patch"
@@ -72,7 +73,7 @@ class FakeClockAndOS(unittest.TestCase):
 
     def compile_and_check(self, source, header, fake_os=False):
         patch = PATCH.read_text(encoding="utf-8")
-        with tempfile.TemporaryDirectory() as d:
+        with NativeTemporaryDirectory() as d:
             tmp = Path(d)
             (tmp / header).write_text(added_file(patch, "runtime/platform/" + header), encoding="utf-8")
             exe = tmp / ("vrr-test.exe" if os.name == "nt" else "vrr-test")

@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 
 def read(*parts):
@@ -19,7 +19,7 @@ class Policy(unittest.TestCase):
     def test_native_policy(self):
         from test_always_left import compiler, build
         vcvars, clang = compiler()
-        with tempfile.TemporaryDirectory() as directory:
+        with NativeTemporaryDirectory() as directory:
             exe = os.path.join(directory, "rollback_feel_test.exe")
             build(vcvars, clang, os.path.join(ROOT, "tests", "c", "rollback_feel_test.cpp"), exe, "/std:c++17 /EHsc")
             result = subprocess.run([exe], capture_output=True, text=True, timeout=30)
@@ -102,7 +102,7 @@ class Line(unittest.TestCase):
         if not git:
             self.skipTest("git is needed to apply the patches")
         patches = sorted(p for p in os.listdir(os.path.join(ROOT, "patches", "ps3recomp")) if p.endswith(".patch"))
-        with tempfile.TemporaryDirectory() as d:
+        with NativeTemporaryDirectory() as d:
             subprocess.run([git, "init", "-q", d], check=True)
             for name in patches:
                 text = read("patches", "ps3recomp", name)

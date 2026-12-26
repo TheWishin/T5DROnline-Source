@@ -150,17 +150,24 @@ class CacheTest(unittest.TestCase):
                 mock.patch.object(fa, "portrait", return_value=solid):
             faces.prepare([64], out_dir=self.tmp.name, after=root.after)
             faces.prepare([80], out_dir=self.tmp.name, after=root.after)
-            end = time.time() + 20
+            end = time.monotonic() + 20
+            image_ready = False
 
             def check():           # (a call from another thread reaches Tk only while mainloop runs)
-                if (faces.has(64) and faces.has(80)) or time.time() > end:
+                nonlocal image_ready
+                # Published sizes do not mean the worker is idle or Tk can read a PNG yet (a scanner may
+                # briefly hold it). Keep Tk processing callbacks until the observable picture is ready.
+                image_ready = (faces.has(64) and faces.has(80) and not faces.busy and bool(heard)
+                               and faces.image(root, 5, 64) is not None)
+                if image_ready or time.monotonic() > end:
                     root.quit()
                 else:
                     root.after(20, check)
             root.after(20, check)
             root.mainloop()
-        self.assertTrue(faces.has(64) and faces.has(80), (heard, faces.failed))
-        self.assertIsNotNone(faces.image(root, 5, 64))
+        state = (heard, faces.failed, faces.busy, image_ready)
+        self.assertTrue(faces.has(64) and faces.has(80), state)
+        self.assertIsNotNone(faces.image(root, 5, 64), state)
         self.assertTrue(heard)
         self.assertFalse(faces.busy)
 

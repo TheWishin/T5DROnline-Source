@@ -13,7 +13,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 
 
@@ -30,7 +30,7 @@ class LiveImmediates(unittest.TestCase):
         spec.loader.exec_module(cls.lifter)
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = NativeTemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.folder = Path(self.tmp.name)
 

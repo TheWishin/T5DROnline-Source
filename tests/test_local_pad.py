@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 
 LLVM = r"C:\Program Files\LLVM"
@@ -25,7 +25,7 @@ class LocalPadTest(unittest.TestCase):
                                              if os.path.isfile(os.path.join(LLVM, "bin", "clang-cl.exe")) else None)
         if not vcvars or not clang:
             raise unittest.SkipTest("no clang-cl / Visual Studio build tools")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         exe = os.path.join(cls.tmp.name, "local_pad_test.exe")
         src = os.path.join(ROOT, "tests", "c", "local_pad_test.cpp")

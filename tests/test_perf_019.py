@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from helpers import NativeTemporaryDirectory
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PATCH = os.path.join(ROOT, "patches", "ps3recomp", "0127-tier1-mask-check.patch")
@@ -47,7 +48,7 @@ class TexMask(unittest.TestCase):
         clang = shutil.which("clang-cl") or (llvm if os.path.isfile(llvm) else None)
         if not vcvars or not (clang or shutil.which("cl")):
             raise unittest.SkipTest("no Windows C compiler")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         exe = os.path.join(cls.tmp.name, "fp_tex_mask_test.exe")
         inc = [os.path.join(cls.tree, *p) for p in (("libs", "video"), ("libs",), ("runtime",), ("include",))]

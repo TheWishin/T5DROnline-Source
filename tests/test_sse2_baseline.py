@@ -17,7 +17,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT, load_tool
+from helpers import ROOT, load_tool, NativeTemporaryDirectory
 
 PATCH = os.path.join(ROOT, "patches", "ps3recomp", "0126-sse2-baseline.patch")
 ABOVE_SSE2 = re.compile(r"_mm_(shuffle_epi8|blendv_\w+|blend_\w+|abs_ep\w+|cmpeq_epi64|test[czn]\w*|alignr\w+|round_\w+|"
@@ -115,7 +115,7 @@ class Bits(unittest.TestCase):
                                                  if os.path.isfile(r"C:\Program Files\LLVM\bin\clang-cl.exe") else None)
         if not cls.clang:
             raise unittest.SkipTest("no clang-cl")
-        cls._td = tempfile.TemporaryDirectory()
+        cls._td = NativeTemporaryDirectory()
         cls.tmp = cls._td.name
         cls.out = {}
         for mode, define in (("exact", []), ("near", ["/DSPU_NEAR_FLOAT"]), ("fast", ["/DSPU_FAST_FLOAT"])):

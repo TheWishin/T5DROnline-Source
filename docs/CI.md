@@ -9,11 +9,11 @@ catches the breakage that can be caught without it.
 A private repository has a monthly budget of runner minutes (about 2,000 on the
 free plan) and a Windows minute counts double, so the work is in two tiers:
 
-| Job | push | pull request | by hand | Mondays 04:23 UTC (default branch) | cost |
+| Job | push | pull request | by hand | Mondays 04:23 UTC (default branch) | Windows elapsed limit / billed cap |
 |---|---|---|---|---|---|
-| `checks` -- guard + patch series + Python tool tests | yes | no (the push already ran it) | yes | yes | ~2 min |
-| `lobby` -- `lobby/tests` | no | yes | yes | yes | ~5 min (real-time windows, not CPU: 4.5 min pinned to 4 CPUs) |
-| `runtime` -- patched ps3recomp build + native tests | no | yes | yes | yes | ~3 min warm, ~8 cold |
+| `checks` -- guard + patch series + Python tool tests | yes | no (the push already ran it) | yes | yes | 60 min / 120 min |
+| `lobby` -- `lobby/tests` | no | yes | yes | yes | 30 min per part / 180 min total |
+| `runtime` -- patched ps3recomp build + native tests | no | yes | yes | yes | 60 min / 120 min |
 
 So a push to a branch gets the cheap job, and a pull request's head commit gets
 all three. Concurrency: one run per ref, a newer push cancels the older one
@@ -24,12 +24,14 @@ be started from there at any time. The release workflow is separate
 
 ## What runs
 
-Three jobs run in parallel.
+The three job types run in parallel; `lobby` expands to three Windows runners.
+Run steps default to PowerShell (`pwsh`); Git history/syntax steps explicitly use Bash.
 
-### `checks` -- game-data guard + Python tests (about 5-10 min, limit 30)
+### `checks` -- game-data guard + Python tests (limit 60 min)
 
 | Step | Catches |
 |---|---|
+| `tools/ci_llvm.ps1` | the shared LLVM version and SHA-256 pin; exports the checked compiler for subsequent steps |
 | `tools/check_no_game_data.py` | anything game-derived in the tracked files |
 | `... --history <range>` | the same in every commit of the push or PR (a file added and deleted again is still public) |
 | `py_compile` on every tracked `.py`/`.pyw` | syntax errors in tools/, tests/, launcher/, lobby/ |
@@ -47,7 +49,7 @@ option takes a Python module basename without `.py` and applies only to
 discovery; the loader skips those files before importing them as test suites.
 Other tests can still import their helpers normally. All tests still
 run once. Each invocation retains its own 900-second deadline, and an earlier
-failure is retained while later invocations run. The job retains its 30-minute
+failure is retained while later invocations run. The job retains its 60-minute
 limit. Running `python tests/ci_unittest.py -v` locally still means one discovery
 invocation with one total deadline; use the workflow's PowerShell routing block
 to reproduce its batching.
@@ -92,6 +94,21 @@ reference to the Online tab). Fixed on branch `ranked`: the tab's worker
 threads hold only a queue and the client call, never the tab or a Tk object,
 so every lobby module is required again.
 
+Native fixtures use `helpers.NativeTemporaryDirectory` for executable-bearing
+scratch folders. A native assertion, compile error or timeout still fails. Only
+Windows sharing/access-denied errors during final folder removal become a warning
+with the retained TEMP path: antivirus can keep an already-exited image open.
+Other cleanup errors still fail. Tests wait for subprocess exit before cleanup;
+thread fixtures synchronize with observable readiness/completion instead of
+assuming a worker finished during a fixed sleep.
+
+Profile-picture screenshot requests are written to a sibling temporary file,
+closed and atomically renamed to `shot.req`. The game can no longer consume an
+empty path while the producer is descheduled after opening the request. Each
+capture uses a unique subdirectory under `profile-pics/work`, so a scanner-held
+file from an earlier capture cannot block copying the next costume save. Old
+work is still cleaned up on the next capture where Windows permits deletion.
+
 ### `lobby` -- the lobby's own suite
 
 `lobby/tests`, one process per module through the same wrapper, so a module that
@@ -100,18 +117,62 @@ pinning, ranked play and match integrity, hosting, the launcher's Online tab, th
 match driver with the stub game. It starts real servers and clients and waits on
 real time windows, which is why it is not in the per-push tier.
 
+The lobby matrix runs `python tools/ci_lobby.py --shard 1` (and `2`, `3`)
+in parallel, with `fail-fast: false`. The fixed lists in `tests/lobby_shards.json`
+contain all 178 current modules (60 / 59 / 59). Before executing anything,
+**every part** compares the entire manifest with `lobby/tests/test_*.py`:
+unassigned, duplicate, stale or malformed entries fail. `tests/test_ci_lobby.py`
+explicitly adds an unassigned module and requires failure, and checks matrix/list
+agreement. New or renamed modules require updating the manifest. Each module
+still gets its own `tests/ci_unittest.py -v MODULE` process and 900-second deadline;
+failures are retained while the remaining modules run. No module is optional.
+
+Splitting reduces elapsed time, not test work billed. Windows billing is
+`2 * (ceil(T1) + ceil(T2) + ceil(T3))` minutes, with each `T` the actual runner
+job duration in minutes. Three 11-minute jobs cost 66 billed minutes. Two extra
+checkout/Python setup sequences and separate rounding add overhead. The lobby
+cap is now `3 * 30 * 2 = 180` billed minutes (previously 60, but that job could
+time out before finishing); all job types together have a 420-minute billed
+cap on a scheduled run. Actual duration and cost need a real Actions run.
+
+The local server fixture waits for synchronous database construction to finish
+before starting its existing 10-second listener-start deadline. File-backed
+SQLite schema creation can exceed that deadline under disk contention; treating
+it as a failed socket startup also left the previously stopped fixture in the
+test's teardown. Construction failures are relayed immediately, and the outer
+900-second wrapper still bounds construction. Listener startup keeps its check.
+
+Region boundary tests use an exact synthetic monotonic origin: with a real
+clock, `(now + 60) - now` can round below 60 and incorrectly expect a far pair
+to become eligible. Matchmaking code and thresholds are unchanged.
+
 ### `runtime` -- patched ps3recomp (estimate: 7-11 min cold, 4-5 min with a warm compile cache)
 
-(The same steps take under 2 min on the owner's PC at `-j 8`.)
+Local builds use `-j 4` and the coordination heavy-run lock.
 
 1. `tools/prepare_ps3recomp.py --dest deps/ps3recomp`: clones
    NoahBPeterson/ps3recomp at the commit `tools/build_game.py` pins and applies
    `patches/ps3recomp/*.patch` in name order. The first patch that does not
    apply fails the job with its name and git's reason. New patches are picked
    up automatically.
-2. MSVC environment (`ilammy/msvc-dev-cmd`), the runner's
-   `C:/Program Files/LLVM/bin/clang-cl.exe`, Ninja. `sccache` caches compiles
-   in the Actions cache (optional; the build runs without it if setup fails).
+2. Both `checks` and `runtime` call `tools/ci_llvm.ps1`, using the one version,
+   asset and SHA-256 pin in `tools/fetch_llvm.py`. That script performs the
+   checked download/extraction into the stable `build/ci-llvm` path.
+   `CLANG_CL`, `CC_CLANG_CL` and `PATH` select it for Python native harnesses,
+   CMake, native tests and the stub. `tools/fp_vectors.py` honors explicit
+   compiler variables even when a nested vcvars call changes `PATH`. The
+   fetched Clang resource tree also retains AddressSanitizer for the native
+   fixtures that use it. The image's old Clang can fail the MSVC
+   STL's `STL1000` version check. No LLVM install or CMake tree is cached.
+   The optional archive cache was omitted: there is no locally verified
+   current-Node cache action version, so this adds no new JavaScript action.
+   `tools/ci_msvc.ps1` finds x64 Build Tools with `vswhere`, calls `vcvars64.bat`
+   and exports the changed environment through `GITHUB_ENV`. This replaces
+   `ilammy/msvc-dev-cmd@v1` without guessing an action version and removes that
+   action's Node 20 dependency. Verified LLVM goes first again after vcvars
+   changes `PATH`. Ninja and CMake remain runner tools. Optional `sccache`
+   fingerprints the compiler binary and uses a stable compiler path; a setup
+   failure leaves every build check running without the cache.
 3. **Release host**: configure exactly like `package_release.py
    --prebuilt-host` (`T5DR_GAME_DLL=ON`, static CRT). It needs no lift.
    Build `ps3recomp_runtime` (every runtime file, including every file a
@@ -286,31 +347,22 @@ command is piped through `2>&1`. That wrapper alone does not mean a test failed:
 check the suite's summary and its exit code. Tests of rejected certificates,
 conflicting match results and unavailable relays also deliberately log warnings.
 
-For the lobby suite, run the following from the repository root. As described
-above, this suite starts local test servers; run it only where that is allowed.
-The `cmd.exe` redirection merges the child's output before PowerShell receives
-it. Each module gets its own process, all output stays visible, and any nonzero
-exit code makes the loop fail after the remaining modules have run:
+For the lobby suite, run the fixed parts from the repository root in three
+terminals at the same time (at most three local suite invocations). Give each
+terminal its own `OPENRECOMP_HOME`, `APPDATA`, `LOCALAPPDATA`, `TEMP` and `TMP`
+inside an ignored build folder before running. The same manifest validation and
+per-module bounded wrapper run on Actions:
 
 ```powershell
-$failedModules = @()
-Push-Location lobby/tests
-try {
-    foreach ($module in (Get-ChildItem -File -Filter test_*.py | Sort-Object Name)) {
-        Write-Output "=== $($module.Name)"
-        & cmd.exe /d /c "python ../../tests/ci_unittest.py -v $($module.BaseName) 2>&1"
-        $suiteExitCode = $LASTEXITCODE
-        if ($suiteExitCode -ne 0) {
-            $failedModules += "$($module.Name) (exit $suiteExitCode)"
-        }
-    }
-} finally {
-    Pop-Location
-}
-if ($failedModules.Count -gt 0) {
-    throw "Failed test modules: $($failedModules -join ', ')"
-}
+python tools/ci_lobby.py --shard 1
+# Other terminals: --shard 2 and --shard 3
 ```
+
+For the root suite use the workflow's discovery exclusions and three layout
+invocations. Run expensive native Tk layout walks serially on a shared local
+desktop; the other independent parts can run side by side. Keep the same
+deadlines and preserve failed/timeout logs. Save the exit status of
+every invocation; a later successful part must not hide a failure.
 
 `OK (skipped=N)` still means the executed tests passed. The wrapper lists the
 skip reasons so that missing coverage remains visible. Keep the full traceback
@@ -322,8 +374,8 @@ From a shell with the MSVC environment (`vcvars64.bat`) and LLVM on `PATH`:
 
     python tools/check_no_game_data.py --keys keys/ps3.keys
     python tests/ci_unittest.py -v
-    cd lobby/tests && for %m in (test_*.py) do python ../../tests/ci_unittest.py -v %~nm
-    cd ../..
+    python tools/ci_lobby.py --shard 1
+    rem other terminals: --shard 2 / --shard 3
     python tools/prepare_ps3recomp.py --dest build/<you>/patchcheck --source deps/ps3recomp --replace
 
     rem release host (no lift needed)
@@ -331,7 +383,7 @@ From a shell with the MSVC environment (`vcvars64.bat`) and LLVM on `PATH`:
           -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl ^
           -DPS3RECOMP_DIR=<abs>/build/<you>/patchcheck -DT5DR_GAME_DLL=ON ^
           -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DPS3RECOMP_BUILD_TESTS=ON
-    cmake --build build/<you>/ci-host --target ps3recomp_runtime t5dr sync_stress test_cond_semantics -j 8
+    cmake --build build/<you>/ci-host --target ps3recomp_runtime t5dr sync_stress test_cond_semantics -j 4
     ctest --test-dir build/<you>/ci-host/ps3recomp -E fiber_switch
     python tests/run_ps3recomp_tests.py --ps3recomp build/<you>/patchcheck --out build/<you>/native-tests
 
@@ -341,7 +393,7 @@ From a shell with the MSVC environment (`vcvars64.bat`) and LLVM on `PATH`:
           -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl ^
           -DPS3RECOMP_DIR=<abs>/build/<you>/patchcheck -DRECOMP_DIR=<abs>/build/<you>/smoke ^
           -DCMAKE_PROJECT_t5dr_INCLUDE=<abs>/tests/smoke_t5dr.cmake
-    cmake --build build/<you>/ci-smoke --target t5dr -j 8
+    cmake --build build/<you>/ci-smoke --target t5dr -j 4
 
 If other builds share the machine, check `Get-Process clang-cl` first and keep
 `-j` low.

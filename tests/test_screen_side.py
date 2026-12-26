@@ -4,14 +4,14 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_always_left import build, compiler
 
 
 class ScreenSide(unittest.TestCase):
     def test_policy_matrix(self):
         vcvars, clang = compiler()
-        with tempfile.TemporaryDirectory() as d:
+        with NativeTemporaryDirectory() as d:
             exe = os.path.join(d, "screen_side_test.exe")
             build(vcvars, clang, os.path.join(ROOT, "tests", "c", "screen_side_test.cpp"), exe,
                   "/std:c++17 /EHsc")

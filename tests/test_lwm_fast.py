@@ -17,7 +17,7 @@ import sys
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 
 PATCH = os.path.join(ROOT, "patches", "ps3recomp", "0061-game-thread-cpu.patch")
@@ -72,7 +72,7 @@ class LwmFastLock(unittest.TestCase):
         hdr = new_file_from_patch(patch_text(), "runtime/ppu/ppu_lwm_fast.h")
         if not hdr:
             raise AssertionError("patch 0061 does not add runtime/ppu/ppu_lwm_fast.h")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         with open(os.path.join(cls.tmp.name, "ppu_lwm_fast.h"), "w", encoding="utf-8") as f:
             f.write(hdr)

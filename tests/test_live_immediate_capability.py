@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 
 class LiveImmediateCapability(unittest.TestCase):
@@ -15,7 +15,7 @@ class LiveImmediateCapability(unittest.TestCase):
         cls.vcvars = find_vcvars()
         cls.clang = shutil.which("clang-cl") or r"C:\Program Files\LLVM\bin\clang-cl.exe"
         if not cls.vcvars or not os.path.isfile(cls.clang): raise unittest.SkipTest("no native compiler")
-        cls.temp = tempfile.TemporaryDirectory()
+        cls.temp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.temp.cleanup)
         cls.directory = Path(cls.temp.name)
         cls.exe = cls.directory / "live_immediates_test.exe"

@@ -34,8 +34,8 @@ class OverlayHarnessLinkLibraries(unittest.TestCase):
             "find_ps3recomp": lambda: "fake-runtime",
             "find_vcvars": lambda: "fake-vcvars.bat",
             "shutil": SimpleNamespace(which=lambda _: "fake-clang-cl"),
-            "tempfile": SimpleNamespace(TemporaryDirectory=lambda: SimpleNamespace(
-                name="fake-temporary-directory", cleanup=lambda: None)),
+            "NativeTemporaryDirectory": lambda: SimpleNamespace(
+                name="fake-temporary-directory", cleanup=lambda: None),
             "subprocess": SimpleNamespace(run=run),
             "unittest": unittest,
             "ROOT": str(ROOT),

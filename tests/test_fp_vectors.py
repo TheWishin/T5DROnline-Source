@@ -13,6 +13,8 @@ clang-cl in the MSVC environment on Windows (found through vswhere when the
 environment is not set up), clang++ elsewhere. Skipped without them.
 """
 import ctypes
+import contextlib
+import io
 import os
 import platform
 import shutil
@@ -20,11 +22,47 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
-from helpers import ROOT, PY
+from helpers import ROOT, PY, load_tool
 
 TOOL = os.path.join(ROOT, "tools", "fp_vectors.py")
 REF = os.path.join(ROOT, "tests", "data", "fp_vectors_x64.txt")
+
+
+class CompilerSelection(unittest.TestCase):
+    def selected_at_build(self, env, extra=()):
+        tool = load_tool("fp_vectors")
+        old = "C:/image-llvm/bin/clang-cl.exe"
+        with mock.patch.object(tool.os, "name", "nt"), \
+                mock.patch.dict(tool.os.environ, env), \
+                mock.patch.object(tool.shutil, "which", return_value=old), \
+                mock.patch.object(tool, "find_ps3recomp", return_value="fixture-tree"), \
+                mock.patch.object(tool, "generate", return_value="fixture.cpp"), \
+                mock.patch.object(tool, "build", return_value="fixture.exe") as build, \
+                mock.patch.object(tool, "run", return_value="synthetic vectors\n"), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(tool.main(["--ps3recomp", "fixture-tree", "--dump", "fadd", *extra]), 0)
+        return build.call_args.args[0]
+
+    def test_clang_cl_pin_wins_after_vcvars_reorders_path(self):
+        selected = self.selected_at_build({"CLANG_CL": "C:/checked-llvm/bin/clang-cl.exe",
+                                           "CC_CLANG_CL": "C:/legacy-pin/bin/clang-cl.exe"})
+        self.assertEqual(selected, "C:/checked-llvm/bin/clang-cl.exe")
+
+    def test_cc_clang_cl_pin_is_used_without_clang_cl(self):
+        selected = self.selected_at_build({"CLANG_CL": "", "CC_CLANG_CL": "C:/checked-llvm/bin/clang-cl.exe"})
+        self.assertEqual(selected, "C:/checked-llvm/bin/clang-cl.exe")
+
+    def test_explicit_cc_still_overrides_environment(self):
+        selected = self.selected_at_build({"CLANG_CL": "C:/checked-llvm/bin/clang-cl.exe",
+                                           "CC_CLANG_CL": "C:/legacy-pin/bin/clang-cl.exe"},
+                                          ["--cc", "C:/chosen-llvm/bin/clang-cl.exe"])
+        self.assertEqual(selected, "C:/chosen-llvm/bin/clang-cl.exe")
+
+    def test_path_fallback_remains_available_without_a_pin(self):
+        self.assertEqual(self.selected_at_build({"CLANG_CL": "", "CC_CLANG_CL": ""}),
+                         "C:/image-llvm/bin/clang-cl.exe")
 
 
 def find_ps3recomp():

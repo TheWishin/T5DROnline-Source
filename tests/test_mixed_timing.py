@@ -1,7 +1,7 @@
 """Mixed round deadlines must be exact, reversible and capability-bound."""
 import hashlib,json,os,re,shutil,subprocess,tempfile,unittest
 from pathlib import Path
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 from test_ps_hid import find_vcvars
 class MixedTiming(unittest.TestCase):
     def test_manifest_matches_runtime_sites_and_capability(self):
@@ -18,7 +18,7 @@ class MixedTiming(unittest.TestCase):
         if os.name!='nt': self.skipTest('clang-cl native fixture requires Windows')
         vc=find_vcvars();cl=shutil.which('clang-cl') or r'C:\Program Files\LLVM\bin\clang-cl.exe'
         if not vc or not os.path.isfile(cl): self.skipTest('native compiler unavailable')
-        with tempfile.TemporaryDirectory() as tmp:
+        with NativeTemporaryDirectory() as tmp:
             exe=os.path.join(tmp,'timing.exe');src=os.path.join(ROOT,'tests','c','mixed_timing_test.cpp')
             cmd=f'"{vc}" >nul 2>&1 && "{cl}" /nologo /std:c++17 /EHsc /O2 "{src}" /Fe:"{exe}" /Fo:"{tmp}\\timing.obj"'
             built=subprocess.run(f'cmd /s /c "{cmd}"',capture_output=True,text=True,timeout=120)

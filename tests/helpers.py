@@ -8,10 +8,31 @@ import hashlib
 import importlib.util
 import os
 import sys
+import tempfile
+import warnings
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(ROOT, "tools")
 PY = sys.executable
+
+
+class NativeTemporaryDirectory(tempfile.TemporaryDirectory):
+    """A native harness may pass before Windows/AV releases its image file.
+
+    Compilation and execution still have their ordinary assertions/deadlines.
+    Only a Windows sharing/access denial during housekeeping is nonfatal: report
+    the retained TEMP path for cleanup by the host's normal temporary-file policy.
+    Do not retry a whole test, wait an arbitrary interval, or hide other IO errors.
+    """
+
+    def cleanup(self):
+        try:
+            super().cleanup()
+        except PermissionError as e:
+            if os.name != "nt" or getattr(e, "winerror", None) not in (5, 32, 33):
+                raise
+            warnings.warn(f"Windows still holds native test temporary files: {self.name} ({e})",
+                          RuntimeWarning, stacklevel=2)
 
 
 def load_tool(name):

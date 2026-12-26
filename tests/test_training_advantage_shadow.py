@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 
 def read(rel):
@@ -55,7 +55,7 @@ class FakeFramesAndMemory(unittest.TestCase):
             msvc = compiler is not None
         if compiler is None:
             raise unittest.SkipTest("no C++ compiler on PATH (configure the compiler environment first)")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         cls.executables = {}
         for stem in ("advantage_shadow_test", "advantage_shadow_reader_test"):

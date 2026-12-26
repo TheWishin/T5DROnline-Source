@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import io
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -359,9 +360,20 @@ class SyntheticLift(unittest.TestCase):
 
     def test_hung_worker(self):
         log = self.check(self.lift("hang", ["--jobs", "2"], T5DR_LIFT_TEST_HANG="5", T5DR_LIFT_STALL_SECONDS="4",
-                                   T5DR_LIFT_HEARTBEAT_SECONDS="1"), ["1 of them in this process"])
+                                   T5DR_LIFT_HEARTBEAT_SECONDS="1"),
+                         ["The chunks still missing are lifted in this process instead (same result).",
+                          "400 functions lifted"])
+        # The watchdog also catches workers that have not finished startup on a
+        # busy runner. It must recover every unfinished chunk, not only chunk 5;
+        # check() still compares every output file with the complete serial lift.
+        summary = re.search(r"parallel lift: (\d+) chunks in [0-9.]+ s, (\d+) of them in this process", log)
+        self.assertIsNotNone(summary, log)
+        chunks, fallback = map(int, summary.groups())
+        self.assertEqual(chunks, 8)
+        self.assertGreaterEqual(fallback, 1)
+        self.assertLessEqual(fallback, chunks)
         self.assertRegex(log, r"(?m)^  [.][.][.] still lifting: [0-9]+ chunks left, elapsed [0-9.]+m$")
-        self.assertRegex(log, r"no chunk finished for [0-9]+ seconds [(]1 worker[(]s[)] still busy[)]")
+        self.assertRegex(log, r"no chunk finished for [0-9]+ seconds [(][12] worker[(]s[)] still busy[)]")
         self.assertNotIn("did not exit", log)
 
 

@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 
 class RematchUI(unittest.TestCase):
@@ -19,7 +19,7 @@ class RematchUI(unittest.TestCase):
                 self.skipTest("requires clang-cl and Visual Studio build tools")
         elif not compiler:
             self.skipTest("requires a C++17 compiler")
-        with tempfile.TemporaryDirectory() as directory:
+        with NativeTemporaryDirectory() as directory:
             executable = os.path.join(directory, "rematch_ui_test" + (".exe" if os.name == "nt" else ""))
             source = os.path.join(ROOT, "tests", "c", "rematch_ui_test.cpp")
             command = [compiler, "-std=c++17", "-O1", source, "-o", executable]

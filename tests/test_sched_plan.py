@@ -16,7 +16,7 @@ import sys
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 sys.path.insert(0, os.path.join(ROOT, "launcher"))
 import problem_report as report  # noqa: E402
@@ -74,7 +74,7 @@ class PlanRules(unittest.TestCase):
                                              if os.path.isfile(r"C:\Program Files\LLVM\bin\clang-cl.exe") else None)
         if not vcvars or not (clang or shutil.which("cl")):
             raise unittest.SkipTest("no Windows C compiler")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         exe = os.path.join(cls.tmp.name, "sched_plan_test.exe")
         src = os.path.join(ROOT, "tests", "c", "sched_plan_test.c")

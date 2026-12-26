@@ -19,7 +19,7 @@ import sys
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 for _sub in ("launcher", "lobby"):
     if os.path.join(ROOT, _sub) not in sys.path:
@@ -43,7 +43,7 @@ class PracticeLogicTest(unittest.TestCase):
                                              if os.path.isfile(r"C:\Program Files\LLVM\bin\clang-cl.exe") else None)
         if not vcvars or not (clang or shutil.which("cl")):
             raise unittest.SkipTest("no Windows C compiler")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         exe = os.path.join(cls.tmp.name, "practice_test.exe")
         inc = [os.path.join(cls.tree, "libs", "video"), TRAINING]

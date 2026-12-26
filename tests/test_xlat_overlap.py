@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 import unittest
 
-from helpers import ROOT
+from helpers import ROOT, NativeTemporaryDirectory
 
 PATCH = os.path.join(ROOT, "patches", "ps3recomp", "0067-xlat-overlap.patch")
 
@@ -128,7 +128,7 @@ class RecordRing(unittest.TestCase):
                                              if os.path.isfile(r"C:\Program Files\LLVM\bin\clang-cl.exe") else None)
         if not vcvars or not (clang or shutil.which("cl")):
             raise unittest.SkipTest("no Windows C compiler")
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = NativeTemporaryDirectory()
         cls.addClassCleanup(cls.tmp.cleanup)
         exe = os.path.join(cls.tmp.name, "xlat_ring_test.exe")
         src = os.path.join(ROOT, "tests", "c", "xlat_ring_test.c")

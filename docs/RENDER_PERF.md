@@ -4752,3 +4752,42 @@ default, and `[slow-frames]`' "GPU queue" (patch 0123) with VSync Off. If the 3D
 4-wide table (above) is the next step to try; if the frames are held (YESB6Y), it is the driver/display, not binding.
 Not seen here, for the iGPU owners: one `DXGI_ERROR_DEVICE_HUNG` at fight start in 3 runs on the Radeon iGPU (tier-1
 path off, 2c/4t stand-in) -- the open "iGPU hang at fight start" (1.1.4), still there on the 1.2.3 base.
+
+### Patch 0132: clear-only shadow maps in offline rankings
+
+Poolside (stage 13) rankings clear shadow zeta `0xAF0000` to Z24 `0xFFFFFF`
+(depth 1), then sample it without drawing any shadow casters. The live renderer
+invalidated its snapshot on that clear and marked the zeta as unwritten. The
+texture consumer consequently uploaded the stale CPU copy of VRAM, whose depth
+texels were zero. The floor's LESS comparison used the wrong depth image,
+producing the reported dark floor and light strips. The continue countdown and GAME OVER still had a fighter
+and depth-writing draws, so their floor was bright.
+
+An explicit guest depth clear now marks pending GPU depth contents. The first
+matching texture consumer publishes the cleared or subsequently drawn image
+through the existing snapshot path. Allocation-only initialization keeps its
+CPU-memory fallback; stencil-only clears preserve published depth. Ordinary
+fight passes still clear, draw and publish once. `PS3_SHADOWS=0` bypasses the map
+lookup. The patch changes no guest commands, shaders or simulation state.
+
+`tests/test_shadow_clear.py` compiles the production clear and snapshot functions
+with a recording GPU substitute: 17 checks cover clear-only sampling, replacement
+of old depth, non-far-plane clears, stencil preservation, repeated consumers,
+normal depth draws and descriptor-allocation retry. The old source fails the
+clear-only case; patch 0132 passes all 17 checks. The complete local patch series
+also applies cleanly.
+
+Old/new fight captures cover stages 13, 20, 27, 30 and 34 at Native, shadows off,
+1080p and Lowest: 20 pairs, 160 captures and 80 synchronization checks with zero
+mismatches. Every color target was compared, including relocated targets.
+Images retain named hair/cloth, particle and stage-animation differences also
+seen in controls; strict byte equality is not claimed. Later cumulative zero
+depth-rejection samples cover every captured fight frame, excluding the changed
+clear-only fallback from those differences.
+
+Two isolated stage-13 ranking runs on an RTX 3090 (Native 720p, overlap off)
+disabled all captures for 45 seconds. Excluding the mixed bucket leaves 2,400
+steady frames per build: GPU time averaged 0.16325 ms before and 0.18250 ms after
+(observed +0.01925 ms/frame). The new 512x512 snapshot took 0.016 ms/frame at one
+dispatch per frame. These are GPU timestamps, not CPU or wall-frame measurements;
+fight frames add no snapshot through the changed clear-only path.

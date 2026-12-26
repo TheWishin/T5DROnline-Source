@@ -1,0 +1,59 @@
+diff --git a/libs/video/rsx_live_draw.c b/libs/video/rsx_live_draw.c
+--- a/libs/video/rsx_live_draw.c
++++ b/libs/video/rsx_live_draw.c
+@@ -377,7 +377,7 @@
+     u32 snapshot_w, snapshot_h;
+     D3D12_RESOURCE_STATES snapshot_state;
+     int cleared;
+-    int had_write;
++    int had_write;   /* unsnapshotted guest GPU depth content: clear or draw */
+     int snapshot_valid;
+     u64 draws;
+     u64 depth_test_draws;
+@@ -6253,11 +6253,11 @@
+     return 1 + slot;
+ }
+ 
+-/* Preserve the last completed depth-writing pass before the guest clears or
+- * reuses its live zeta.  The replay renderer gets these bytes from its
+- * captured cross-frame memory image; live rendering must explicitly retain
+- * the equivalent GPU result because the guest never reads it back to CPU
+- * VRAM. */
++/* Publish the latest guest GPU depth content for a texture consumer.  An
++ * explicit guest depth clear is a write even when no geometry follows it.
++ * Allocation-only initialization is not a guest write: until a guest clear
++ * or depth-writing draw, retain the CPU-memory texture fallback.  GPU depth
++ * commands do not update the CPU copy of guest VRAM. */
+ static int zdepth_snapshot(u32 slot)
+ {
+     if (!slot) return 0;
+@@ -12293,9 +12293,9 @@
+             int sampled_depth = -1;
+             const u32 texture_base_fmt =
+                 t.format & TEX_FMT_BASE_MASK & ~(u32)TEX_FMT_UNNORM;
+-            /* Mirror the replay-proven depth-RT contract: address and format
+-             * must match, and the pass must have executed a depth-writing draw.
+-             * Clear-only zetas intentionally fall through to guest VRAM. */
++            /* Address and format must match a zeta with guest GPU content:
++             * a depth clear or a depth-writing draw.  A clear-only pass is
++             * authoritative too; the CPU copy of guest VRAM is stale. */
+             if (texture_base_fmt == TEX_FMT_DEPTH24_D8)
+                 for (u32 i = 0; i < g.n_zdepths; i++)
+                     if (g.zdepths[i].location == t.location &&
+@@ -12962,11 +12962,11 @@
+         if (zslot) {
+             g.zdepths[zslot - 1].cleared = 1;
+             if (mask & RSX_CLEAR_DEPTH) {
+-                g.zdepths[zslot - 1].had_write = 0;
+-                /* Each guest zeta owns a distinct live resource.  A clear
+-                 * invalidates its older published image; do not resolve it
+-                 * speculatively.  The first later texture consumer resolves
+-                 * the newly written pass exactly once. */
++                g.zdepths[zslot - 1].had_write = 1;
++                /* The guest clear writes this zeta even without later draws
++                 * (rankings have no shadow casters).  Invalidate its older
++                 * image; the first later texture consumer publishes the
++                 * cleared or subsequently drawn contents exactly once. */
+                 g.zdepths[zslot - 1].snapshot_valid = 0;
+             }
+         } else {

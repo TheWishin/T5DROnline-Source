@@ -413,6 +413,10 @@ first two ports available to pads. `device = none` reserves a physical pad slot;
 it does not pin the online player to port 1. Either device enabled by the chosen
 setup can become the online player: press either keyboard player's enabled keys
 or either pad. **Two controllers** also keeps the keyboard available on player 1.
+Only one person on this PC plays online. Nobody should touch the other local
+player's keys or controller during an online match: a press can take over the
+online input. **Settings -> Extra settings** accepts `T5_NET_PADPORT=1` for local
+player 1 or `T5_NET_PADPORT=2` for local player 2, independent of the fight side.
 Keyboard focus is still required. Existing explicit XInput/DirectInput pins and
 `T5_NET_PADPORT` keep their old meaning. These choices change local input routing, not online game
 state or exchanged inputs.

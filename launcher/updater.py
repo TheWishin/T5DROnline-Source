@@ -133,12 +133,18 @@ CONFIRM_WAIT = 120               # seconds the swap step waits for the new launc
 # (the swap step of 1.1.4..1.1.6 already rolls back a launcher that ends without confirming).
 CONFIRM_AFTER_MS = 15000
 NO_CHECK_ENV = "T5DR_NO_UPDATE_CHECK"
+MANAGED_NOTE = N_("RecompLauncher updates this copy")
+
+
+def managed():
+    return os.environ.get("RECOMPLAUNCHER") == "1"
+
 
 # Top-level names of the release folder that are program files (package_release.py's layout, plus
 # the .cmd starter of developer zips). These are swapped; everything else in the folder is kept.
 PROGRAM_ITEMS = ("T5DR Online.exe", "T5DR Online.cmd", "launcher", "lobby", "tools", "patches", "src",
                  "CMakeLists.txt", "docs", "CHANGELOG.md", "deps", "python", "toolchain", "runtime",
-                 "LICENSES", "README.txt", "release.json")
+                 "LICENSES", "README.txt", "release.json", "recomplauncher.json")
 # The player's files: never in a release, never moved. A zip that has one at its top is refused.
 PROTECTED = ("native", "launcher.json", "launcher.log", "launcher.log.1", CACHE_FILE, ".update",
              "playtime.json", "playtime.json.bak", "playtime.json.bad",      # time played (playtime.py)
@@ -403,6 +409,8 @@ def fetch_lobby_release(root=ROOT):
     files, UDP socket or router mapping is needed, and the temporary control connection is closed.
     Errors are handled by check_latest, which falls back to GitHub without a new player message.
     """
+    if managed():
+        return None
     from t5lobby import servers
     from t5lobby.buildid import BuildInfo
     from t5lobby.client import LobbyClient
@@ -437,6 +445,8 @@ def check_latest(cache_path, force=False, opener=None, now=None, max_age=0, lobb
     `max_age` > 0 reuses a younger GitHub answer without asking GitHub.
     A rate limit is remembered until GitHub's reset time; meanwhile the cached answer stands in only
     when it is younger than CHECK_INTERVAL (a problem sentence for force, the button)."""
+    if managed():
+        return None, MANAGED_NOTE
     try:
         data = (lobby_fetcher or fetch_lobby_release)()
         if data is not None:
@@ -718,6 +728,8 @@ def prepare_update(release, root=ROOT, opener=None, progress=None, cancel=None, 
     """Download, check and unpack `release`, and prepare the swap step's Python. Returns
     dict(sroot, new). Raises UpdateError (or Cancelled); the staging folder is removed then.
     progress(stage, done, total): stage is 'retry', 'download', 'verify', 'unpack', 'runner'."""
+    if managed():
+        raise UpdateError(MANAGED_NOTE)
     progress = progress or (lambda *_: None)
 
     def retry():
@@ -780,6 +792,8 @@ def prepare_update(release, root=ROOT, opener=None, progress=None, cancel=None, 
 def start_swap(staged, version_from, version_to, out_dir=None, root=ROOT, wait_pid=None, python=None, launch=None):
     """Write the plan and start the swap step detached (the bundled Python's copy in the staging
     folder runs this file). The launcher must close right after. Returns the process."""
+    if managed():
+        raise UpdateError(MANAGED_NOTE)
     sroot = staged["sroot"]
     plan = {"install": os.path.abspath(root), "new": staged["new"], "backup": os.path.join(sroot, "backup"),
             "from": version_from, "to": version_to, "out_dir": out_dir,
@@ -1053,6 +1067,8 @@ def wait_confirm(proc, marker, timeout, watch_exit=True):
 
 def apply_plan(plan_path, confirm_wait=CONFIRM_WAIT, list_processes=None):
     """The swap step (run detached by start_swap, after the launcher closed). Exit code 0 = updated."""
+    if managed():
+        return 1
     sroot = os.path.dirname(os.path.abspath(plan_path))
     logf = open(os.path.join(sroot, "swap.log"), "a", encoding="utf-8", errors="replace")
 
@@ -1171,7 +1187,7 @@ def confirm_started():
     global _confirm_marker
     marker = os.environ.pop(CONFIRM_ENV, None) or _confirm_marker
     _confirm_marker = None
-    if marker and os.path.basename(marker) == "confirm":
+    if not managed() and marker and os.path.basename(marker) == "confirm":
         try:
             with open(marker, "w") as f:
                 f.write(str(os.getpid()))
@@ -1268,12 +1284,15 @@ class Updater:
         self.cancel = threading.Event()
         self.readonly = bool(getattr(app, "readonly", False))
         self.q = queue.Queue()              # callables from the worker threads, run on the Tk thread
+        self.button = None
+        if managed():
+            self.readonly = True
+            return
         app.after(100, self._pump)
         if take_confirm_marker():
             app.after(CONFIRM_AFTER_MS, confirm_started)   # started = ran that long (or closed by hand: on_close)
         self._offered = False           # the offer window was shown once this session (the button shows it again)
         self._waiting = False           # a found update waits for the launcher to be free (_offer_when_free)
-        self.button = None
         if header is not None:
             from tkinter import ttk
             self.button = ttk.Button(header, text=t("Check for updates"), command=self.on_button)
@@ -1342,6 +1361,8 @@ class Updater:
             self.check(manual=True)
 
     def check(self, manual):
+        if managed():
+            return
         if not is_release_install(self.root):
             if manual:
                 _box("show_info", t("Updates"),
@@ -1415,6 +1436,8 @@ class Updater:
 
     # -------------------------------------------------------------- offer
     def offer(self):
+        if managed():
+            return
         import tkinter as tk
         from tkinter import ttk
         if self.win is not None and self.win.winfo_exists():
@@ -1504,7 +1527,7 @@ class Updater:
 
     # -------------------------------------------------------------- update
     def start_update(self):
-        if self.readonly or (self.worker is not None and self.worker.is_alive()):
+        if managed() or self.readonly or (self.worker is not None and self.worker.is_alive()):
             return
         why = busy_reason(self.app)
         if why:
@@ -1600,12 +1623,17 @@ class Updater:
 
 def attach(app, header=None):
     """The launcher's hook (t5dr_launcher.App._layout)."""
+    if managed():
+        return None
     return Updater(app, header)
 
 
 # --------------------------------------------------------------------------- command line
 
 def main(argv=None):
+    if managed():
+        print(MANAGED_NOTE)
+        return 0
     import argparse
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--check", action="store_true", help="print the latest published release (no cache)")

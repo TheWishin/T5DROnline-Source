@@ -106,7 +106,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR args, int show)
         return 1;
     }
     CloseHandle(pi.hThread);
+    /* Keep Play attached to the launcher, including its exit status. Outside
+       RecompLauncher the updater still needs this exe to exit immediately. */
+    DWORD result = 0;
+    wchar_t managed[2];
+    if (GetEnvironmentVariableW(L"RECOMPLAUNCHER", managed, 2) == 1 && managed[0] == L'1') {
+        if (WaitForSingleObject(pi.hProcess, INFINITE) != WAIT_OBJECT_0 ||
+            !GetExitCodeProcess(pi.hProcess, &result)) result = 1;
+    }
     CloseHandle(pi.hProcess);
-    return 0;
+    return (int)result;
 #endif
 }

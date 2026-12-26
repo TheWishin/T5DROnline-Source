@@ -11,7 +11,7 @@ Checks (each one is printed; exit 1 if any fails):
              imports, the two kept tests/ files, clang's x86 and C headers), nothing the trim
              removes is there, and the kept tools import only the standard library, Crypto and
              each other (tools/package_release.py: PS3_TOOLS_KEEP, trim_reason, tools_import_gaps)
-  stamp      release.json and README.txt carry --version (the launcher shows release.json's)
+  stamp      release.json, recomplauncher.json and README.txt carry --version
   python     the bundled Python runs with a PATH of Windows folders only and no PYTHON*
              variables, imports tkinter/ssl/pycryptodome, and sees only its own folder
   prereqs    tools/prereqs.py, run by the bundled Python, finds everything the build needs
@@ -45,14 +45,14 @@ from package_release import (PS3_TESTS_KEEP, PS3_TOOLS_KEEP, PY_SELFTEST, stage_
                              tools_import_gaps, trim_leftovers, windows_only_env)
 
 REQUIRED = [
-    "T5DR Online.exe", "README.txt", "release.json", "CMakeLists.txt",
+    "T5DR Online.exe", "README.txt", "release.json", "recomplauncher.json", "CMakeLists.txt",
     "launcher/t5dr_launcher.pyw", "launcher/core.py", "launcher/problem_report.py", "launcher/problem_report_ui.py",
     "launcher/report_send.py",
     "launcher/updater.py", "launcher/release_sig.py", "launcher/controls_ui.py", "launcher/controls_edit.py",
     "launcher/controls_keyboard.py", "launcher/scroll_area.py",
     "lobby/t5lobby/client.py",
     "launcher/replays.py", "launcher/replays_ui.py", "launcher/replay_library.py",
-    "tools/build_game.py", "tools/build_game_dll.py", "tools/prereqs.py", "tools/make_keys.py",
+    "tools/build_game.py", "tools/build_game_dll.py", "tools/prereqs.py", "tools/make_keys.py", "tools/recomp_prepare.py",
     "deps/ps3recomp/.t5dr-vendored.json", "deps/ps3recomp/tools/ppu_lifter.py",
     "python/python.exe", "python/pythonw.exe",
     "toolchain/llvm/bin/clang-cl.exe", "toolchain/llvm/bin/lld-link.exe", "toolchain/llvm/bin/llvm-profdata.exe",
@@ -264,6 +264,25 @@ def tab_images_ready(shots):
         return False, f"tab images or manifest missing: {exc}"
 
 
+def check_recomplauncher(root, version):
+    """Verify the Windows entry points, version and separation of shipped files from player data."""
+    try:
+        with open(os.path.join(root, "recomplauncher.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        prepare = manifest["prepare"]
+        check("RecompLauncher: release", manifest["format"] == 1 and manifest["repo"] == "TheWishin/T5DROnline"
+              and manifest["name"] == f"T5DR Online {version}", manifest["name"])
+        check("RecompLauncher: Easy Setup", prepare["program"] == ["python/python.exe"]
+              and {"{install}/tools/recomp_prepare.py", "--game={input:game}", "--rap={input:rap}",
+                   "--out={install}/native"}.issubset(prepare["args"])
+              and manifest["start"]["program"] == ["T5DR Online.exe"] and manifest["start"]["opens"] == "launcher")
+        paths = manifest["saves"] + prepare["done"] + [p["path"] for cfg in manifest["config"] for p in cfg["file"]]
+        shipped = [p for p in paths if os.path.exists(p.format(install=root, data=os.path.join(root, "recompdata")))]
+        check("RecompLauncher: no player files in zip", not shipped, ", ".join(shipped))
+    except (OSError, KeyError, ValueError, TypeError, AttributeError) as exc:
+        check("RecompLauncher: manifest", False, str(exc))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("zip")
@@ -304,6 +323,7 @@ def main():
     except OSError:
         first = ""
     check("stamp: README.txt", first.endswith(f"release {version}"), first)
+    check_recomplauncher(root, version)
 
     env = windows_only_env()
     py, pyw = os.path.join(root, "python", "python.exe"), os.path.join(root, "python", "pythonw.exe")

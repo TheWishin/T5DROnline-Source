@@ -62,6 +62,18 @@ class MakeKeys(unittest.TestCase):
             # not the APP keys, not unrelated arrays.
             self.assertEqual(got, keys)
 
+    def test_free_edition_entry_when_available(self):
+        keys = all_fake_keys(1)
+        h, cpp = vault(keys, [1])
+        with tempfile.TemporaryDirectory() as d:
+            keys["NP_KLIC_FREE"] = fake_bytes("free edition")
+            put(os.path.join(d, "key_vault.h"), h + c_array("NP_KLIC_FREE", keys["NP_KLIC_FREE"]))
+            put(os.path.join(d, "key_vault.cpp"), cpp)
+            out = os.path.join(d, "ps3.keys")
+            subprocess.run([PY, os.path.join(TOOLS, "make_keys.py"), "--source", d, "--out", out],
+                           capture_output=True, check=True)
+            self.assertEqual(load_tool("unself").load_keys(out), keys)
+
     def test_missing_key_fails(self):
         keys = all_fake_keys(1)
         with tempfile.TemporaryDirectory() as d:

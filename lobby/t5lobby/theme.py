@@ -106,6 +106,8 @@ def cache_dir():
     """Where the drawn images are kept between starts (drawing them takes ~0.7 s of the launcher's start):
     T5_UI_CACHE (a folder; "0" turns the cache off), else <T5_ONLINE_DIR>\\cache, else
     %LOCALAPPDATA%\\T5DROnline\\cache. Never the program folder."""
+    if os.environ.get("RECOMPLAUNCHER_DATA"):
+        return os.path.join(os.environ["RECOMPLAUNCHER_DATA"], "cache")
     d = os.environ.get("T5_UI_CACHE")
     if d is not None:
         return None if d.strip() in ("", "0", "off") else d

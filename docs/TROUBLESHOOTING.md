@@ -14,7 +14,8 @@ tier 1) and Wine / Proton (`launcher/problem_check.py`; `python launcher/problem
 prints the same in English).
 
 **Problems? Click "Report a problem"** (launcher, Play offline tab; also in the Build tab
-and in the Online tab after a match). It makes one zip on your Desktop. Send the
+and in the Online tab after a match). It makes one zip on your Desktop or in
+[RecompLauncher's reports folder](#recomplauncher). Send the
 zip to the person who gave you the game, or attach it to an issue at
 https://github.com/TheWishin/T5DROnline/issues. Details:
 [How to collect logs](#how-to-collect-logs).
@@ -22,6 +23,7 @@ https://github.com/TheWishin/T5DROnline/issues. Details:
 Contents:
 
 - [Where things are](#where-things-are)
+- [RecompLauncher](#recomplauncher)
 - [Building the game](#building-the-game)
 - [The launcher does not start](#the-launcher-does-not-start)
 - [Updates](#updates)
@@ -62,6 +64,30 @@ In the folder where you extracted the release (say `C:\T5DR`):
 To start over completely, delete `native\` (you lose your saves: copy
 `native\gamedata` first).
 
+## RecompLauncher
+
+In RecompLauncher (by another team), use **Easy Setup** for T5DR Online on Windows.
+Choose your PSN game package (`.pkg`) and its matching licence (`.rap`) from your
+own account. US 01.00 and EU Online 02.00 or 02.01 support online and offline
+play. Only EU Online 02.00 can skip the licence. EU 01.00 plays offline only.
+US 01.01, Japanese packages and discs cannot be built.
+
+**Play** opens the T5DR launcher with the game already built in `native\`.
+RecompLauncher handles updates and runs setup again after an update. If you cancel
+the build, run setup again to finish it. Keep your original files in case you need
+to build from scratch.
+
+- Start through RecompLauncher to use this copy's login and settings. If you
+  already have a T5DR login on this PC, you can reuse it without changing the
+  original file.
+- RecompLauncher and the T5DR launcher both read `launcher.json` in the install
+  folder. Close T5DR before changing settings in RecompLauncher.
+- The data folder (normally `recompdata\` inside the install folder) holds the
+  login, shared settings, cache and lobby host files. Video clips go in `clips\`.
+  **Report a problem** puts the zip in `reports\` there. Open it with **Open problem reports** in RecompLauncher.
+- Backups cover both saves, costume slots, settings, `native\controls.ini` and
+  replays in `native\replays\`. The login stays out of save backups.
+
 ## Building the game
 
 The launcher shows one red sentence when the build stops. Find it here. The
@@ -69,10 +95,9 @@ steps and times are in the [README](../README.md).
 
 ### "This copy is a different version of the game"
 
-The port supports exactly one program: **TEKKEN 5 DARK RESURRECTION ONLINE, US
-PSN, `NPUB30009`, version 01.00.** The builder checks it within seconds and
-refuses everything else. Not supported: disc copies, other regions, other
-versions or updates.
+For the US release, use **TEKKEN 5 DARK RESURRECTION ONLINE, US PSN, `NPUB30009`,
+version 01.00.** For the European release (`NPEA00019`), use 02.00 or 02.01
+for online and offline play, or 01.00 for offline play only.
 
 How to tell what you have: choose the `.pkg` in the Build tab. The line under it
 shows the content ID and size.

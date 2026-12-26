@@ -11,6 +11,17 @@ texts to paste into the right group.
 """
 
 MESSAGES = {
+    "Press Ctrl+F10 or hold SELECT + R3 for 1 second to save an MP4 to {folder}. "
+    "Includes game sound only. Disabled while power saving is on. Windows only.":
+        "Drücke Strg+F10 oder halte SELECT + R3 eine Sekunde, um eine MP4 in {folder} zu speichern. Nur mit Spielton. Bei aktivem Energiesparen deaktiviert. Nur unter Windows.",
+    "RecompLauncher updates this copy":
+        "RecompLauncher aktualisiert diese Kopie",
+    "Use the login saved on this PC for {name} on {server} in this copy?":
+        "Gespeicherte Anmeldung für {name} auf {server} von diesem PC auch in dieser Kopie verwenden?",
+    "Save report in the reports folder":
+        "Bericht im Ordner reports speichern",
+    "The zip with your logs and settings will be saved in {folder}.":
+        "Die ZIP-Datei mit deinen Protokollen und Einstellungen wird in {folder} gespeichert.",
     "Arcade Mode with the Tekken 5 stages":
         "Arcade-Modus mit den Tekken-5-Stages",
     "OpenRecomp-FGC is open: you can be online in one launcher at a time.":

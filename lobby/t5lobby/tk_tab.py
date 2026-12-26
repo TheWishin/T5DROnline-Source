@@ -191,7 +191,9 @@ def _fw_work(q, check, exe):
 
 
 def online_dir():
-    """Per-user folder for the Online tab's settings (never inside the program folder)."""
+    """Private to this install when started by RecompLauncher, otherwise per user."""
+    if os.environ.get("RECOMPLAUNCHER_DATA"):
+        return os.environ["RECOMPLAUNCHER_DATA"]
     d = os.environ.get("T5_ONLINE_DIR")
     if not d:
         base = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
@@ -272,6 +274,7 @@ class OnlineTab:
         self._callbacks = {}
         self._cb_seq = 0
         self.table = fighters.table()
+        self.recomp_data = os.environ.get("RECOMPLAUNCHER_DATA")
         self.cfg_path = os.path.join(online_dir(), "online.json")
         self.cfg = self._load_cfg()
         self.user_dir = os.path.dirname(self.cfg_path)
@@ -356,9 +359,12 @@ class OnlineTab:
 
     # ------------------------------------------------------------------ settings
     def _load_cfg(self):
-        for path in (self.cfg_path,
-                     os.path.join(os.path.dirname(getattr(self.app.settings, "path", "") or os.getcwd()),
-                                  "online.json")):     # older launchers kept it next to launcher.json
+        paths = [self.cfg_path]
+        if not os.environ.get("RECOMPLAUNCHER_DATA"):
+            # Older launchers kept it next to launcher.json. A managed copy only imports by consent.
+            paths.append(os.path.join(os.path.dirname(getattr(self.app.settings, "path", "") or os.getcwd()),
+                                      "online.json"))
+        for path in paths:
             try:
                 with open(path, encoding="utf-8") as f:
                     d = json.load(f)
@@ -1114,6 +1120,36 @@ class OnlineTab:
         self.name_var.set(s.get("name", self.name_var.get()))
         self.do_login("session", session=s["token"])
 
+    def _offer_pc_login(self):
+        """Offer just the saved session, never import a profile or modify the other launcher's file."""
+        if (os.environ.get("RECOMPLAUNCHER") != "1" or self.cfg or self._cfg_removed
+                or getattr(self.app, "readonly", False)):
+            return
+        base = os.environ.get("APPDATA")
+        if not base:
+            return
+        try:
+            with open(os.path.join(base, "T5DROnline", "online.json"), encoding="utf-8") as f:
+                old = json.load(f)
+            server = (old.get("server") or self.server_var.get()).strip()
+            session = old["sessions"][server.lower()]
+            name, token = session["name"], session["token"]
+            if not all(isinstance(v, str) and v for v in (name, token, server)):
+                return
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return
+        if not self.ask_yes_no(t("Play online"), t(
+                "Use the login saved on this PC for {name} on {server} in this copy?",
+                name=name, server=server), parent=self.parent):
+            return
+        if self._closed or self.client is not None or self._login_busy or self.cfg:
+            return
+        self.server_var.set(server)
+        self.name_var.set(name)
+        self.fp_var.set(old.get("fingerprint") or "")
+        self.remember_var.set(1)
+        self._remember_session(name, token)
+
     def try_saved_login(self):
         """Log in with the remembered login for this server, once, when the tab is first shown."""
         if self._auto_tried or self.client is not None:
@@ -1121,6 +1157,10 @@ class OnlineTab:
         self._auto_tried = True
         if self._coexist_note():
             return
+        if os.environ.get("RECOMPLAUNCHER") == "1":
+            if getattr(self.app, "readonly", False):
+                return
+            self._offer_pc_login()
         s = self._saved_session()
         if s and self.app.game_state().get("ok"):
             self.name_var.set(s.get("name", self.name_var.get()))
@@ -1305,8 +1345,14 @@ class OnlineTab:
         server = self.server_var.get()
 
         def save(w):
+            data = getattr(self, "recomp_data", None)
             p = filedialog.asksaveasfilename(parent=w, title=t("Save recovery codes"), defaultextension=".txt",
-                                             initialfile="t5dr-recovery-codes.txt")
+                                             initialdir=data, initialfile="t5dr-recovery-codes.txt")
+            if p and data:
+                from pathlib import Path
+                if not Path(p).resolve().is_relative_to(Path(data).resolve()):
+                    self.status(t("outside the folder {folder}", folder=data), error=True)
+                    return
             if p:
                 with open(p, "w", encoding="utf-8") as f:
                     f.write(t("T5DR Online recovery codes for {name} on {server}",
@@ -3316,8 +3362,11 @@ class OnlineTab:
             self.view.hosting(None)
             self.b_host.configure(text=t("Host for friends"))
             if kind == "exited" and proc.poll() not in (0, None):
+                folder = "%LOCALAPPDATA%\\T5DR Online\\lobby-host\\logs"
+                if self.recomp_data:
+                    folder = os.path.join(self.recomp_data, "lobby-host", "logs")
                 self.status(t("The lobby server stopped (exit code {code}); see its log in {folder}.",
-                              code=proc.returncode, folder="%LOCALAPPDATA%\\T5DR Online\\lobby-host\\logs"))
+                              code=proc.returncode, folder=folder))
             else:
                 self.status(t("Stopped hosting."))
 

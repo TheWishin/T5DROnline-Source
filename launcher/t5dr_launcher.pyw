@@ -214,6 +214,9 @@ class App(tk.Tk):
             self.after(400, self._click_through)
         self._style()
         self._layout()
+        if updater.managed():
+            # Easy Setup already collected the files and prepared native/.
+            self.nb.select(self.tabs["play"])
         self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.after(100, self._tick)
         self.after(200, self.refresh_inputs)
@@ -390,6 +393,8 @@ class App(tk.Tk):
         dark = getattr(self, "theme", None) is not None
         name = "Tekken 5: Dark Resurrection Online"
         sub = t("native Windows build  ·  launcher {version}", version=self.info.get("version", "?"))
+        if updater.managed():
+            sub = self.info.get("version", "?")  # leave room for the update notice in every language
         if dark:
             # one slim bar: the mark, the name with "Online" in the accent colour, the build in small capitals, and
             # Check for updates on the right
@@ -417,6 +422,10 @@ class App(tk.Tk):
             ttk.Label(head, text=name, style="H1.TLabel").pack(side="left")
             ttk.Label(head, style="Muted.TLabel", text="   " + sub).pack(side="left")
         self.updater = updater.attach(self, head)     # "Check for updates", the offer, the update itself
+        managed_note = None
+        if updater.managed():
+            managed_note = ttk.Label(head, style="Muted.TLabel", text=t(updater.MANAGED_NOTE))
+            managed_note.pack(side="right", padx=(0, self.px(16)))
         if dark and getattr(self.updater, "button", None) is not None:
             self.updater.button.pack_configure(padx=(0, self.px(16)))
         # the players' community on Discord (1.1.7, the owner's wish): one click from every tab, left of the updates
@@ -428,7 +437,7 @@ class App(tk.Tk):
         self.new_launcher_btn.bind("<Enter>", lambda _e: self.status.set(t(NEW_LAUNCHER_NOTE)), add="+")
         if dark:
             # the band asks for room for its texts and the buttons (the window is never narrower than that)
-            buttons = sum(b.winfo_reqwidth() for b in (self.discord_btn, self.new_launcher_btn,
+            buttons = sum(b.winfo_reqwidth() for b in (self.discord_btn, self.new_launcher_btn, managed_note,
                                                       getattr(self.updater, "button", None)) if b)
             head.configure(width=int(head.cget("width")) + buttons + self.px(8 + 8 + 16))
         self.nb = ttk.Notebook(self, style="Main.TNotebook") if dark else ttk.Notebook(self)
@@ -766,9 +775,14 @@ class App(tk.Tk):
         ttk.Checkbutton(cp, text=t("Keep the last 30 seconds"), variable=self.clips_var,
                         style=self.wrap_style("TCheckbutton", 300),
                         command=self.save_settings).pack(anchor="w")
-        ttk.Label(cp, style="Muted.TLabel", wraplength=300, justify="left", text=t(
-            "Ctrl+F10 or hold SELECT + R3 for 1 second to save an MP4 in Videos/T5DR Online. "
-            "Includes game sound only. Disabled while power saving is on. Windows only.")).pack(
+        if core.recomp_data():
+            clip_hint = t("Press Ctrl+F10 or hold SELECT + R3 for 1 second to save an MP4 to {folder}. "
+                          "Includes game sound only. Disabled while power saving is on. Windows only.",
+                          folder=os.path.join(core.recomp_data(), "clips"))
+        else:
+            clip_hint = t("Ctrl+F10 or hold SELECT + R3 for 1 second to save an MP4 in Videos/T5DR Online. "
+                          "Includes game sound only. Disabled while power saving is on. Windows only.")
+        ttk.Label(cp, style="Muted.TLabel", wraplength=300, justify="left", text=clip_hint).pack(
             anchor="w", pady=(4, 0))
 
         # Training overlay (T5_TRAINING*, core.TRAINING_MODES, docs/TRAINING.md): inputs and frame data
@@ -1199,7 +1213,8 @@ class App(tk.Tk):
         if self.readonly:
             self.settings.save = lambda: None      # screenshots never write settings
         pkg, rap = self.pkg_var.get().strip().strip('"'), self.rap_var.get().strip().strip('"')
-        if not pkg and not rap and not self.settings["pkg"] and not getattr(self, "_searched", False):
+        if (not updater.managed() and not pkg and not rap and not self.settings["pkg"]
+                and not getattr(self, "_searched", False)):
             # the first start: look for the game's files in Downloads, the Desktop ... -- in a thread (a large
             # or cloud-synced folder took seconds, with the window frozen)
             self._searched = True
@@ -1239,7 +1254,7 @@ class App(tk.Tk):
         job = getattr(self, "_peek_job", None)
         if job is not None and job["out"] == out:
             return job["running"]
-        if self.readonly or not core.peek_needs_keys(out):
+        if self.readonly or updater.managed() or not core.peek_needs_keys(out):
             return False
         job = self._peek_job = {"out": out, "running": True}
 
@@ -2473,6 +2488,10 @@ def screenshots(app, outdir, prefix="launcher", build_steps=None, play_seconds=0
 
 
 def main():
+    if updater.managed() and any(arg.split("=", 1)[0] == "--update" for arg in sys.argv[1:]):
+        print(t(updater.MANAGED_NOTE))
+        return
+    core.configure_recomplauncher()
     ap = argparse.ArgumentParser()
     ap.add_argument("--screenshots", metavar="DIR", help="save a PNG of each tab into DIR and exit")
     ap.add_argument("--prefix", default="launcher")
@@ -2484,6 +2503,9 @@ def main():
                     help="open the Online tab, log in with the saved login and start searching: ranked, or casual "
                          "(Quick match). Without a saved login the tab opens with a hint")
     a, unknown = ap.parse_known_args()      # (an unknown option from an old shortcut must not stop the launcher)
+    if updater.managed() and a.screenshots:
+        if not core.writable_location(a.screenshots) or os.path.basename(a.prefix) != a.prefix:
+            ap.error(t("outside the folder {folder}", folder=core.ROOT))
     # (a launcher with a testing option is a tool's, never a player's: it must not touch the player's settings)
     core.declare_launcher(testing=bool(a.screenshots or a.build_steps or a.low_priority or a.play_seconds
                                        or a.force))
@@ -2514,7 +2536,9 @@ def main():
     run_mainloop(app)
     if app.restart_requested:
         # (without --search: a restart after an update or a language change must not start searching again)
-        subprocess.Popen([sys.executable] + without_search(sys.argv), cwd=os.getcwd())
+        restart = subprocess.Popen([sys.executable] + without_search(sys.argv), cwd=os.getcwd())
+        if updater.managed():
+            sys.exit(restart.wait())
 
 
 def without_search(argv):

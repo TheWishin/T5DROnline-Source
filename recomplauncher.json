@@ -1,0 +1,151 @@
+{
+  "format": 1,
+  "name": "T5DR Online",
+  "repo": "TheWishin/T5DROnline",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "Your PS3 game package (.pkg)",
+      "help": "Use US 01.00 or EU Online 02.00 or 02.01 for online play. EU 01.00 works offline only.",
+      "formats": [{ "type": "file", "extensions": ["pkg"] }],
+      "check": { "ids": ["NPUB30009", "NPEA00019"] }
+    },
+    {
+      "id": "rap",
+      "role": "key",
+      "label": "Your PSN licence (.rap)",
+      "help": "Pick the 16-byte licence from your account for this game and region. Only EU Online 02.00 can skip it.",
+      "formats": [{ "type": "file", "extensions": ["rap"] }],
+      "optional": true
+    }
+  ],
+  "prepare": {
+    "program": ["python/python.exe"],
+    "args": ["-B", "-X", "utf8", "{install}/tools/recomp_prepare.py", "--game={input:game}", "--rap={input:rap}", "--out={install}/native"],
+    "label": "Build T5DR Online from your PS3 copy",
+    "keeps_copy": true,
+    "done": [
+      "{install}/native/build/t5dr_build.json",
+      "{install}/native/build/cmake/t5dr.exe",
+      "{install}/native/build/cmake/t5dr_game.dll",
+      "{install}/native/game/EBOOT.elf",
+      "{install}/native/game/vfs/PS3_GAME/USRDIR/EBOOT.elf"
+    ]
+  },
+  "start": {
+    "program": ["T5DR Online.exe"],
+    "opens": "launcher"
+  },
+  "saves": [
+    "{install}/native/gamedata/dev_hdd0/home/00000001/savedata",
+    "{install}/native/gamedata-online/dev_hdd0/home/00000001/savedata",
+    "{install}/launcher.json",
+    "{data}/settings.json",
+    "{install}/native/costume-slots",
+    "{install}/native/controls.ini",
+    "{install}/native/replays"
+  ],
+  "folders": {
+    "game": [{ "path": "{install}/native" }],
+    "logs": [{ "path": "{install}/native/logs" }],
+    "replays": [{ "path": "{install}/native/replays" }],
+    "clips": [{ "path": "{data}/clips" }],
+    "reports": [{ "path": "{data}/reports" }]
+  },
+  "actions": [
+    { "id": "logs", "label": "Open game logs", "open": "logs" },
+    { "id": "replays", "label": "Open replays", "open": "replays" },
+    { "id": "clips", "label": "Open video clips", "open": "clips" },
+    { "id": "reports", "label": "Open problem reports", "open": "reports" }
+  ],
+  "config": [
+    { "id": "main", "format": "json", "file": [{ "path": "{install}/launcher.json" }] }
+  ],
+  "settings": [
+    {
+      "id": "internal_res",
+      "label": "Internal resolution",
+      "help": "Lower this if fights run slowly. Auto matches your screen, up to 1080p on integrated graphics.",
+      "defaults": { "internal_res": "native" },
+      "choices": [
+        { "label": "Lowest (0.5x)", "set": { "internal_res": "lowest" } },
+        { "label": "Lower (0.75x)", "set": { "internal_res": "lower" } },
+        { "label": "Native (720p)", "set": { "internal_res": "native" } },
+        { "label": "1080p (1.5x)", "set": { "internal_res": "1080p" } },
+        { "label": "1440p (2x)", "set": { "internal_res": "1440p" } },
+        { "label": "4K (3x)", "set": { "internal_res": "4k" } },
+        { "label": "Auto", "set": { "internal_res": "auto" } }
+      ]
+    },
+    {
+      "id": "display",
+      "label": "Display",
+      "help": "Press Alt+Enter or F11 in the game to switch fullscreen on or off.",
+      "defaults": { "display": "window" },
+      "choices": [
+        { "label": "Window, 1280 x 720", "set": { "display": "window" } },
+        { "label": "Window, 1920 x 1080", "set": { "display": "window1080" } },
+        { "label": "Window, 2560 x 1440", "set": { "display": "window1440" } },
+        { "label": "Maximized window", "set": { "display": "maximized" } },
+        { "label": "Borderless fullscreen", "set": { "display": "borderless" } }
+      ]
+    },
+    {
+      "id": "stage_blur",
+      "label": "Stage blur / glow",
+      "help": "Turn on the original PS3 blur and glow effects on some stages.",
+      "defaults": { "stage_blur": "off" },
+      "choices": [
+        { "label": "Off", "set": { "stage_blur": "off" } },
+        { "label": "On", "set": { "stage_blur": "on" } }
+      ]
+    },
+    {
+      "id": "power_saving",
+      "label": "Power saving",
+      "help": "Use less processor time on laptops and handhelds.",
+      "defaults": { "power_saving": "auto" },
+      "choices": [
+        { "label": "Auto", "set": { "power_saving": "auto" } },
+        { "label": "On", "set": { "power_saving": "on" } },
+        { "label": "Off", "set": { "power_saving": "off" } }
+      ]
+    },
+    {
+      "id": "language",
+      "label": "Launcher language",
+      "help": "The T5DR launcher uses this language the next time it opens.",
+      "defaults": { "language": "auto" },
+      "choices": [
+        { "label": "Auto (Windows language)", "set": { "language": "auto" } },
+        { "label": "English", "set": { "language": "en" } },
+        { "label": "Deutsch", "set": { "language": "de" } },
+        { "label": "Español", "set": { "language": "es" } },
+        { "label": "한국어", "set": { "language": "ko" } },
+        { "label": "日本語", "set": { "language": "ja" } },
+        { "label": "Português (Brasil)", "set": { "language": "pt-BR" } },
+        { "label": "Français", "set": { "language": "fr" } }
+      ]
+    }
+  ],
+  "exit_codes": {
+    "1": "T5DR Online could not start. Check that RecompLauncher installed the whole release.",
+    "2": "T5DR Online could not find its launcher. Try a shorter install path.",
+    "4": "Setup was cancelled. Run Easy Setup again to finish the build.",
+    "20": "Check the game version and select the matching PSN licence.",
+    "21": "The game could not be built. Check the last lines of the setup log."
+  },
+  "system": {
+    "windows": { "version": "10.0.18363", "graphics": { "d3d12": "11_0" } },
+    "minimum": {
+      "os": "Windows 10 (1909 or newer) or Windows 11, 64-bit",
+      "cpu": "64-bit Intel or AMD",
+      "gpu": "Direct3D 12, feature level 11_0 or higher, with a current driver",
+      "ram": "4 GB",
+      "storage": "About 1.5 GB free"
+    },
+    "recommended": { "cpu": "For 60 fps in fights, a 4-core processor from about 2011 or newer" },
+    "notes": "The first setup needs an internet connection. Windows N editions need the Media Feature Pack for movies."
+  }
+}

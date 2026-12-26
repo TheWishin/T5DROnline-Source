@@ -79,9 +79,13 @@ def main():
     ap.add_argument("out_path")
     ap.add_argument("--keys", default="keys/ps3.keys")
     a = ap.parse_args()
+    with open(a.self_path, "rb") as f:
+        unpack(f.read(), a.rap_path, a.keys, a.out_path)
 
-    k = load_keys(a.keys)
-    s = open(a.self_path, "rb").read()
+
+def unpack(s, rap_path, keys, out_path=None):
+    """With no output path, only check the program header against the supplied license."""
+    k = load_keys(keys)
     if s[:4] != b"SCE\0":
         sys.exit("not a SELF")
 
@@ -93,7 +97,8 @@ def main():
     prog_id_off, ehdr_off, phdr_off, shdr_off, seg_off, ver_off, sup_off, sup_size = (
         u64(s, 0x28 + 8 * i) for i in range(8))
     prog_type = u32(s, prog_id_off + 0x0C)
-    print(f"key revision 0x{se_flags:04X}, program type {prog_type}, header 0x{se_hsize:X}")
+    if out_path:
+        print(f"key revision 0x{se_flags:04X}, program type {prog_type}, header 0x{se_hsize:X}")
     if prog_type != 8:
         sys.exit(f"program type {prog_type} is not NPDRM (8)")
 
@@ -104,6 +109,8 @@ def main():
         typ, size, nxt = struct.unpack_from(">IIQ", s, off)
         if typ == 3:
             npd = s[off + 0x10: off + 0x10 + 0x80]
+        if size < 0x10:
+            sys.exit("invalid supplemental header")
         off += size
         if not nxt:
             break
@@ -111,16 +118,19 @@ def main():
         sys.exit("no NPDRM header")
     license_type = u32(npd, 8)
     content_id = npd[0x10:0x40].rstrip(b"\0").decode()
-    print(f"content id {content_id}, license type {license_type}")
+    if out_path:
+        print(f"content id {content_id}, license type {license_type}")
 
     # Metadata info: NPDRM layer (AES-128-CBC, key from the .rap -- or the free klicensee), then AES-256-CBC
     if license_type == 3:
         if "NP_KLIC_FREE" not in k:
-            sys.exit(f"license type 3 (free): this program needs NP_KLIC_FREE in {a.keys}; no .rap is involved")
+            sys.exit(f"license type 3 (free): this program needs NP_KLIC_FREE in {keys}; no .rap is involved")
         klic = k["NP_KLIC_FREE"]
-        print("free license: klicensee NP_KLIC_FREE (the .rap is not read)")
+        if out_path:
+            print("free license: klicensee NP_KLIC_FREE (the .rap is not read)")
     else:
-        klic = rap_to_rif_key(open(a.rap_path, "rb").read(), k)
+        with open(rap_path, "rb") as f:
+            klic = rap_to_rif_key(f.read(), k)
     npdrm_key = AES.new(k["NP_KLIC_KEY"], AES.MODE_ECB).decrypt(klic)
     mi_off = se_meta + 0x20
     mi = s[mi_off: mi_off + 0x40]
@@ -130,6 +140,8 @@ def main():
         mi = AES.new(k[rev + "_ERK"], AES.MODE_CBC, k[rev + "_RIV"]).decrypt(mi)
     if any(mi[0x10:0x20]) or any(mi[0x30:0x40]):
         sys.exit("metadata did not decrypt (wrong .rap for this package?)")
+    if out_path is None:
+        return
     meta_key, meta_iv = mi[0:0x10], mi[0x20:0x30]
 
     # Metadata header + section headers + data keys (AES-128-CTR)
@@ -172,8 +184,9 @@ def main():
     if shdr_off:
         out[e_shoff: e_shoff + e_shentsize * e_shnum] = s[shdr_off: shdr_off + e_shentsize * e_shnum]
 
-    open(a.out_path, "wb").write(out)
-    print(f"wrote {a.out_path}: {len(out)} bytes, sha1 {hashlib.sha1(out).hexdigest()}")
+    with open(out_path, "wb") as f:
+        f.write(out)
+    print(f"wrote {out_path}: {len(out)} bytes, sha1 {hashlib.sha1(out).hexdigest()}")
 
 
 if __name__ == "__main__":

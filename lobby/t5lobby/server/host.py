@@ -46,6 +46,8 @@ def default_data_dir():
     does not exist yet: then that folder stays in use, so no data is left behind. Elsewhere:
     $XDG_DATA_HOME or ~/.local/share, then t5lobby-host. (sys.platform, not os.name, so a test can
     patch it.)"""
+    if os.environ.get("RECOMPLAUNCHER_DATA"):
+        return os.path.join(os.environ["RECOMPLAUNCHER_DATA"], "lobby-host")
     if sys.platform == "win32":
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
         return os.path.join(base, "T5DR Online", "lobby-host")

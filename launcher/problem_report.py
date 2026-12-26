@@ -1691,7 +1691,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Make a T5DR problem report zip (the launcher's 'Report a problem').")
     ap.add_argument("--out", required=True, help="the build's output folder (native)")
     ap.add_argument("--root", help="the release folder (launcher.json, release.json)")
-    ap.add_argument("--dest-dir", default=os.path.join(os.path.expanduser("~"), "Desktop"))
+    ap.add_argument("--dest-dir")
     ap.add_argument("--note", default="")
     ap.add_argument("--cap-mb", type=float, default=DEFAULT_CAP / (1 << 20))
     ap.add_argument("--with-build-log", action="store_true")
@@ -1700,7 +1700,12 @@ def main(argv=None):
     rel = read_json(os.path.join(root, "release.json")) or {}
     st = read_json(os.path.join(root, "launcher.json")) or {}
     # Share the launcher's validation and fallback rather than independently guessing a folder.
-    from core import Settings
+    from core import Settings, recomp_data, t, writable_location
+    if not a.dest_dir:
+        a.dest_dir = (os.path.join(recomp_data(), "reports") if recomp_data()
+                      else os.path.join(os.path.expanduser("~"), "Desktop"))
+    if not writable_location(a.dest_dir) or not writable_location(a.out):
+        ap.error(t("outside the folder {folder}", folder=recomp_data()))
     settings = Settings(os.path.join(root, "launcher.json"))
     settings["out"] = os.path.abspath(a.out)
     ctx = Context(a.out, root=root, launcher_log=os.path.join(root, "launcher.log"), release=rel,

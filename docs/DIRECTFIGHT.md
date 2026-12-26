@@ -1936,11 +1936,12 @@ before the option changes its result:
   (`0x140EC`), and requests the returned stream through `0xAAFEC` on channel
   2. There is no separate replacement soundtrack or extracted music table.
 
-The additional dispatcher and music-getter entry points, and the selected-model
-array base, have no proven spans in `src/platform/t5_addr_eu_online.inc`.
-The option therefore stays off in
-EU Online, with an explicit diagnostic; it must not reuse US addresses or
-guess a nearby EU shift.
+EU Online v02.00/v02.01 uses the mappings in
+`src/platform/t5_addr_eu_online.inc`, proven from corresponding code in the
+US and EU programs with `tools/addr_map.py`. This includes encounter setup,
+the two selected-model words and the battle, scene and stage fields. The EU
+encounter code retains the same run-object layout for the CPU port and ladder
+position. EU v01.00 remains disabled.
 
 ### Replacement policy and source
 

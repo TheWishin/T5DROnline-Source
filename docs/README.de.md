@@ -182,6 +182,7 @@ heißen. Im deutschen Launcher heißen sie:
 | Graphics (weak graphics cards), Shadows, Effects, Lowest (old graphics cards), Default | Grafik (schwache Grafikkarten), Schatten, Effekte, Am niedrigsten (alte Grafikkarten), Standard |
 | Power saving (laptops, handhelds) | Stromsparen (Laptops, Handhelds) |
 | Unlocks, Unlock all stages, Unlock Jinpachi and Random select, Unlock all customization items | Freischaltungen, Alle Stages freischalten, Jinpachi und die Random-Auswahl freischalten, Alle Customize-Items freischalten |
+| Arcade Mode with the Tekken 5 stages | Arcade-Modus mit den Tekken-5-Arenen |
 
 **BUILD GAME**, **Quick Match** und **Ranked-Match** heißen in beiden
 Sprachen gleich.
@@ -259,6 +260,10 @@ Sprachen gleich.
     etwa 50 Kämpfen verdient, ein paar Arcade-Durchgängen) gibt es in Arcade,
     VS, Practice und den anderen Modi, ohne den Arcade-Modus durchzuspielen. Dein Spielstand wird
     nicht verändert: Ausgeschaltet ist das Spiel wie vorher.
+  - **Arcade-Modus mit den Tekken-5-Arenen**: Nur im Arcade-Modus offline werden
+    die ursprünglichen Tekken-5-Arenen mit ihrer Musik gespielt, Jinpachi auf der
+    Final Stage. Die Arenen passen thematisch zu den Gegnern; diese Zuordnung
+    wurde für die Option erstellt und ist keine offizielle Stage-Liste.
   - **Jinpachi und die Random-Auswahl freischalten**: Die Charakterauswahl hat
     Jinpachi (obere Reihe, rechts außen) und das Zufallsfeld (obere Reihe, links
     außen), ohne den Arcade-Modus durchzuspielen. Dein Spielstand wird nicht

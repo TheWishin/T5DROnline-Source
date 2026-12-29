@@ -23,6 +23,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 from helpers import PY, ROOT, TOOLS, load_tool
 
@@ -230,6 +231,46 @@ class Errors(unittest.TestCase):
 
     def test_ppu_warnings_off(self):
         self.assertEqual(bd.PPU_QUIET, ["-Wno-unused-value", "-Wno-parentheses-equality"])
+
+
+class ImportLibrary(unittest.TestCase):
+    def test_failure_keeps_full_output_and_exit_code(self):
+        with tempfile.TemporaryDirectory() as obj:
+            result = bd.CompileResult(17, "warning\n" * 1000 + "lld-link: error: access denied\n")
+            with mock.patch.object(bd, "run_compiler", return_value=result), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                with self.assertRaisesRegex(SystemExit, "link failed"):
+                    bd.build_ucrt_import_library(["lld-link.exe"], obj, {})
+            log = os.path.join(obj, "ucrt_min.lib.log")
+            self.assertIn("ucrt_min.lib: exit code 17", output.getvalue())
+            self.assertIn("lld-link: error: access denied", output.getvalue())
+            self.assertIn("full output: " + log, output.getvalue())
+            with open(log, encoding="utf-8") as source:
+                text = source.read()
+            self.assertIn("exit code 17", text)
+            self.assertEqual(text.count("warning\n"), 1000)
+
+    def test_success_removes_previous_failure_log(self):
+        with tempfile.TemporaryDirectory() as obj:
+            log = os.path.join(obj, "ucrt_min.lib.log")
+            with open(log, "w") as out:
+                out.write("old failure")
+            with mock.patch.object(bd, "run_compiler", return_value=bd.CompileResult(0)) as run:
+                self.assertEqual(bd.build_ucrt_import_library(["lld-link.exe"], obj, {}),
+                                 os.path.join(obj, "ucrt_min.lib"))
+            self.assertEqual(run.call_args.kwargs["cwd"], os.path.abspath(obj))
+            self.assertIn("/out:ucrt_min.lib", run.call_args.args[0])
+            self.assertFalse(os.path.exists(log))
+
+    def test_real_lld_lib_accepts_percent_and_spaces(self):
+        # Just /lib with our own export names: no game build or game data.
+        lld = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "LLVM", "bin", "lld-link.exe")
+        if not os.path.isfile(lld):
+            self.skipTest("lld-link.exe is not installed")
+        with tempfile.TemporaryDirectory(prefix="ucrt %PATH% space ") as obj:
+            path = bd.build_ucrt_import_library([lld], obj, dict(os.environ))
+            self.assertTrue(os.path.isfile(path))
+            self.assertGreater(os.path.getsize(path), 0)
 
 
 class Retry(unittest.TestCase):

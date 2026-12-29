@@ -636,6 +636,23 @@ class EveryLanguageMessageTests(Base):
     def tearDown(self):
         i18n.set_language("en")
 
+    def test_build_game_report_diagnostics_translate_in_every_language(self):
+        messages = (
+            "Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game.",
+            'Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".',
+            "Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again.",
+            "Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again.",
+            "Could not update the public PS3 key data; keeping the existing file for this package.",
+        )
+        for lang in x.LANGS:
+            i18n.set_language(lang)
+            for message in messages:
+                with self.subTest(lang=lang, message=message):
+                    translated = i18n.translate_message(message)
+                    self.assertNotEqual(translated, message)
+                    if "raw.githubusercontent.com" in message:
+                        self.assertIn("raw.githubusercontent.com", translated)
+
     def test_known_messages(self):
         for lang in x.LANGS:
             i18n.set_language(lang)

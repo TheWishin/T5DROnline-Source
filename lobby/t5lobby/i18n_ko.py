@@ -3222,6 +3222,20 @@ MESSAGES.update({
 
 MESSAGES.update({"number pad {keys}": "숫자 키패드 {keys}"})
 
+# BUILD GAME: package selection, key refresh and decrypt diagnostics.
+MESSAGES.update({
+    "Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game.":
+        "먼저 게임 패키지(.pkg)와 라이선스(.rap)를 선택하세요. 둘 다 본인이 PSN에서 구매한 자료여야 합니다. T5DR Online에는 게임이 포함되어 있지 않습니다.",
+    'Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".':
+        '게임 프로그램 복호화에 실패했습니다(위 로그 참조). 패키지 크기는 맞지만 라이선스 파일(.rap) 또는 키 데이터가 맞지 않습니다. "문제 신고"를 누르세요.',
+    "Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again.":
+        "raw.githubusercontent.com에서 공개 PS3 키 데이터를 3번 시도해도 받지 못했습니다(처음 한 번만 필요, 몇 KB). 일부 인터넷 제공업체와 보안 프로그램이 이 호스트를 차단합니다. 인터넷 연결이나 방화벽을 확인하고 BUILD GAME을 다시 누르세요.",
+    "Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again.":
+        "Windows에서 raw.githubusercontent.com의 인증서를 확인하지 못했습니다. Windows Update를 실행하고 PC의 날짜와 시간을 확인하거나 백신의 HTTPS 검사를 끈 다음 BUILD GAME을 다시 누르세요.",
+    "Could not update the public PS3 key data; keeping the existing file for this package.":
+        "공개 PS3 키 데이터를 업데이트하지 못했습니다. 이 패키지에는 기존 파일을 사용합니다.",
+})
+
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "사용 가능한 키 묶음이 없습니다. 아래에서 기존 키를 변경한 후 다시 시도하세요."})
 
 # Controller-reader review: player-facing guidance.

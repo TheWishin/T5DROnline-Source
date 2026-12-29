@@ -4,6 +4,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 from helpers import PY, TOOLS, fake_bytes, fake_keys, get, load_tool, put
 
@@ -44,6 +45,47 @@ def vault(keys, revisions):
 
 
 class MakeKeys(unittest.TestCase):
+    def run_in_process(self, out):
+        mk = load_tool("make_keys")
+        h, cpp = vault(all_fake_keys(1), [1])
+        return mk, h, cpp, mock.patch.object(mk.sys, "argv", ["make_keys.py", "--out", out])
+
+    def test_replaces_only_a_closed_complete_file_in_the_same_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "ps3.keys")
+            put(out, b"old synthetic file\n")
+            mk, h, cpp, argv = self.run_in_process(out)
+            replace = os.replace
+            seen = []
+
+            def check_replace(src, dst):
+                self.assertEqual(os.path.abspath(os.path.dirname(src)), os.path.abspath(d))
+                self.assertNotEqual(src, dst)
+                self.assertEqual(get(dst), b"old synthetic file\n")
+                self.assertTrue(get(src).endswith(b"\n"))
+                # Opening for append succeeds on Windows only after NamedTemporaryFile has closed.
+                with open(src, "a"):
+                    pass
+                seen.append(src)
+                replace(src, dst)
+
+            with argv, mock.patch.object(mk, "read", side_effect=[h, cpp]), mock.patch.object(mk.os, "replace", check_replace):
+                mk.main()
+            self.assertEqual(len(seen), 1)
+            self.assertEqual(os.listdir(d), ["ps3.keys"])
+
+    def test_locked_destination_keeps_the_old_file_and_cleans_temporary_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "ps3.keys")
+            put(out, b"old synthetic file\n")
+            mk, h, cpp, argv = self.run_in_process(out)
+            with argv, mock.patch.object(mk, "read", side_effect=[h, cpp]), \
+                    mock.patch.object(mk.os, "replace", side_effect=PermissionError("synthetic lock")):
+                with self.assertRaises(PermissionError):
+                    mk.main()
+            self.assertEqual(get(out), b"old synthetic file\n")
+            self.assertEqual(os.listdir(d), ["ps3.keys"])
+
     def test_from_local_source(self):
         keys = all_fake_keys(1, 4)
         with tempfile.TemporaryDirectory() as d:

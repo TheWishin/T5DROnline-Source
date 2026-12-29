@@ -298,6 +298,11 @@ BUILD_TOOL = (
        "(UP0700-NPUB30009_00-...rap, or EP...rap for the European release): it comes from your PS3's exdata "
        "folder or from the tool you used to back up your own purchase. The game cannot be built without your "
        "own license."),
+    N_("Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game."),
+    N_('Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".'),
+    N_("Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again."),
+    N_("Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again."),
+    N_("Could not update the public PS3 key data; keeping the existing file for this package."),
     N_("This package is the Japanese release ({id}). It has different game code and can't be built. The port "
        "builds: {supported}."),
     N_("{file} is not a PS3 license: a .rap file is exactly 16 bytes."),

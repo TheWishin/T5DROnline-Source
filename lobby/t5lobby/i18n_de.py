@@ -3381,6 +3381,20 @@ MESSAGES.update({
 
 MESSAGES.update({"number pad {keys}": "Ziffernblock {keys}"})
 
+# BUILD GAME: package selection, key refresh and decrypt diagnostics.
+MESSAGES.update({
+    "Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game.":
+        "Wähle zuerst dein Spielpaket (.pkg) und seine Lizenz (.rap). Beide stammen aus deinem eigenen PSN-Kauf; T5DR Online enthält das Spiel nicht.",
+    'Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".':
+        'Das Entschlüsseln des Spielprogramms ist fehlgeschlagen (siehe Log oben). Das Paket hat die richtige Größe, aber die Lizenzdatei (.rap) oder die Schlüsseldaten passen nicht. Drück „Problem melden“.',
+    "Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again.":
+        "Die öffentlichen PS3-Schlüsseldaten konnten auch nach 3 Versuchen nicht von raw.githubusercontent.com geladen werden (einmalig nötig, ein paar KB). Manche Internetanbieter und Sicherheitsprogramme blockieren diesen Host. Prüfe deine Internetverbindung oder Firewall und drück noch einmal BUILD GAME.",
+    "Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again.":
+        "Windows konnte das Zertifikat von raw.githubusercontent.com nicht prüfen: Führe Windows Update aus, prüfe Datum und Uhrzeit des PCs oder schalte die HTTPS-Prüfung im Antivirenprogramm aus. Drück dann noch einmal BUILD GAME.",
+    "Could not update the public PS3 key data; keeping the existing file for this package.":
+        "Die öffentlichen PS3-Schlüsseldaten konnten nicht aktualisiert werden; für dieses Paket bleibt die vorhandene Datei erhalten.",
+})
+
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "Es ist keine Tastengruppe frei. Ändere unten die vorhandenen Tasten und versuche es erneut."})
 
 # Controller-reader review: player-facing guidance.

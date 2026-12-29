@@ -3255,6 +3255,20 @@ MESSAGES.update({
 
 MESSAGES.update({"number pad {keys}": "テンキー {keys}"})
 
+# BUILD GAME: package selection, key refresh and decrypt diagnostics.
+MESSAGES.update({
+    "Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game.":
+        "まずゲームのパッケージ (.pkg) とライセンス (.rap) を選んでください。どちらもご自身がPSNで購入したものです。T5DR Onlineにゲーム本体は含まれていません。",
+    'Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".':
+        'ゲームプログラムの復号に失敗しました（上のログを確認）。パッケージのサイズは正しいですが、ライセンスファイル (.rap) または鍵データが一致しません。「問題を報告」を押してください。',
+    "Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again.":
+        "raw.githubusercontent.comから公開PS3鍵データを3回試しても取得できませんでした（初回のみ必要、数KB）。一部のプロバイダーやセキュリティソフトはこのホストを遮断します。接続やファイアウォールを確認し、もう一度BUILD GAMEを押してください。",
+    "Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again.":
+        "Windowsがraw.githubusercontent.comの証明書を確認できませんでした。Windows Updateを実行し、PCの日付と時刻を確認するか、ウイルス対策ソフトのHTTPS検査をオフにしてから、もう一度BUILD GAMEを押してください。",
+    "Could not update the public PS3 key data; keeping the existing file for this package.":
+        "公開PS3鍵データを更新できませんでした。このパッケージには既存のファイルを使います。",
+})
+
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "空いているキーの組がありません。下で既存のキーを変更してから、もう一度お試しください。"})
 
 # Controller-reader review: player-facing guidance.

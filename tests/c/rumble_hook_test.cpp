@@ -54,7 +54,9 @@ int main() {
             forwards = stops = 0;
             const uint32_t param = zero == 2 ? 0 : 4;
             ppu_context ctx; ctx.gpr[3] = player; ctx.gpr[4] = param;
+            rumble::requested = false;
             h_cellPadSetActDirect(&ctx);
+            CHECK(rumble::requested == (forwards && !zero));
             CHECK(ctx.gpr[3] == 0);
             CHECK(ctx.gpr[4] == param && !memcmp(before,guest,sizeof guest));
             if (resim || replay || paused || (online && !practice && (player != slot || selected < 0)))

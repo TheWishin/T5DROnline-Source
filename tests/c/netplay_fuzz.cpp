@@ -58,6 +58,7 @@ bool rp_zlib_decompress_into(const unsigned char*, int, unsigned char*, int) { r
 extern "C" int32_t cellPad_sample_local(uint32_t, HostPadData* out) { out->len = 0; return 0; }
 static unsigned g_vrr_external_holds;
 extern "C" void cellGcm_vrr_external_hold(void) { g_vrr_external_holds++; }
+extern "C" void t5_rumble_shutdown_if_used(void) {}   /* No input backend in this harness. */
 extern "C" int t5_unlock_online_open(void) { return 0; }   /* src/directfight/df_unlock.cpp (a recording keeps it) */
 /* src/netplay/local_pad.cpp (which controller is this PC's player): no controller here */
 int np::local_player_sample(HostPadData* out) { memset(out, 0, sizeof *out); return 0; }

@@ -17,6 +17,7 @@
 extern "C" uint8_t* vm_base;
 extern "C" void ps3_input_rumble(uint32_t port, uint8_t small, uint8_t big, uint32_t duration_ms);
 extern "C" void ps3_input_rumble_stop_all(void);
+extern "C" void ps3_input_rumble_shutdown(void);
 extern "C" int t5_df_boot_cover(void);
 extern "C" int t5_df_offline_practice(void);
 
@@ -65,6 +66,24 @@ FILE* event_log()
 }
 }
 
+#if defined(_WIN32)
+extern "C" void t5_rumble_shutdown_if_used(void)
+{
+    if (!rumble::requested.load(std::memory_order_relaxed) || !enabled()) return;
+    /* Patch 0130 waits up to 1000 ms for the driver worker. Its final log
+     * can still block on another thread's stdout lock. Bound the entire stop
+     * before TerminateProcess, including that flush. */
+    HANDLE stop = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+        ps3_input_rumble_shutdown();
+        return 0;
+    }, nullptr, 0, nullptr);
+    if (stop) {
+        WaitForSingleObject(stop, 1100);
+        CloseHandle(stop);
+    }
+}
+#endif
+
 /* Called only by the main thread's !rb::net::bypass() branch. This function
  * has no hooks, guest stores, pad sampling, network sends or guest calls. */
 extern "C" void t5_rumble_frame(void)
@@ -85,8 +104,9 @@ extern "C" void t5_rumble_frame(void)
         return;
     }
     ++live_tick;
-    const bool allowed = !t5_df_boot_cover() && !np::replaying() &&
-                         rd32(T5_US(0x1008F070u)) == 17 && rd32(T5_US(0x1008EBACu)) != 2 && rd32(T5_US(0x10092EA0u)) == 0;
+    const bool in_fight = !t5_df_boot_cover() && !np::replaying() && rd32(T5_US(0x1008F070u)) == 17;
+    const uint32_t game_type = in_fight ? rd32(T5_US(0x1008EBACu)) : 2;
+    const bool allowed = in_fight && game_type != 2 && rd32(T5_US(0x10092EA0u)) == 0;
     if (!allowed) {
         observer.reset(); was_round = false;
         if (was_allowed) ps3_input_rumble_stop_all();
@@ -110,9 +130,11 @@ extern "C" void t5_rumble_frame(void)
     observer.frame(s, out);
     for (int p = 0; p < 2; ++p) {
         if (out[p].kind == rumble::Kind::None) continue;
+        if (p == 1 && !online && game_type != 4) continue;  // only Versus has a second human
         const int port = rumble::port_for(p, online, slot, local_port);
         if (port < 0) continue;
         const auto& e = out[p];
+        rumble::requested.store(true, std::memory_order_relaxed);
         ps3_input_rumble((uint32_t)port, e.small, e.big, e.ms);
         if (FILE* f = event_log()) {
             fprintf(f, "%llu frame=%llu player=%d port=%d kind=%s small=%u big=%u ms=%u\n",

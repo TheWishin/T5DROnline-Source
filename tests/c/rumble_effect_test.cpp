@@ -26,7 +26,8 @@ extern "C" int t5_df_boot_cover(void) { return cover; }
 extern "C" int t5_df_offline_practice(void) { return practice; }
 struct Call { unsigned port, small, big, ms; };
 static std::vector<Call> calls;
-static unsigned stops = 0;
+static unsigned stops = 0, shutdowns = 0;
+extern "C" void ps3_input_rumble_shutdown(void) { ++shutdowns; }
 extern "C" void ps3_input_rumble(uint32_t p, uint8_t s, uint8_t b, uint32_t ms) { calls.push_back({p,s,b,ms}); }
 extern "C" void ps3_input_rumble_stop_all(void) { ++stops; }
 #include "../../src/rumble/rumble.cpp"
@@ -143,7 +144,9 @@ static void glue()
     CHECK(VirtualAlloc(vm_base+0x1008E000,0x6000,MEM_COMMIT,PAGE_READWRITE) != nullptr);
     put32(0x1008F070,17); put32(0x1008EBAC,4); put32(0x1009322C,5);
     ready(0); ready(1); boundary_readonly(); CHECK(calls.empty());
+    t5_rumble_shutdown_if_used(); CHECK(shutdowns == 0);
     hp(1,142); boundary_readonly(); CHECK(calls.size() == 1 && calls.back().port == 1 && calls.back().big == 96);
+    t5_rumble_shutdown_if_used(); CHECK(shutdowns == 1);
     boundary_readonly(); CHECK(calls.size() == 1);
     for (int n = 0; n < 3; ++n) boundary_readonly(); // a separate block comes after hit recovery, not its delayed flags
     put32(fighter[0]+0x214,0x10000); boundary_readonly();
@@ -164,6 +167,15 @@ static void glue()
     n = calls.size(); put32(0x10092EA0,1); boundary_readonly(); CHECK(stops == 3);
     hp(1,25); boundary_readonly(); CHECK(calls.size() == n);
     put32(0x10092EA0,0); boundary_readonly(); CHECK(calls.size() == n);
+    // Offline Arcade, Ghost, Survival, Practice and unknown modes have no human P2.
+    for (unsigned type : {0u, 1u, 9u, 10u, 99u, 4u}) {
+        put32(0x1008EBAC,type); ready(0); ready(1); boundary_readonly();
+        n = calls.size();
+        hp(0,140); hp(1,140); boundary_readonly();
+        CHECK(calls.size() == n + (type == 4 ? 2 : 1));
+        CHECK(calls[n].port == 0);
+        if (type == 4) CHECK(calls[n+1].port == 1);
+    }
     VirtualFree(vm_base,0,MEM_RELEASE); vm_base = nullptr;
 }
 

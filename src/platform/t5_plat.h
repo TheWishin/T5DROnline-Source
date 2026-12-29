@@ -99,10 +99,13 @@ uint32_t t5p_fp_control(void);
 #else
 /* ============================ Windows: inline ============================== */
 
-/* End the process now: no atexit handlers, no static destructors, no flush
- * of other threads' work (what TerminateProcess(GetCurrentProcess()) did at
- * every call site). */
-static inline void t5p_exit_now(unsigned code) { TerminateProcess(GetCurrentProcess(), (UINT)code); }
+/* TerminateProcess skips the vibration worker's normal atexit stop. */
+void t5_rumble_shutdown_if_used(void);
+static inline void t5p_exit_now(unsigned code)
+{
+    t5_rumble_shutdown_if_used();
+    TerminateProcess(GetCurrentProcess(), (UINT)code);
+}
 
 /* A symbol the game module exports (the game-DLL build's t5dr_game.dll), or
  * NULL: the monolithic t5dr.exe has no such module. */

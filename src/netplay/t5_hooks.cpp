@@ -613,6 +613,8 @@ void h_cellPadSetActDirect(ppu_context* ctx)
     if (port < 0 && !(param && param < UINT32_MAX && rd8(param) == 0 && rd8(param + 1) == 0)) {
         ctx->gpr[3] = 0; return;
     }
+    if (param && param < UINT32_MAX && (rd8(param) || rd8(param + 1)))
+        rumble::requested.store(true, std::memory_order_relaxed);
     cellPadSetActDirect((uint32_t)physical, (void*)(uintptr_t)param);
     /* Device/output failures are local. The guest sees the same CELL_OK on
      * every peer, including a keyboard-only peer and rollback replays. */

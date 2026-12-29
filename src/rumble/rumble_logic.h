@@ -1,9 +1,13 @@
 /* Host-only feedback from the fight's visible health and reactions. No guest
  * state, input, random generators or rollback state are changed. */
 #pragma once
+#include <atomic>
 #include "../training/training_logic.h"
 
 namespace rumble {
+
+/* A window close can race a live effect. Arm the exit stop before forwarding. */
+inline std::atomic<bool> requested{false};
 
 enum class Kind { None, Block, Hit, Counter, Launch, Heavy, KO };
 struct Effect {

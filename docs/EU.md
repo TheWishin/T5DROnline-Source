@@ -307,8 +307,8 @@ private PC outside this repo; share the review decisions separately without atta
 `src/platform/t5_game.h` identifies the ELF by recorded entry point and file size; the build separately pins the
 decrypted SHA-1. In 1.2.1, `hooks_ok()` enables US and EU Online (plus the historical `Unread` test-harness fallback).
 The explicit per-program table preserves US values and maps EU Online readers/writers, hook targets, icalls,
-state/hash regions and sound detours; missing EU mappings fail closed. EU v01.00 remains disabled. Field layouts
-and region lengths are separate where they differ. The address review accounts for individual locations,
+state/hash regions and sound detours. Missing EU Online mappings stop the game. EU v01.00 starts offline
+with these hooks disabled. Field layouts and region lengths can differ. The address review covers individual locations,
 rather than applying one overall delta.
 
 Done in 1.2.0: free-licence support, the EU Online sound-core function table, its SPURS job tables and code end

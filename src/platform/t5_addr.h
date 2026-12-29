@@ -72,10 +72,12 @@ inline uint32_t addr_eu_online(uint32_t us, uint32_t len)
     return s->eu + (us - s->us);
 }
 
-/* Is this program the one src/'s addresses are written for (the US one, or no ELF: a test harness)? */
+/* Only EU Online translates addresses and regions. Namespace-scope constants are initialized
+ * before main, even for EU v01.00 and unknown programs. Leave their US values unchanged:
+ * hooks_ok() / us_only() keep those modules off, so the values are never used. */
 inline bool addr_identity()
 {
-    static const bool id = game() == Game::US || game() == Game::Unread;
+    static const bool id = game() != Game::EU_ONLINE;
     return id;
 }
 
@@ -83,7 +85,6 @@ inline bool addr_identity()
 inline uint32_t addr(uint32_t us, uint32_t len = 1)
 {
     if (addr_identity()) return us;
-    if (game() != Game::EU_ONLINE) addr_missing(us, len);   /* hooks_ok() keeps every other program away */
     return addr_eu_online(us, len);
 }
 

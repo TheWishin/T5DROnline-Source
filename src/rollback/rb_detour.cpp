@@ -112,11 +112,16 @@ void put_abs_jmp(uint8_t* p, const void* to)   /* jmp [rip+0]; dq to -- 14 bytes
 }
 } // namespace
 
+bool detour_ready()
+{
+    /* In a monolithic build the table is already live in static constructors,
+     * before the frame and pad hooks have checked the program. */
+    static const bool supported = t5game::hooks_ok("guest detours");
 #ifdef PS3_GAME_DLL
-bool detour_ready() { return function_table != nullptr && function_table_count > 0; }
-#else
-bool detour_ready() { return function_table_count > 0; }
+    if (!function_table) return false;
 #endif
+    return supported && function_table_count > 0;
+}
 
 GuestFn host_of_guest(uint32_t addr)
 {

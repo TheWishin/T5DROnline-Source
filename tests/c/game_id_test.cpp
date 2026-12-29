@@ -1,12 +1,20 @@
-// src/platform/t5_game.h on its own (tests/test_game_id.py): which program an ELF file is, and whether the
+// src/platform/t5_game.h and t5_addr.h (tests/test_game_id.py): which program an ELF file is, and whether the
 // modules that know the US program's addresses may touch it. Writes small stand-in ELF files (a header with
 // e_entry, padded to each program's size); prints PASS n checks.
-#include "../../src/platform/t5_game.h"
+#include "../../src/platform/t5_addr.h"
 
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
+
+// Like the real modules, initialize these before main and before hooks_ok(). Only EU Online
+// should reject the unmapped address. Its region override must also stay off for other games.
+static constexpr uint32_t kMissing = 0x00010000;
+static const uint32_t kAddress = T5A(kMissing);
+static const uint32_t kRange = T5R(kMissing, 4);
+static const t5game::Range32 kRegion = { T5REG(kMissing, 4) };
+static const t5game::Range32 kOverride = { T5REG(0x1008E000, 0xB80) };
 
 static int g_checks = 0, g_fail = 0;
 #define CHECK(c) do { g_checks++; if (!(c)) { g_fail++; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -31,7 +39,11 @@ int main(int argc, char** argv)
     if (argc > 1) {   // as the runtime is started: argv[1] is the ELF (boot_main.cpp)
         const bool ok = t5game::hooks_ok("test module");
         printf("game %d %s hooks %s\n", (int)t5game::game(), t5game::game_name(), ok ? "on" : "off");
-        return 0;
+        CHECK(kAddress == kMissing);
+        CHECK(kRange == kMissing);
+        CHECK(kRegion.addr == kMissing && kRegion.len == 4);
+        CHECK(kOverride.addr == 0x1008E000 && kOverride.len == 0xB80);
+        return g_fail ? 1 : 0;
     }
     const char* n = nullptr;
     CHECK(t5game::identify(write_elf("us.elf", 0x447690, 5294536), &n) == Game::US);

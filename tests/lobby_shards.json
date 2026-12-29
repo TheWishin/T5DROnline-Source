@@ -165,6 +165,7 @@
     "test_ranked",
     "test_region",
     "test_rematch_focus",
+    "test_reports126c_texts",
     "test_room_leave_regressions",
     "test_room_tables_lifecycle",
     "test_room_tables_spectate",

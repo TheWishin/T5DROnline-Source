@@ -111,17 +111,18 @@ jobs:
           python -m pip install --disable-pip-version-check --quiet pycryptodome pillow
           if ($LASTEXITCODE) { exit 1 }
           # Retain all discovery tests, but give each expensive native layout
-          # suite its own bounded invocation instead of sharing one 900s budget.
+          # suite its own bounded invocation instead of sharing one budget.
+          # 1500 s: with 1.2.6 the 2-core runner needed a little over the default 900 s.
           $layoutModules = @('test_i18n', 'test_font_fallback', 'test_layout_lobby_entry')
           $exclusions = @()
           foreach ($module in $layoutModules) {
             $exclusions += @('--exclude-module', $module)
           }
           $suiteExit = 0
-          python tests/ci_unittest.py -v @exclusions
+          python tests/ci_unittest.py -v --timeout 1500 @exclusions
           if ($LASTEXITCODE -ne 0) { $suiteExit = 1 }
           foreach ($module in $layoutModules) {
-            python tests/ci_unittest.py -v $module
+            python tests/ci_unittest.py -v --timeout 1500 $module
             if ($LASTEXITCODE -ne 0) { $suiteExit = 1 }
           }
           exit $suiteExit

@@ -52,7 +52,8 @@ excluded module by name through the same wrapper. The repeatable exclusion
 option takes a Python module basename without `.py` and applies only to
 discovery; the loader skips those files before importing them as test suites.
 Other tests can still import their helpers normally. All tests still
-run once. Each invocation retains its own 900-second deadline, and an earlier
+run once. Each invocation has its own deadline, `--timeout 1500` since 1.2.6 (the main
+suite grew past the default 900 seconds on the 2-core runner), and an earlier
 failure is retained while later invocations run. The job retains its 60-minute
 limit. Running `python tests/ci_unittest.py -v` locally still means one discovery
 invocation with one total deadline; use the workflow's PowerShell routing block
@@ -123,7 +124,7 @@ real time windows, which is why it is not in the per-push tier.
 
 The lobby matrix runs `python tools/ci_lobby.py --shard 1` (and `2`, `3`)
 in parallel, with `fail-fast: false`. The fixed lists in `tests/lobby_shards.json`
-contain every module (60 each). Before executing anything,
+contain every module (60 or 61 each). Before executing anything,
 **every part** compares the entire manifest with `lobby/tests/test_*.py`:
 unassigned, duplicate, stale or malformed entries fail. `tests/test_ci_lobby.py`
 explicitly adds an unassigned module and requires failure, and checks matrix/list

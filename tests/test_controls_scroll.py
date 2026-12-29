@@ -1,5 +1,6 @@
 """The actual Controls window keeps its options reachable at each display scale."""
 import unittest
+from unittest import mock
 
 import test_controls_ui as tc
 from t5lobby import theme
@@ -50,7 +51,15 @@ class ControlsScroll(tc.DialogBase):
         bottom = area.canvas.winfo_rooty() + area.canvas.winfo_height()
         help_bottom = d.directions_help.winfo_rooty() + d.directions_help.winfo_height()
         self.assertLessEqual(help_bottom, bottom + 1)
-        self.assertGreaterEqual(d.directions_help.winfo_rooty(), area.canvas.winfo_rooty() - 1)
+        hidden = area.canvas.winfo_rooty() - d.directions_help.winfo_rooty()
+        if d.directions_help.winfo_height() > area.canvas.winfo_height():
+            # A small screen at a large scale (1024x768 at 150 %: a GitHub runner) shows less than the whole text:
+            # its first line must be one scroll away.
+            area.scroll_to(area.canvas.canvasy(0) - hidden)
+            d.top.update_idletasks()
+            hidden = area.canvas.winfo_rooty() - d.directions_help.winfo_rooty()
+            self.assertGreaterEqual(hidden, -area.canvas.winfo_height() // 2)
+        self.assertLessEqual(hidden, 1)
         self.assertGreaterEqual(d.btn_save.winfo_rooty(), bottom)
         # The wheel reaches the same bottom from a nested label, and Tab focus reveals a control.
         area.scroll_to(0)
@@ -62,6 +71,13 @@ class ControlsScroll(tc.DialogBase):
         self.assertGreaterEqual(d.socd_box.winfo_rooty(), area.canvas.winfo_rooty())
         self.assertLessEqual(d.socd_box.winfo_rooty() + d.socd_box.winfo_height(), bottom)
         d.top.withdraw()
+
+    def test_options_are_reachable_on_a_small_screen(self):
+        for scale in (100, 125, 150):
+            with self.subTest(scale=scale), \
+                    mock.patch.object(tc.tk.Misc, "winfo_screenwidth", lambda widget: 1024), \
+                    mock.patch.object(tc.tk.Misc, "winfo_screenheight", lambda widget: 768):
+                self.check_scale(scale)
 
     def test_wheel_does_not_select_a_setup_or_change_any_non_scrolling_combobox(self):
         d = self.open(tc.FakePad())

@@ -1035,6 +1035,9 @@ class Walk:
         self.cut[("report window", "width", "", "")] = (rd.top.winfo_reqwidth(), self.px(800), "")
         # Every new report hint and both send prompts need the same language/scale
         # walk as the ordinary form. Detection and Send themselves have unit tests.
+        rd.close()
+        sender = types.SimpleNamespace(probe=lambda: None)       # no connection, Send stays visible
+        rd = report_ui.ReportDialog(app, lambda: ctx, os.path.join(d, "Desktop"), visible=False, sender=sender)
         rd.status_var.set(i18n.t("Please write one sentence about what happened, in any language. "
                                  "Press Send again to send it without."))
         self.screen("report window, empty note", rd.top)
@@ -1042,7 +1045,7 @@ class Walk:
         rd.close()
         for kind, stop in report_ui.report.KNOWN_STOPS.items():
             with mock.patch.object(report_ui.report, "known_stop", return_value=stop):
-                rd = report_ui.ReportDialog(app, lambda: ctx, os.path.join(d, "Desktop"), visible=False)
+                rd = report_ui.ReportDialog(app, lambda: ctx, os.path.join(d, "Desktop"), visible=False, sender=sender)
             if stop.needs_note:
                 rd.status_var.set(i18n.t("Please describe what happened before sending this report."))
             name = "report window, " + kind

@@ -57,10 +57,10 @@ part is in the README's status table.
   installations it manages. The regular T5DR launcher still works on its own.
 
 ### macOS
-- **A separate source package for Apple silicon.** Its starter, `T5DR Online.command`, checks for the Mac
-  tools and sets up Python. Choose your own .pkg and .rap in the launcher and press **BUILD GAME**.
-  The launcher now lists the tools the Mac needs. The Windows release and Mac package have different
-  build IDs, so their players cannot join each other.
+- **A starter for Apple silicon in the source code.** This download is for Windows only. Built from the source
+  (README, "Building on macOS"), `T5DR Online.command` checks for the Mac tools, sets up Python and opens the
+  launcher, where you choose your own .pkg and .rap and press **BUILD GAME**. It still needs a test on a real
+  Mac before it becomes a download. Mac and Windows players cannot join each other.
 
 ### Technical
 - The replay viewer copies changed memory pages between checkpoints. On Windows with less than 1.5 GiB

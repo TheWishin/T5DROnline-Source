@@ -919,8 +919,9 @@ def step_keys(a):
         run([PY, os.path.join(ROOT, "tools", "make_keys.py"), "--out", P.keys], capture=True)
     except subprocess.CalledProcessError as e:
         if "urlopen" in (e.output or "") or "URLError" in (e.output or "") or "getaddrinfo" in (e.output or ""):
-            fail("Could not download the public PS3 key data from github.com (needed once, a few KB), even after "
-                 "3 tries. Check your internet connection or firewall and press BUILD GAME again.")
+            fail("Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), "
+                 "even after 3 tries. Some internet providers and security programs block this host. "
+                 "Check your internet connection or try again later or on another network, then press BUILD GAME again.")
         raise
 
 

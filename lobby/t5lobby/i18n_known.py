@@ -331,8 +331,9 @@ BUILD_TOOL = (
     N_("This folder is incomplete ({folders} missing). Extract the release zip again with \"Extract All\" into a "
        "short path such as {example}, then start T5DR Online.exe from there -- not from inside the zip."),
     N_("This package's Python is missing pycryptodome. Download the release again."),
-    N_("Could not download the public PS3 key data from github.com (needed once, a few KB), even after 3 tries. "
-       "Check your internet connection or firewall and press BUILD GAME again."),
+    N_("Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. "
+       "Some internet providers and security programs block this host. Check your internet connection or try again later or "
+       "on another network, then press BUILD GAME again."),
     N_("The C++ build tools (Visual Studio 2022 Build Tools, x64 C++ toolset) are not installed. Open the "
        "launcher's Build tab and click Install next to them."),
     N_("clang-cl.exe and lld-link.exe were not found in toolchain\\llvm\\bin. Download the release again."),

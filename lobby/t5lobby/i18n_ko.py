@@ -10,6 +10,35 @@ Same keys and groups as i18n_de.py; tests/test_i18n.py and tools/i18n_extract.py
 """
 
 MESSAGES = {
+    "This is not a defect of T5DR Online.":
+        "T5DR Online의 결함이 아닙니다.",
+    "This is a connection problem on this PC or its network.":
+        "이 PC 또는 네트워크의 연결 문제입니다.",
+    "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the package is missing.":
+        "BUILD GAME에는 본인이 소유한 게임의 패키지(.pkg)와 라이선스(.rap)가 필요한데 패키지가 없습니다.",
+    "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the license is missing.":
+        "BUILD GAME에는 본인이 소유한 게임의 패키지(.pkg)와 라이선스(.rap)가 필요한데 라이선스가 없습니다.",
+    "T5DR Online does not include these files and the developer cannot send them.":
+        "T5DR Online에는 이 파일들이 포함되어 있지 않으며 개발자도 보내 드릴 수 없습니다.",
+    "Choose both files on the Build tab; a report is not needed for this.":
+        "문제를 보고할 필요 없이 빌드 탭에서 두 파일을 모두 선택하세요.",
+    "The chosen .rap is not a valid 16-byte license file.":
+        "선택한 .rap은 올바른 16바이트 라이선스 파일이 아닙니다.",
+    "Choose the license (.rap) from your own copy on the Build tab.":
+        "빌드 탭에서 본인이 소유한 게임의 라이선스(.rap)를 선택하세요.",
+    "The chosen game version or edition cannot be built by this port.":
+        "선택한 게임 버전이나 에디션은 이 포트에서 빌드할 수 없습니다.",
+    "Check the supported editions on the Build tab and choose a supported copy you own.":
+        "빌드 탭에서 지원하는 에디션을 확인하고 본인이 소유한 지원 대상 게임을 선택하세요.",
+    "The build could not download key data from raw.githubusercontent.com.":
+        "빌드 중 raw.githubusercontent.com에서 키 데이터를 다운로드하지 못했습니다.",
+    "Some networks block this host; try again later or on another network.":
+        "일부 네트워크에서는 이 호스트를 차단합니다. 나중에 다시 시도하거나 다른 네트워크를 이용하세요.",
+    "What happened?": "어떤 일이 있었나요?",
+    "Please describe what happened before sending this report.":
+        "보고서를 보내기 전에 어떤 일이 있었는지 적어 주세요.",
+    "Please write one sentence about what happened, in any language. Press Send again to send it without.":
+        "어떤 일이 있었는지 한 문장으로 적어 주세요. 어떤 언어든 괜찮습니다. 내용 없이 보내려면 보내기를 다시 누르세요.",
     "Press Ctrl+F10 or hold SELECT + R3 for 1 second to save an MP4 to {folder}. "
     "Includes game sound only. Disabled while power saving is on. Windows only.":
         "Ctrl+F10을 누르거나 SELECT + R3를 1초 동안 누르면 {folder}에 MP4를 저장합니다. 게임 소리만 포함합니다. 절전 모드에서는 비활성화됩니다. Windows 전용입니다.",
@@ -1275,8 +1304,8 @@ MESSAGES = {
         "ps3recomp(리컴파일러)를 받으려면 Git이 필요합니다. Git을 설치하거나, 이미 포함된 릴리스 zip을 쓰세요.",
     "This package's Python is missing pycryptodome. Download the release again.":
         "이 패키지의 Python에 pycryptodome이 없습니다. 릴리스를 다시 받으세요.",
-    'Could not download the public PS3 key data from github.com (needed once, a few KB), even after 3 tries. Check your internet connection or firewall and press BUILD GAME again.':
-        'github.com에서 공개 PS3 키 데이터를 내려받지 못했습니다(3번 시도했습니다. 처음 한 번만 필요하고 몇 KB입니다). 인터넷 연결이나 방화벽을 확인한 뒤 BUILD GAME을 다시 누르세요.',
+    'Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or try again later or on another network, then press BUILD GAME again.':
+        'raw.githubusercontent.com에서 공개 PS3 키 데이터를 내려받지 못했습니다(3번 시도했으며 처음 한 번만 필요한 몇 KB입니다). 일부 인터넷 제공업체와 보안 프로그램에서 이 호스트를 차단합니다. 인터넷 연결을 확인하거나 나중에 또는 다른 네트워크에서 다시 시도한 뒤 BUILD GAME을 누르세요.',
     "The C++ build tools (Visual Studio 2022 Build Tools, x64 C++ toolset) are not "
     "installed. Open the launcher's Build tab and click Install next to them.":
         "C++ 빌드 도구(Visual Studio 2022 Build Tools, x64 C++ 도구 세트)가 설치되어 있지 않습니다. 런처의 빌드 탭을 "

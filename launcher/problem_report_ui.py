@@ -2,9 +2,11 @@
 
     ReportDialog(parent, make_context, dest_dir, reveal=..., issues_url=..., sender=report_send.Sender | None)
 
-One click for the player: the window opens with "What happened?" (optional), a contact field (optional) and
-"Send to the developer" already focused. Send makes the zip (the same cleaned zip as Save, made small enough for the
-developer's Discord) on a worker thread and uploads it to the project's lobby server (report_send.py), then says
+The window opens with "What happened?", an optional contact field and "Send to the developer" already focused.
+Known build stops get a hint; missing/invalid files and unsupported editions require a note before sending.
+Without a known stop, empty reports ask for a sentence first and can be sent on the next press. Send makes the
+zip (the same cleaned zip as Save, made small enough for the developer's Discord) on a worker thread and uploads
+it to the project's lobby server (report_send.py), then says
 "Sent, thanks (report #ID)". "Save on the Desktop instead" makes the zip and opens its folder, as before. What goes
 into the zip (one line per part, with check marks) and the privacy promise are below the buttons.
 
@@ -122,6 +124,8 @@ class ReportDialog:
         self.opened = 0                      # how many times the folder was opened (tests read it)
         self.q = queue.Queue()
         self.pending = 0                     # worker threads whose last message has not come yet
+        self.known_stop = None
+        self._empty_send_warned = False
         self.vars = {}
         self.top = tk.Toplevel(parent)
         if not visible:
@@ -132,7 +136,9 @@ class ReportDialog:
         self.body = ttk.Frame(self.top, padding=16)
         self.body.pack(fill="both", expand=True)
         try:
-            self.groups = report.discover(self.make_context(), "")
+            context = self.make_context()
+            self.groups = report.discover(context, "")
+            self.known_stop = report.known_stop(context.out_dir)
         except Exception as e:      # noqa: BLE001 -- the window must open even when a folder is odd
             self.groups = []
             self.error = e
@@ -150,28 +156,39 @@ class ReportDialog:
         self.lead = ttk.Label(b, wraplength=600, justify="left", text=self._lead())
         self.lead.grid(row=1, column=0, sticky="w", pady=(4, 10))
 
+        self.hint_box = None
+        if self.known_stop:
+            self.hint_box = ttk.LabelFrame(b, padding=(10, 8))
+            self.hint_box.grid(row=2, column=0, sticky="we", pady=(0, 10))
+            ttk.Label(self.hint_box, text=t(self.known_stop.headline, **self.known_stop.values),
+                      style="H2.TLabel", wraplength=580, justify="left").pack(anchor="w")
+            ttk.Label(self.hint_box, text=" ".join(t(msg, **self.known_stop.values)
+                                                  for msg in self.known_stop.messages),
+                      wraplength=580, justify="left").pack(anchor="w", pady=(4, 0))
+
         note_header = ttk.Frame(b)
-        note_header.grid(row=2, column=0, sticky="we")
-        ttk.Label(note_header, text=t("What happened? (optional)"), style="H2.TLabel").pack(anchor="w")
+        note_header.grid(row=3, column=0, sticky="we")
+        ttk.Label(note_header, text=(t("What happened?") if self.known_stop and self.known_stop.needs_note
+                                    else t("What happened? (optional)")), style="H2.TLabel").pack(anchor="w")
         ttk.Label(note_header, wraplength=600, justify="left",
                   text=t("Include the date and time, online or offline, fighter and stage, what you expected, "
                          "and what happened instead.")).pack(anchor="w", pady=(0, 4))
         self.note = tk.Text(b, height=3, width=70, wrap="word",
                             font=(i18n.ui_family() if i18n else "Segoe UI", 10))
-        self.note.grid(row=3, column=0, sticky="we", pady=(2, 6))
+        self.note.grid(row=4, column=0, sticky="we", pady=(2, 6))
         crow = self.contact_row = ttk.Frame(b)
-        crow.grid(row=4, column=0, sticky="we", pady=(0, 8))
+        crow.grid(row=5, column=0, sticky="we", pady=(0, 8))
         ttk.Label(crow, text=t("Contact (optional, e.g. your Discord name):")).pack(side="left")
         self.contact = ttk.Entry(crow, width=32)
         self.contact.pack(side="left", padx=(8, 0))
 
         self.notice = ttk.Label(b, wraplength=600, justify="left", style="Muted.TLabel", text=t(SEND_NOTICE))
-        self.notice.grid(row=5, column=0, sticky="w")
+        self.notice.grid(row=6, column=0, sticky="w")
         self.status_var = tk.StringVar()
         ttk.Label(b, textvariable=self.status_var, style="Muted.TLabel", wraplength=600, justify="left").grid(
-            row=6, column=0, sticky="w")
+            row=7, column=0, sticky="w")
         row = ttk.Frame(b)
-        row.grid(row=7, column=0, sticky="we", pady=(6, 10))
+        row.grid(row=8, column=0, sticky="we", pady=(6, 10))
         self.send_btn = ttk.Button(row, text=t("Send to the developer"), command=self.send, default="active")
         self.save_btn = ttk.Button(row, text=self._save_label(), command=self.save)
         self.cancel_btn = ttk.Button(row, text=t("Cancel"), command=self.close)
@@ -188,7 +205,7 @@ class ReportDialog:
         (self.send_btn if self.sender is not None else self.save_btn).focus_set()
 
         box = ttk.LabelFrame(b, text="  " + t("What goes into the zip") + "  ", padding=(10, 6))
-        box.grid(row=8, column=0, sticky="we")
+        box.grid(row=9, column=0, sticky="we")
         box.columnconfigure(0, weight=1)
         for r, g in enumerate(self.groups):
             v = tk.BooleanVar(value=True if not g.can_untick else g.default_on)
@@ -205,8 +222,8 @@ class ReportDialog:
             ttk.Label(box, text=t("Nothing found yet: no game log, no build log.") if not self.error else
                       t("Could not look at the files: {error}", error=self.error)).grid(row=0, column=0, sticky="w")
         self.total_var = tk.StringVar()
-        ttk.Label(b, textvariable=self.total_var, style="Muted.TLabel").grid(row=9, column=0, sticky="w", pady=(4, 0))
-        ttk.Label(b, wraplength=600, justify="left", text=t(PRIVACY)).grid(row=10, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(b, textvariable=self.total_var, style="Muted.TLabel").grid(row=10, column=0, sticky="w", pady=(4, 0))
+        ttk.Label(b, wraplength=600, justify="left", text=t(PRIVACY)).grid(row=11, column=0, sticky="w", pady=(8, 0))
         self._total()
 
     def _save_label(self, save_only=False):
@@ -255,11 +272,23 @@ class ReportDialog:
     def send(self):
         if self.sender is None:
             return self.save()
+        note = self._note()
+        if not note and not os.environ.get("RECOMPLAUNCHER_DATA"):
+            if self.known_stop and self.known_stop.needs_note:
+                self.status_var.set(t("Please describe what happened before sending this report."))
+                self.note.focus_set()
+                return
+            if self.known_stop is None and not self._empty_send_warned:
+                self._empty_send_warned = True
+                self.status_var.set(t("Please write one sentence about what happened, in any language. "
+                                      "Press Send again to send it without."))
+                self.note.focus_set()
+                return
         self._busy(True)
         self.send_error = None
         self.status_var.set(t("Making the report and sending it..."))
         self.pending += 1
-        threading.Thread(target=_send_work, args=(self.q, self.make_context, self.sender, self._note(),
+        threading.Thread(target=_send_work, args=(self.q, self.make_context, self.sender, note,
                                                   self.contact.get().strip()[:CONTACT_MAX], self.enabled()),
                          daemon=True).start()
         self._start_poll()

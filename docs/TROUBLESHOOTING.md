@@ -19,6 +19,9 @@ and in the Online tab after a match). It makes one zip on your Desktop or in
 zip to the person who gave you the game, or attach it to an issue at
 https://github.com/TheWishin/T5DROnline/issues. Details:
 [How to collect logs](#how-to-collect-logs).
+If the latest build stopped for a known reason, the report window explains what you need or can try.
+For missing or invalid game files, or an unsupported edition, describe the problem before sending; you can always save the zip.
+For other problems, an empty report asks for one sentence first. Press Send again to send it without text.
 
 Contents:
 

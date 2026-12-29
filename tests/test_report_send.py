@@ -119,6 +119,7 @@ class SendWindow(unittest.TestCase):
     def test_enter_sends(self):
         s = FakeSender()
         dlg = self.dialog(s)
+        dlg.note.insert("1.0", "The game stopped after the intro.")
         dlg._enter(__import__("types").SimpleNamespace(widget=dlg.top))     # (Return anywhere but in the note)
         self.pump(lambda: dlg.sent is not None)
         self.assertEqual(len(s.sent), 1)
@@ -137,6 +138,7 @@ class SendWindow(unittest.TestCase):
     def test_a_failed_send_keeps_save(self):
         from t5lobby.report_upload import ReportError
         dlg = self.dialog(FakeSender(fail=ReportError("connect_failed", "cannot reach the server")))
+        dlg.note.insert("1.0", "The game stopped after the intro.")
         dlg.send()
         self.pump(lambda: dlg.send_error is not None)
         self.assertIn("could not be reached", dlg.status_var.get())

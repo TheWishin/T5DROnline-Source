@@ -130,8 +130,8 @@ class BuildTest(Base):
 
     def test_right_size_decrypt_failure_does_not_blame_the_package(self):
         self.build_log('ERROR: Decrypting the game program failed (see the log above). '
-                       'The package has the right size, but the license file (.rap) or the key data does not fit. '
-                       'Press "Report a problem".')
+                       'The package has the right size. Tick "Redo every step" and press BUILD GAME again. If it '
+                       'fails again, the license file (.rap) or the key data does not fit: press "Report a problem".')
         self.assertNotIn("package_damaged", self.keys())
 
     def test_generic_decrypt_failure_does_not_prove_the_package_is_short(self):

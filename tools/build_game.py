@@ -951,6 +951,8 @@ def step_keys(a):
     if set(WRITTEN_NAMES) <= names and has_npdrm_pair(names):
         print("  already done")
         return
+    # (said before it starts: on a network that blocks the host this takes a few minutes)
+    print("  downloading the public PS3 key data (a few KB, up to 3 tries)", flush=True)
     try:
         output = run([PY, os.path.join(ROOT, "tools", "make_keys.py"), "--out", P.keys], capture=True, echo=False)
         if output:
@@ -1151,8 +1153,10 @@ def step_decrypt(a):
                 fail(f"The package is {os.path.getsize(a.pkg):,} bytes, the supported one is {want['pkg_size']:,} "
                      "bytes: the download is incomplete or it is a different file. Download it again.")
             if a.pkg and os.path.exists(a.pkg):
-                fail("Decrypting the game program failed (see the log above). The package has the right size, "
-                     "but the license file (.rap) or the key data does not fit. Press \"Report a problem\".")
+                # (Redo takes the program out of the package again: an earlier run may have left it cut short)
+                fail("Decrypting the game program failed (see the log above). The package has the right size. "
+                     "Tick \"Redo every step\" and press BUILD GAME again. If it fails again, the license file "
+                     "(.rap) or the key data does not fit: press \"Report a problem\".")
             fail("Decrypting the game program failed (see the log above). Tick \"Redo every step\" and press "
                  f"BUILD GAME again; if it fails again, check that the package is {want['pkg_size']:,} bytes.")
     got = sha1(P.elf)

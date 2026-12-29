@@ -492,6 +492,22 @@ def build_ucrt_import_library(lld_cmd, obj, env):
     return ucrt
 
 
+def link_command(lld_cmd, out, obj, inputs):
+    """(command, folder to run it in) of the DLL link. lld-link writes its outputs through a temporary file and takes
+    every '%' of their path for a placeholder, so an absolute path inside a folder like "100% Tekken" cannot be
+    written. It runs in the DLL's folder and names both outputs from there; the inputs are absolute."""
+    folder = os.path.dirname(os.path.abspath(out))
+    implib = os.path.join(os.path.abspath(obj), "t5dr_game.lib")
+    try:
+        implib = os.path.relpath(implib, folder)
+    except ValueError:                          # on another drive: only its absolute path names it
+        pass
+    return (lld_cmd + ["/nologo", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/MACHINE:X64", "/OPT:REF", "/OPT:ICF",
+                       "/OUT:" + os.path.basename(out), "/IMPLIB:" + implib,
+                       "/EXPORT:function_table,DATA", "/EXPORT:function_table_count,DATA"]
+            + [os.path.abspath(p) for p in inputs]), folder
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--recomp", required=True)
@@ -721,16 +737,13 @@ def main():
     objs = [os.path.join(obj, obj_name(s) + ".obj") for s in todo]
 
     ucrt = build_ucrt_import_library(lld_cmd, obj, env)
-    link = lld_cmd + ["/nologo", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/MACHINE:X64", "/OPT:REF", "/OPT:ICF",
-            "/OUT:" + a.out, "/IMPLIB:" + os.path.join(obj, "t5dr_game.lib"),
-            "/EXPORT:function_table,DATA", "/EXPORT:function_table_count,DATA"]
-    link += objs + [os.path.abspath(a.host_lib), ucrt]
+    link, link_dir = link_command(lld_cmd, a.out, obj, objs + [a.host_lib, ucrt])
     if a.lto:
         link += [f"/opt:lldltojobs={jobs}"]
     link += a.ldopt
     if a.pgo_gen:
         link += pgo_gen_libs(llvm)
-    r = run_compiler(link, env)
+    r = run_compiler(link, env, cwd=link_dir)
     if not r.ok:
         log = write_log(link_log, "link", 1, link, r)
         print_failure("t5dr_game.dll (link)", r, log, 1)

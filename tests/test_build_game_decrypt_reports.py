@@ -77,8 +77,9 @@ class DecryptReports(unittest.TestCase):
         want = next(p for p in self.bg.PROGRAMS.values() if p["key"] == "us")
         text, _ = self.failed_decryption(want["pkg_size"])
         self.assertIn("The package has the right size", text)
+        self.assertIn('Tick "Redo every step" and press BUILD GAME again', text)
         self.assertIn("license file (.rap) or the key data does not fit", text)
-        self.assertIn('Press "Report a problem"', text)
+        self.assertIn('press "Report a problem"', text)
         self.assertNotIn("check that the package is", text)
 
     def test_wrong_size_failure_still_names_the_size(self):

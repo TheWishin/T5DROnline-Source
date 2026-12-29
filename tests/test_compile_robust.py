@@ -272,6 +272,36 @@ class ImportLibrary(unittest.TestCase):
             self.assertTrue(os.path.isfile(path))
             self.assertGreater(os.path.getsize(path), 0)
 
+    def test_real_link_accepts_percent_and_spaces(self):
+        # The DLL link of the same player folder: an absolute /OUT: with a '%' failed after the whole compile.
+        llvm = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "LLVM", "bin")
+        cl, lld = os.path.join(llvm, "clang-cl.exe"), os.path.join(llvm, "lld-link.exe")
+        if not (os.path.isfile(cl) and os.path.isfile(lld)):
+            self.skipTest("LLVM is not installed")
+        with tempfile.TemporaryDirectory(prefix="link 100% %PATH% space ") as folder:
+            obj, out = os.path.join(folder, "gamedll_obj"), os.path.join(folder, "cmake", "t5dr_game.dll")
+            os.makedirs(obj)
+            os.makedirs(os.path.dirname(out))
+            src = os.path.join(folder, "stub.c")
+            with open(src, "w") as f:                # our own two exports: no game build or game data
+                f.write("int function_table[1] = {1};\nint function_table_count = 1;\n")
+            r = bd.run_compiler([cl, "/nologo", "/c", "/Zl", "/GS-", src, "/Fo" + os.path.join(obj, "stub.obj")])
+            self.assertTrue(r.ok, r.output)
+            cmd, cwd = bd.link_command([lld], out, obj, [os.path.join(obj, "stub.obj")])
+            r = bd.run_compiler(cmd, cwd=cwd)
+            self.assertTrue(r.ok, r.output)
+            self.assertGreater(os.path.getsize(out), 0)
+            self.assertGreater(os.path.getsize(os.path.join(obj, "t5dr_game.lib")), 0)
+
+    def test_link_command_names_outputs_from_the_dll_folder(self):
+        cmd, cwd = bd.link_command(["lld"], r"C:\100% T\build\cmake\t5dr_game.dll", r"C:\100% T\build\obj", [r"C:\x\a.obj"])
+        self.assertEqual(cwd, r"C:\100% T\build\cmake")
+        self.assertIn("/OUT:t5dr_game.dll", cmd)
+        self.assertIn(r"/IMPLIB:..\obj\t5dr_game.lib", cmd)
+        self.assertEqual(cmd[-1], r"C:\x\a.obj")
+        cmd, _ = bd.link_command(["lld"], r"C:\t\t5dr_game.dll", r"D:\obj", [])      # another drive
+        self.assertIn(r"/IMPLIB:D:\obj\t5dr_game.lib", cmd)
+
 
 class Retry(unittest.TestCase):
     """compile_all with a fake compile function that knows how many compiles run beside it."""

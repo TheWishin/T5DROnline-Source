@@ -14,6 +14,8 @@ part is in the README's status table.
   When Windows cannot check the download server's certificate, the build now says so and what to try.
 - BUILD GAME asks for both files when neither the package nor the license is chosen. It no longer blames the package
   size when the license or the key data does not fit.
+- **BUILD GAME works in a folder with a percent sign in its name**, like "100% Tekken". It used to fail in the
+  last step.
 - **PLAY waits while BUILD GAME is running.** Starting the game in the middle of a rebuild ended in an error.
 - **Report a problem** says when nothing is broken, for example when the license is missing, and asks for a sentence
   about what happened.

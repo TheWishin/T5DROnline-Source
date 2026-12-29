@@ -3263,8 +3263,8 @@ MESSAGES.update({"number pad {keys}": "숫자 키패드 {keys}"})
 MESSAGES.update({
     "Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game.":
         "먼저 게임 패키지(.pkg)와 라이선스(.rap)를 선택하세요. 둘 다 본인이 PSN에서 구매한 자료여야 합니다. T5DR Online에는 게임이 포함되어 있지 않습니다.",
-    'Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".':
-        '게임 프로그램 복호화에 실패했습니다(위 로그 참조). 패키지 크기는 맞지만 라이선스 파일(.rap) 또는 키 데이터가 맞지 않습니다. "문제 신고"를 누르세요.',
+    'Decrypting the game program failed (see the log above). The package has the right size. Tick "Redo every step" and press BUILD GAME again. If it fails again, the license file (.rap) or the key data does not fit: press "Report a problem".':
+        '게임 프로그램 복호화에 실패했습니다(위 로그 참조). 패키지 크기는 맞습니다. "모든 단계 다시 하기"를 체크하고 BUILD GAME을 다시 누르세요. 또 실패하면 라이선스 파일(.rap) 또는 키 데이터가 맞지 않는 것입니다. "문제 신고"를 누르세요.',
     "Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again.":
         "raw.githubusercontent.com에서 공개 PS3 키 데이터를 3번 시도해도 받지 못했습니다(처음 한 번만 필요, 몇 KB). 일부 인터넷 제공업체와 보안 프로그램이 이 호스트를 차단합니다. 인터넷 연결이나 방화벽을 확인하고 BUILD GAME을 다시 누르세요.",
     "Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again.":

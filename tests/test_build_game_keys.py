@@ -81,6 +81,7 @@ class KeyReuse(unittest.TestCase):
                 run.assert_called_once()
                 self.assertEqual(get(self.bg.P.keys), before)
                 self.assertEqual(out.getvalue().splitlines(), [
+                    "  downloading the public PS3 key data (a few KB, up to 3 tries)",
                     "  Could not update the public PS3 key data; keeping the existing file for this package."])
 
     def test_free_edition_cannot_keep_old_file_on_failed_refresh(self):
@@ -101,6 +102,7 @@ class KeyReuse(unittest.TestCase):
         with mock.patch.object(self.bg.subprocess, "Popen", return_value=process), redirect_stdout(io.StringIO()) as out:
             self.bg.step_keys(self.args)
         self.assertEqual(out.getvalue(),
+                         "  downloading the public PS3 key data (a few KB, up to 3 tries)\n"
                          "  Could not update the public PS3 key data; keeping the existing file for this package.\n")
         self.assertEqual(get(self.bg.P.keys), before)
 
@@ -116,7 +118,8 @@ class KeyReuse(unittest.TestCase):
                                         returncode=0, wait=lambda: None)
         with mock.patch.object(self.bg.subprocess, "Popen", return_value=process), redirect_stdout(io.StringIO()) as out:
             self.bg.step_keys(self.args)
-        self.assertEqual(out.getvalue(), "wrote synthetic fixture (10 entries)\n")
+        self.assertEqual(out.getvalue(), "  downloading the public PS3 key data (a few KB, up to 3 tries)\n"
+                                         "wrote synthetic fixture (10 entries)\n")
 
     def test_other_missing_entry_cannot_be_kept(self):
         self.write(missing=("RAP_E1",))

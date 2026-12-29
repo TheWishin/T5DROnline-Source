@@ -3318,8 +3318,8 @@ MESSAGES.update({"number pad {keys}": "teclado numérico {keys}"})
 MESSAGES.update({
     "Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game.":
         "Primeiro escolha o pacote do jogo (.pkg) e sua licença (.rap). Ambos vêm da sua própria compra na PSN; o T5DR Online não contém o jogo.",
-    'Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".':
-        'Falha ao descriptografar o programa do jogo (veja o registro acima). O pacote tem o tamanho correto, mas o arquivo de licença (.rap) ou os dados de chaves não correspondem. Clique em "Relatar um problema".',
+    'Decrypting the game program failed (see the log above). The package has the right size. Tick "Redo every step" and press BUILD GAME again. If it fails again, the license file (.rap) or the key data does not fit: press "Report a problem".':
+        'Falha ao descriptografar o programa do jogo (veja o registro acima). O pacote tem o tamanho correto. Marque "Refazer todas as etapas" e aperte BUILD GAME de novo. Se falhar outra vez, o arquivo de licença (.rap) ou os dados de chaves não correspondem: clique em "Relatar um problema".',
     "Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again.":
         "Não foi possível baixar os dados públicos de chaves do PS3 de raw.githubusercontent.com após 3 tentativas (necessários uma vez, poucos KB). Alguns provedores de internet e programas de segurança bloqueiam esse servidor. Verifique sua conexão ou firewall e clique em BUILD GAME novamente.",
     "Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again.":

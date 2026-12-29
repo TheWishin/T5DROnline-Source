@@ -472,13 +472,14 @@ unsupported. This is different from exit **13**, where Direct3D 12 could not
 be initialized. The log records the selected adapter, failing operation,
 HRESULT and `GetDeviceRemovedReason`; later patch `0076` adds DRED diagnostics.
 
-The launcher now names the HD 4400 case when that adapter was selected in this
-run and exit 12 or a runtime device-loss diagnostic was seen. It retains the
+The launcher names the selected Haswell adapter (Intel HD 4200, 4400, 4600,
+5000, Iris 5100 or Iris Pro 5200) when exit 12 or a runtime device-loss
+diagnostic was seen. It retains the
 adapter name even after startup lines leave the last 200 log lines. **Check my
 problem** also recognizes the adapter and device-loss diagnostics together in
 the newest game log. A mention of the card alone does not trigger this advice.
 
-Things for the affected player to try (**untested on HD 4400**):
+Things for the affected player to try (**untested on these Haswell GPUs**):
 
 - Install the latest graphics driver offered for this PC by its maker.
 - Close programs and overlays that use the GPU.
@@ -486,8 +487,9 @@ Things for the affected player to try (**untested on HD 4400**):
 - If the PC has another GPU, select it for `t5dr.exe` in Windows Graphics settings.
 
 These steps may not resolve the failure. No renderer fix is claimed. The player
-and maintainer still need a real build and an HD 4400 startup run to verify the
-message and determine the cause. If it repeats, use **Report a problem** and
+and maintainer still need a startup run on the affected GPU to verify the
+message and determine the cause. These chips may lack a working Direct3D 12
+driver and may not run the game. If it repeats, use **Report a problem** and
 send the report privately to the maintainer, with the driver version and whether
 the failure happens before any picture. Do not add the report or player logs to
 this source mirror. No simulation or online rules were changed.

@@ -1393,10 +1393,12 @@ class App(tk.Tk):
         self.progress["value"] = 0
         self.build = core.BuildRun(self.settings["pkg"], self.settings["rap"], self.settings.out_dir,
                                    force=self.force_var.get(), steps=steps, low_priority=self.lowprio_var.get())
+        self._update_play_buttons()
         try:
             self.build.start()
         except OSError as e:
             self.build = None
+            self._update_play_buttons()
             self.error.set(t("Could not start the build: {error}", error=e))
             return
         self.build_t0 = time.time()
@@ -1550,6 +1552,7 @@ class App(tk.Tk):
                     self.error.set(t("The build failed. See the log above and build.log."))
             self.status.set(t("Build stopped."))
         self.build = None
+        self._update_play_buttons()
         self.cur_step = None
         self._compile_status = False
         set_big_state(self.build_btn, True)
@@ -1628,7 +1631,7 @@ class App(tk.Tk):
             set_big_state(self.play_btn, not running and not self.build)
         else:
             self.play_btn.configure(text=t("PLAY OFFLINE"), command=self.play)
-            set_big_state(self.play_btn, self.game_state().get("ok") and not running)
+            set_big_state(self.play_btn, self.game_state().get("ok") and not running and not self.build)
         self.stop_btn.configure(state="normal" if running else "disabled")
 
     def build_from_play(self):
@@ -2048,6 +2051,9 @@ class App(tk.Tk):
 
     def start_game(self, env=None):
         if self.readonly:
+            return None
+        if self.build:
+            self.status.set(t("A build is running. Wait until it has finished, then start the game."))
             return None
         self.save_settings()
         if not self.game_state().get("ok"):

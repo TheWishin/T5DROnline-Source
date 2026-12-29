@@ -763,8 +763,15 @@ class Walk:
         tab.client.me["status"] = "queue"
         tab.cfg["last_search"] = "ranked"
         tab.strict_var.set(1)
-        tab.view.refresh()
-        self.screen("online searching")
+        chosen = tab.char_var.get()
+        with mock.patch.object(tab.client, "costume_ok", return_value=True, create=True):
+            tab.char_var.set(tab.table.fighter_name("law"))
+            tab.view.refresh()
+            self.screen("online searching, launcher fighter")
+            tab.char_var.set(i18n.t("Random"))
+            tab.view.refresh()
+            self.screen("online searching, random fighter")
+        tab.char_var.set(chosen)
         tab.client.me["status"] = "idle"
         tab.on_event({"t": "match_found", "match": "m1", "ranked": True, "blind": True, "opponent": None,
                       "ping": {"known": True, "ms": 42.0}, "ready_timeout": 15, "ready_check": True})

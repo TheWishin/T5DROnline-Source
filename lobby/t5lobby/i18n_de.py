@@ -38,9 +38,11 @@ MESSAGES = {
         "{count} andere Spieler suchen mit einem anderen Build",
     'T5DR Online {latest} is out. Update the launcher (it offers the update when it starts, or press "Check for updates").':
         'T5DR Online {latest} ist da. Aktualisiere den Launcher (er bietet das Update beim Start an, oder klicke auf „Nach Updates suchen“).',
-    "Intel HD Graphics 4400: graphics device lost": "Intel HD Graphics 4400: Grafikgerät verloren",
-    "Game log: Intel HD Graphics 4400 was selected and the graphics device was lost.":
-        "Spielprotokoll: Intel HD Graphics 4400 war ausgewählt und das Grafikgerät ging verloren.",
+    "{gpu}: graphics device lost": "{gpu}: Grafikgerät verloren",
+    "Game log: {gpu} was selected and the graphics device was lost.":
+        "Spiel-Log: {gpu} war ausgewählt und das Grafikgerät ging verloren.",
+    "{gpu} lost the graphics device (exit code 12). Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
+        "{gpu} hat das Grafikgerät verloren (Exit-Code 12). Versuche den neuesten Grafiktreiber deines PC-Herstellers, schließe grafikintensive Programme und Overlays und wähle die niedrigste interne Auflösung (0,5x). Hat dein PC eine weitere GPU, wähle sie für t5dr.exe in den Windows-Grafikeinstellungen. Das hilft möglicherweise nicht. Falls es weiter auftritt, klicke auf Problem melden und sende den Bericht an den Maintainer.",
     "private messages are unavailable": "Private Nachrichten sind nicht verfügbar",
     "private messages: slow down": "Private Nachrichten: bitte langsamer",
     "write a private message first": "Schreibe zuerst eine private Nachricht",
@@ -50,8 +52,6 @@ MESSAGES = {
     "choose between 1 and 5 private message lines": "Wähle zwischen 1 und 5 private Nachrichtenzeilen",
     "these private message lines cannot be verified; reconnect and try new lines":
         "Diese privaten Nachrichtenzeilen lassen sich nicht prüfen; verbinde dich neu und versuche es mit neuen Zeilen",
-    "Intel HD Graphics 4400 lost the graphics device (exit code 12). Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
-        "Intel HD Graphics 4400 hat das Grafikgerät verloren (Exit-Code 12). Versuche den neuesten Grafiktreiber deines PC-Herstellers, schließe grafikintensive Programme und Overlays und wähle bei Interne Auflösung die niedrigste Stufe (0,5x). Hat dein PC eine weitere GPU, wähle sie für t5dr.exe in den Windows-Grafikeinstellungen. Diese Schritte beheben das Problem möglicherweise nicht. Falls es weiter auftritt, klicke auf Problem melden und sende den Bericht an den Maintainer.",
     # Private chat: relayed live; only explicitly selected report lines leave the conversation.
     "Private messages": "Private Nachrichten",
     "Private messages ({count})": "Private Nachrichten ({count})",
@@ -946,6 +946,8 @@ MESSAGES = {
     "Running — {elapsed} — {fps}": "Läuft — {elapsed} — {fps}",
     "Click Report a problem.": "Klicke auf „Problem melden...“.",
     "The game closed.": "Das Spiel wurde geschlossen.",
+    "A build is running. Wait until it has finished, then start the game.":
+        "Das Bauen läuft noch. Warte, bis es fertig ist, und starte dann das Spiel.",
     "A build is running. Stop it and quit?": "Das Bauen läuft noch. Stoppen und beenden?",
     # ---- launcher/updater.py
     "The download timed out or the connection was interrupted. The file is not damaged. "
@@ -1645,6 +1647,8 @@ MESSAGES = {
         "Das Spiel hat auf seinem Steuerkanal nicht geantwortet; ab jetzt wird es für jeden "
         "Gegner neu gestartet.",
     "Character select...": "Charakterwahl...",
+    "Character select: the fighters come from the launcher, nothing to pick in the game...":
+        "Charakterwahl: Die Kämpfer kommen aus dem Launcher, im Spiel gibt es nichts zu wählen...",
     "The game is starting...": "Das Spiel startet...",
     "Fight!": "Fight!",
     "Loading the fight...": "Lade den Kampf...",
@@ -2412,6 +2416,10 @@ MESSAGES = {
         "Ähnlicher Rang und gute Verbindung, streng: innerhalb von 150 Wertungspunkten (das "
         "kann dauern).",
     "Similar rank and a good connection.": "Ähnlicher Rang und gute Verbindung.",
+    "You play {fighter}, costume {n}: chosen here, not in the game.":
+        "Du spielst {fighter}, Kostüm {n}: hier gewählt, nicht im Spiel.",
+    "You play a random fighter: chosen here, not in the game.":
+        "Du spielst einen zufälligen Kämpfer: hier gewählt, nicht im Spiel.",
     "The opponent with the lowest ping first.": "Zuerst der Gegner mit dem niedrigsten Ping.",
     "{ranked} in the ranked queue  ·  {quick} in quick match":
         "{ranked} in der Ranked-Suche  ·  {quick} bei Quick Match",

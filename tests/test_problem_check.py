@@ -130,6 +130,21 @@ class BuildTest(Base):
 
 
 class GameLogTest(Base):
+    def test_haswell_device_loss_names_the_selected_adapter(self):
+        for name in ("Intel HD Graphics 4200", "Intel HD Graphics 4400", "Intel(R) HD Graphics 4600",
+                     "Intel HD Graphics 5000", "Intel Iris Graphics 5100", "Intel Iris Pro Graphics 5200"):
+            with self.subTest(name=name):
+                self.game_log(f"[gpu] adapter: {name} (vendor 8086, 0 MB, feature level 11_0, "
+                              "resource binding tier 1, integrated)\n"
+                              "[gpu] device lost at Present: synthetic\n")
+                found = next((f for f in pc.check_game_log(self.out) if f.key == "intel_hd4400_device_lost"), None)
+                self.assertIsNotNone(found, name)
+                title, seen, fix = found.text()
+                self.assertEqual(title, f"{name}: graphics device lost")
+                self.assertIn(name, seen)
+                self.assertIn(name, fix)
+                self.assertTrue(pc.help_url(found).endswith("#intel-hd-4400-exit-code-12-at-start"))
+
     def test_corrupted_data_box(self):
         self.game_log("[cellMsgDialog] Open2(type=0x00000001, msg='The installed game data is corrupted.\n"
                       "Delete it and install again.')\n[DIALOG] The installed game data is corrupted.\n")

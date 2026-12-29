@@ -37,9 +37,11 @@ MESSAGES = {
         "다른 빌드로 검색 중인 다른 플레이어가 {count}명 있습니다",
     'T5DR Online {latest} is out. Update the launcher (it offers the update when it starts, or press "Check for updates").':
         'T5DR Online {latest} 버전이 출시되었습니다. 런처를 업데이트하세요(시작할 때 업데이트를 안내하며, 또는 "업데이트 확인"을 누르세요).',
-    "Intel HD Graphics 4400: graphics device lost": "Intel HD Graphics 4400: 그래픽 장치 연결 끊김",
-    "Game log: Intel HD Graphics 4400 was selected and the graphics device was lost.":
-        "게임 로그: Intel HD Graphics 4400이 선택되었고 그래픽 장치 연결이 끊겼습니다.",
+    "{gpu}: graphics device lost": "{gpu}: 그래픽 장치 연결 끊김",
+    "Game log: {gpu} was selected and the graphics device was lost.":
+        "게임 로그: {gpu}이(가) 선택되었고 그래픽 장치 연결이 끊겼습니다.",
+    "{gpu} lost the graphics device (exit code 12). Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
+        "{gpu}의 그래픽 장치 연결이 끊겼습니다(종료 코드 12). PC 제조사에서 제공하는 최신 그래픽 드라이버를 시도하고, GPU 사용량이 많은 프로그램과 오버레이를 닫은 뒤 내부 해상도를 최저(0.5x)로 선택하세요. 다른 GPU가 있다면 Windows 그래픽 설정에서 t5dr.exe에 사용하도록 선택하세요. 이 방법으로 해결되지 않을 수도 있습니다. 계속 실패하면 문제 신고를 눌러 관리자에게 보고서를 보내세요.",
     "private messages are unavailable": "개인 메시지를 사용할 수 없습니다",
     "private messages: slow down": "개인 메시지: 잠시 기다려 주세요",
     "write a private message first": "먼저 개인 메시지를 입력하세요",
@@ -49,8 +51,6 @@ MESSAGES = {
     "choose between 1 and 5 private message lines": "개인 메시지 줄을 1개에서 5개까지 선택하세요",
     "these private message lines cannot be verified; reconnect and try new lines":
         "이 개인 메시지 줄을 확인할 수 없습니다. 다시 연결한 후 새 줄로 시도하세요",
-    "Intel HD Graphics 4400 lost the graphics device (exit code 12). Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
-        "Intel HD Graphics 4400의 그래픽 장치 연결이 끊겼습니다(종료 코드 12). PC 제조사에서 제공하는 최신 그래픽 드라이버를 시도하고, GPU 사용량이 많은 프로그램과 오버레이를 닫은 뒤 내부 해상도를 최저(0.5x)로 선택하세요. 다른 GPU가 있다면 Windows 그래픽 설정에서 t5dr.exe에 사용하도록 선택하세요. 이 방법으로 해결되지 않을 수도 있습니다. 계속 실패하면 문제 신고를 눌러 관리자에게 보고서를 보내세요.",
     # Private chat.
     "Private messages": "개인 메시지",
     "Private messages ({count})": "개인 메시지 ({count})",
@@ -886,6 +886,8 @@ MESSAGES = {
     "Running — {elapsed} — {fps}": "실행 중 — {elapsed} — {fps}",
     "Click Report a problem.": "'문제 신고...'를 클릭하세요.",
     "The game closed.": "게임이 종료되었습니다.",
+    "A build is running. Wait until it has finished, then start the game.":
+        "빌드 중입니다. 완료된 뒤 게임을 시작하세요.",
     "A build is running. Stop it and quit?": "빌드가 진행 중입니다. 중지하고 종료할까요?",
     # ---- launcher/updater.py
     "The download timed out or the connection was interrupted. The file is not damaged. "
@@ -1527,6 +1529,8 @@ MESSAGES = {
     "from now on.":
         "게임이 제어 채널에 응답하지 않았습니다. 이제부터 상대마다 게임을 다시 시작합니다.",
     "Character select...": "캐릭터 선택...",
+    "Character select: the fighters come from the launcher, nothing to pick in the game...":
+        "캐릭터 선택: 런처에서 설정한 캐릭터를 사용합니다. 게임에서 고를 필요가 없습니다...",
     "The game is starting...": "게임 시작 중...",
     "Fight!": "Fight!",
     "Loading the fight...": "대전 불러오는 중...",
@@ -2260,6 +2264,10 @@ MESSAGES = {
     "a while).":
         "비슷한 랭크와 좋은 연결, 엄격: 레이팅 150점 이내 (시간이 걸릴 수 있습니다).",
     "Similar rank and a good connection.": "비슷한 랭크와 좋은 연결.",
+    "You play {fighter}, costume {n}: chosen here, not in the game.":
+        "사용 캐릭터: {fighter}, 코스튬 {n}. 게임이 아닌 여기서 선택합니다.",
+    "You play a random fighter: chosen here, not in the game.":
+        "사용 캐릭터: 랜덤. 게임이 아닌 여기서 선택합니다.",
     "The opponent with the lowest ping first.": "핑이 가장 낮은 상대부터.",
     "{ranked} in the ranked queue  ·  {quick} in quick match": "Ranked 대기 {ranked}명  ·  Quick Match {quick}명",
     "Character select": "캐릭터 선택",

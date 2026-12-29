@@ -1457,15 +1457,19 @@ def explain_exit(code, lines, dialogs=(), gpu_adapter=None):
     """One plain sentence for the Play tab when the game ended on its own; None when it closed normally. `dialogs`:
     the game's own message boxes (GameRun.dialogs); one after which the game stops explains the end."""
     text = "\n".join(lines[-80:])
+    crashed = "[CRASH]" in text or "[STACKOVERFLOW]" in text
+    if code == 7 and not crashed and "the game window was closed: this player leaves the session" in text:
+        return None
     if code == 12 or any(gpu_error.device_lost(line) for line in lines):
         # The adapter is normally near the start, long before the bounded crash tail. GameRun keeps it.
         for line in lines:
             gpu_adapter = gpu_error.adapter_name(line) or gpu_adapter
         if gpu_error.is_hd4400(gpu_adapter):
-            return t(gpu_error.HD4400_ADVICE)
+            return t(gpu_error.HD4400_ADVICE, gpu=gpu_adapter)
         return t("The graphics card stopped working for the game (the driver crashed, was reset or updated). "
                  "Start the game again. If it happens again, update the graphics driver.")
-    if code == 13 or "Direct3D 12 not available" in text or "needs a graphics card with Direct3D 12" in text:
+    if (code == 13 or "Direct3D 12 not available" in text or "needs a graphics card with Direct3D 12" in text
+            or "[rsx] live-draw init FAILED" in text):
         return t("This PC's graphics card or driver cannot run Direct3D 12. Install the newest graphics driver "
                  "from AMD, Intel or NVIDIA.")
     if "[cpu] FATAL" in text:
@@ -1489,7 +1493,6 @@ def explain_exit(code, lines, dialogs=(), gpu_adapter=None):
     fatal = [d for d in dialogs if dialog_info(d)[0]]
     if fatal:
         return dialog_message(fatal[-1])
-    crashed = "[CRASH]" in text or "[STACKOVERFLOW]" in text
     if code == 0 and not crashed:
         return None
     if crashed:

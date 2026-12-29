@@ -411,13 +411,13 @@ def compile_timeout():
         return COMPILE_TIMEOUT_S
 
 
-def run_compiler(cmd, env=None, timeout=None):
+def run_compiler(cmd, env=None, timeout=None, cwd=None):
     """Run one compile and wait for it at most `timeout` seconds (then it is stopped and counts as failed).
     The compiler's stdout and stderr in one stream, in the order it wrote them."""
     timeout = timeout or compile_timeout()
     t = time.time()
     try:
-        p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        p = subprocess.Popen(cmd, env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
     except OSError as e:      # an antivirus that blocks clang-cl.exe, a deleted toolchain
         return CompileResult(None, f"could not start {cmd[0]}: {e}\n", time.time() - t,
@@ -472,6 +472,26 @@ def compile_all(todo, jobs, compile_one, name_of=os.path.basename):
     return True, results
 
 
+def build_ucrt_import_library(lld_cmd, obj, env):
+    """Keep /lib failures in the same diagnostics as compile and DLL link failures."""
+    ucrt = os.path.join(obj, "ucrt_min.lib")
+    log_path = os.path.join(obj, "ucrt_min.lib.log")
+    try:
+        os.remove(log_path)
+    except OSError:
+        pass
+    # lld-link /lib cannot create an output in a directory containing '%' on
+    # Windows. A literal relative output name from that directory works.
+    cmd = lld_cmd + ["/lib", "/nologo", "/machine:x64", "/def:" + os.path.join(GDIR, "ucrt_min.def"),
+                     "/out:ucrt_min.lib"]
+    result = run_compiler(cmd, env, cwd=os.path.abspath(obj))
+    if not result.ok:
+        log = write_log(log_path, "ucrt_min.lib", 1, cmd, result)
+        print_failure("ucrt_min.lib", result, log)
+        sys.exit("link failed")
+    return ucrt
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--recomp", required=True)
@@ -507,10 +527,11 @@ def main():
     test_tool = os.environ.get("T5DR_COMPILE_TEST_TOOL")    # tests: a Python script plays clang-cl and lld-link
     llvm = None
     if test_tool:
+        test_tool = os.path.abspath(test_tool)
         cl = test_tool
         cl_cmd, lld_cmd = [sys.executable, test_tool, "clang-cl"], [sys.executable, test_tool, "lld-link"]
     else:
-        llvm = find_llvm(a.llvm)
+        llvm = os.path.abspath(find_llvm(a.llvm))
         cl = os.path.join(llvm, "clang-cl.exe")
         cl_cmd, lld_cmd = [cl], [os.path.join(llvm, "lld-link.exe")]
     obj = a.obj or os.path.join(os.path.dirname(os.path.abspath(a.out)), "gamedll_obj")
@@ -699,9 +720,7 @@ def main():
         print(f"peak memory of one compiler: {gb(peak)} ({obj_name(src)})", flush=True)
     objs = [os.path.join(obj, obj_name(s) + ".obj") for s in todo]
 
-    ucrt = os.path.join(obj, "ucrt_min.lib")
-    subprocess.run(lld_cmd + ["/lib", "/nologo", "/machine:x64", "/def:" + os.path.join(GDIR, "ucrt_min.def"),
-                    "/out:" + ucrt], check=True, env=env, creationflags=NO_WINDOW)
+    ucrt = build_ucrt_import_library(lld_cmd, obj, env)
     link = lld_cmd + ["/nologo", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/MACHINE:X64", "/OPT:REF", "/OPT:ICF",
             "/OUT:" + a.out, "/IMPLIB:" + os.path.join(obj, "t5dr_game.lib"),
             "/EXPORT:function_table,DATA", "/EXPORT:function_table_count,DATA"]

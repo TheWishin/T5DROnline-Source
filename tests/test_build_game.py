@@ -292,7 +292,8 @@ class Steps(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "checkout")))
 
     def test_decrypt_needs_a_16_byte_rap(self):
-        self.assertBuildError(lambda: self.bg.step_decrypt(self.args()), "license file (.rap)")
+        self.assertBuildError(lambda: self.bg.step_decrypt(self.args()),
+                              "Choose your game package (.pkg) and its license (.rap) first.")
         rap = os.path.join(self.tmp.name, "x.rap")
         put(rap, b"\1" * 15)
         self.assertBuildError(lambda: self.bg.step_decrypt(self.args(rap=rap)), "exactly 16 bytes")

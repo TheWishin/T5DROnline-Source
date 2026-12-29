@@ -48,6 +48,10 @@ class KnownStops(unittest.TestCase):
     def test_missing_package(self):
         self.hint("Choose your game package (.pkg) first.", "missing_package")
 
+    def test_missing_files(self):
+        self.hint("Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; "
+                  "T5DR Online does not contain the game.", "missing_files")
+
     def test_missing_license(self):
         self.hint("Choose your license file (.rap) first. The .rap is the PSN license of your own purchase.",
                   "missing_license")
@@ -133,6 +137,11 @@ class KnownStops(unittest.TestCase):
 
     def test_drift_actual_missing_package_error(self):
         self.build_error(lambda: build_game.need_pkg(types.SimpleNamespace(pkg=None)), "missing_package")
+
+    def test_drift_actual_missing_files_error(self):
+        with mock.patch.object(build_game, "P", build_game.Paths(self.out)):
+            self.build_error(lambda: build_game.step_decrypt(types.SimpleNamespace(pkg=None, rap=None, force=False)),
+                             "missing_files")
 
     def test_drift_actual_missing_license_error(self):
         self.build_error(lambda: build_game.need_rap(types.SimpleNamespace(rap=None)), "missing_license")

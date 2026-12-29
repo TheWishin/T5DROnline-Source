@@ -5,6 +5,24 @@ part is in the README's status table.
 
 ## v1.2.6 (2026-12-29)
 
+### Fixed from your problem reports
+- **The European version 01.00 starts again.** Since 1.2.1 it closed right after PLAY OFFLINE. This edition plays
+  offline only, as before.
+- **European Online 02.00 can be built again.** In 1.2.1 to 1.2.5 a new install stopped while it decrypted the game.
+  An older install gets the missing part by itself at the next BUILD GAME.
+- **Redo every step** no longer downloads the key data again, so a short connection problem cannot stop a rebuild.
+  When Windows cannot check the download server's certificate, the build now says so and what to try.
+- BUILD GAME asks for both files when neither the package nor the license is chosen. It no longer blames the package
+  size when the license or the key data does not fit.
+- **PLAY waits while BUILD GAME is running.** Starting the game in the middle of a rebuild ended in an error.
+- **Report a problem** says when nothing is broken, for example when the license is missing, and asks for a sentence
+  about what happened.
+- Closing the game window during an online session is no longer called a crash.
+- **Ranked** says which fighter and costume you play, because they come from the launcher and not from the game.
+- The match line shows the input delay both games really use.
+- Clearer advice for Intel graphics from 2013 to 2015 (HD 4200 to 5200) that lose the graphics device, and when
+  Direct3D 12 cannot start.
+
 ### Play
 - **Play Versus with a keyboard and a controller, two controllers or two people on one keyboard.**
   Open Settings -> Set up controllers -> **Players on this PC**, choose your setup, save and restart the game.
@@ -21,7 +39,7 @@ part is in the README's status table.
 - **Xbox controller vibration** in Settings -> Controls. **Auto** keeps the old behaviour after an update.
   European Online uses the game's own vibration at Normal strength. For the US game, choose **Weak** or
   **Normal** to feel hits, blocks and KOs. Online, only your own controller responds. Replays and spectators
-  get no vibration. Requires an XInput controller with motors.
+  get no vibration. It stops when the game closes. Requires an XInput controller with motors.
 - **The launcher could close when it looked for controllers** in the Online tab or during setup. It now
   reads arcade sticks and other DirectInput devices with DirectInput 8, as the game does.
 - With the keyboard on player 1 and a controller on player 2, either can play online. The game follows

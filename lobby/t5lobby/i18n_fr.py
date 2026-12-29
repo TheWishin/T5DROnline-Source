@@ -18,6 +18,8 @@ MESSAGES = {
         "BUILD GAME a besoin du paquet (.pkg) et de la licence (.rap) de ta propre copie ; le paquet manque.",
     "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the license is missing.":
         "BUILD GAME a besoin du paquet (.pkg) et de la licence (.rap) de ta propre copie ; la licence manque.",
+    "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; both are missing.":
+        "BUILD GAME a besoin du paquet (.pkg) et de la licence (.rap) de ta propre copie ; les deux manquent.",
     "T5DR Online does not include these files and the developer cannot send them.":
         "T5DR Online ne fournit pas ces fichiers et le développeur ne peut pas te les envoyer.",
     "Choose both files on the Build tab; a report is not needed for this.":
@@ -1353,8 +1355,6 @@ MESSAGES = {
         "release, qui le contient déjà.",
     "This package's Python is missing pycryptodome. Download the release again.":
         "Il manque pycryptodome dans le Python de ce paquet. Télécharge à nouveau la release.",
-    'Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or try again later or on another network, then press BUILD GAME again.':
-        'Impossible de télécharger les données de clés PS3 publiques depuis raw.githubusercontent.com, même après 3 essais (nécessaire une seule fois, quelques Ko). Certains fournisseurs d’accès et logiciels de sécurité bloquent ce serveur. Vérifie ta connexion internet ou réessaie plus tard ou sur un autre réseau, puis clique de nouveau sur BUILD GAME.',
     "The C++ build tools (Visual Studio 2022 Build Tools, x64 C++ toolset) are not "
     "installed. Open the launcher's Build tab and click Install next to them.":
         "Les outils de compilation C++ (Visual Studio 2022 Build Tools, ensemble d'outils C++ x64) ne sont pas "
@@ -3354,6 +3354,20 @@ MESSAGES.update({
 })
 
 MESSAGES.update({"number pad {keys}": "pavé numérique {keys}"})
+
+# BUILD GAME: package selection, key refresh and decrypt diagnostics.
+MESSAGES.update({
+    "Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game.":
+        "Choisis d'abord le paquet du jeu (.pkg) et sa licence (.rap). Ils proviennent tous deux de ton propre achat sur le PSN ; T5DR Online ne contient pas le jeu.",
+    'Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".':
+        'Le déchiffrement du programme du jeu a échoué (voir le journal ci-dessus). Le paquet a la bonne taille, mais la licence (.rap) ou les données de clés ne correspondent pas. Appuie sur « Signaler un problème ».',
+    "Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again.":
+        "Impossible de télécharger les données publiques de clés PS3 depuis raw.githubusercontent.com après 3 essais (nécessaires une seule fois, quelques Ko). Certains fournisseurs d'accès et logiciels de sécurité bloquent cet hôte. Vérifie ta connexion ou ton pare-feu, puis appuie à nouveau sur BUILD GAME.",
+    "Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again.":
+        "Windows n'a pas pu vérifier le certificat de raw.githubusercontent.com : lance Windows Update, vérifie la date et l'heure du PC ou désactive l'analyse HTTPS de l'antivirus. Puis appuie à nouveau sur BUILD GAME.",
+    "Could not update the public PS3 key data; keeping the existing file for this package.":
+        "Impossible de mettre à jour les données publiques de clés PS3 ; le fichier existant est conservé pour ce paquet.",
+})
 
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "Aucun groupe de touches n’est libre. Modifiez les touches existantes ci-dessous, puis réessayez."})
 

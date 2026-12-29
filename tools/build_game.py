@@ -43,6 +43,7 @@ import urllib.error
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import prereqs  # noqa: E402
+from make_keys import WRITTEN_NAMES  # noqa: E402
 
 PY = sys.executable
 
@@ -246,8 +247,9 @@ def fail(msg):
     raise BuildError(msg)
 
 
-def run(cmd, capture=False, env=None, **kw):
-    print("  >", " ".join(f'"{c}"' if " " in str(c) else str(c) for c in cmd), flush=True)
+def run(cmd, capture=False, env=None, echo=True, **kw):
+    if echo:
+        print("  >", " ".join(f'"{c}"' if " " in str(c) else str(c) for c in cmd), flush=True)
     if not capture:
         return subprocess.run(cmd, check=True, env=env, **kw)
     # Echo the output and keep it, so a failure can be explained.
@@ -255,7 +257,8 @@ def run(cmd, capture=False, env=None, **kw):
                          encoding="utf-8", errors="replace", env=env, **kw)
     lines = []
     for line in p.stdout:
-        print(line, end="", flush=True)
+        if echo:
+            print(line, end="", flush=True)
         lines.append(line)
     p.wait()
     out = "".join(lines)
@@ -911,17 +914,67 @@ def step_deps(a):
             raise
 
 
+def key_entry_names(path):
+    """Only entry names, never key values. An ERK/RIV pair must have the same revision."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return {m.group(1) for line in f
+                    if (m := re.fullmatch(r"\s*([A-Z0-9_]+)\s*=\s*[0-9a-fA-F]+\s*", line))}
+    except (OSError, UnicodeError):
+        return set()
+
+
+def has_npdrm_pair(names):
+    return any(re.fullmatch(r"NPDRM_[0-9A-F]{4}_ERK", name) and name[:-3] + "RIV" in names
+               for name in names)
+
+
+def old_keys_fit_package(a, names):
+    """An older file may only lack the free-edition entry, and only for a known other edition: the chosen package
+    says which one it is, else (moved or deleted since) the game this folder already has."""
+    if not has_npdrm_pair(names) or set(WRITTEN_NAMES) - names != {"NP_KLIC_FREE"}:
+        return False
+    pkg = getattr(a, "pkg", None)
+    try:
+        if pkg and os.path.isfile(pkg):
+            want = program_of(content_id=pkg_content_id(pkg))
+        else:
+            want = built_program() or program_of(
+                content_id=self_content_id(os.path.join(P.pkg_dir, "USRDIR", "EBOOT.BIN")))
+    except OSError:
+        return False
+    return bool(want and want["key"] != "eu_online200")
+
+
 def step_keys(a):
-    if os.path.exists(P.keys) and not a.force:
+    names = key_entry_names(P.keys)
+    if set(WRITTEN_NAMES) <= names and has_npdrm_pair(names):
         print("  already done")
         return
     try:
-        run([PY, os.path.join(ROOT, "tools", "make_keys.py"), "--out", P.keys], capture=True)
+        output = run([PY, os.path.join(ROOT, "tools", "make_keys.py"), "--out", P.keys], capture=True, echo=False)
+        if output:
+            print(output, end="" if output.endswith("\n") else "\n")
     except subprocess.CalledProcessError as e:
-        if "urlopen" in (e.output or "") or "URLError" in (e.output or "") or "getaddrinfo" in (e.output or ""):
+        output = e.output or ""
+        certificate = "CERTIFICATE_VERIFY_FAILED" in output
+        network = certificate or any(s in output for s in ("urlopen", "URLError", "getaddrinfo", "HTTPError",
+                                                          "TimeoutError", "ConnectionResetError"))
+        if network:
+            if old_keys_fit_package(a, names):
+                print("  Could not update the public PS3 key data; keeping the existing file for this package.")
+                return
+            if output:
+                print(output, end="" if output.endswith("\n") else "\n")
+            if certificate:
+                fail("Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, "
+                     "check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then "
+                     "press BUILD GAME again.")
             fail("Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), "
-                 "even after 3 tries. Some internet providers and security programs block this host. "
-                 "Check your internet connection or try again later or on another network, then press BUILD GAME again.")
+                 "even after 3 tries. Some internet providers and security programs block this host. Check your "
+                 "internet connection or firewall and press BUILD GAME again.")
+        if output:
+            print(output, end="" if output.endswith("\n") else "\n")
         raise
 
 
@@ -1024,6 +1077,9 @@ def step_decrypt(a):
         return
     eboot = os.path.join(P.pkg_dir, "USRDIR", "EBOOT.BIN")
     sfo = os.path.join(P.pkg_dir, "PARAM.SFO")
+    if not a.pkg and not a.rap and not os.path.exists(eboot) and not os.path.exists(sfo):
+        fail("Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; "
+             "T5DR Online does not contain the game.")
     # (EU Online v02.00 has a free license: no .rap for its package or its program; every other needs one, asked first)
     free = (a.pkg and os.path.exists(a.pkg) and pkg_content_id(a.pkg) == "UP0700-NPEA00019_00-TEKKEN5DRO000000") or         (not a.pkg and os.path.exists(eboot) and self_license_type(eboot) == 3)
     if not free:
@@ -1094,6 +1150,9 @@ def step_decrypt(a):
             if a.pkg and os.path.exists(a.pkg) and os.path.getsize(a.pkg) != want["pkg_size"]:
                 fail(f"The package is {os.path.getsize(a.pkg):,} bytes, the supported one is {want['pkg_size']:,} "
                      "bytes: the download is incomplete or it is a different file. Download it again.")
+            if a.pkg and os.path.exists(a.pkg):
+                fail("Decrypting the game program failed (see the log above). The package has the right size, "
+                     "but the license file (.rap) or the key data does not fit. Press \"Report a problem\".")
             fail("Decrypting the game program failed (see the log above). Tick \"Redo every step\" and press "
                  f"BUILD GAME again; if it fails again, check that the package is {want['pkg_size']:,} bytes.")
     got = sha1(P.elf)

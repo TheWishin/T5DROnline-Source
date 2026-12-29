@@ -1297,6 +1297,9 @@ _NOT_DEFECT = N_("This is not a defect of T5DR Online.")
 _OWN_FILES = N_("T5DR Online does not include these files and the developer cannot send them.")
 _CHOOSE_FILES = N_("Choose both files on the Build tab; a report is not needed for this.")
 KNOWN_STOPS = {
+    "missing_files": KnownStop("missing_files", _NOT_DEFECT, (
+        N_("BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; both are missing."),
+        _OWN_FILES, _CHOOSE_FILES)),
     "missing_package": KnownStop("missing_package", _NOT_DEFECT, (
         N_("BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the package is missing."),
         _OWN_FILES, _CHOOSE_FILES)),
@@ -1345,7 +1348,9 @@ def known_stop(out_dir):
     if not errors:
         return None
     error = errors[-1].rstrip("\r")
-    if error == "Choose your game package (.pkg) first.":
+    if error.startswith("Choose your game package (.pkg) and its license (.rap) first."):
+        kind = "missing_files"
+    elif error == "Choose your game package (.pkg) first.":
         kind = "missing_package"
     elif error.startswith("Choose your license file (.rap) first."):
         kind = "missing_license"

@@ -18,6 +18,8 @@ MESSAGES = {
         "BUILD GAME necesita el paquete (.pkg) y la licencia (.rap) de tu propia copia; falta el paquete.",
     "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the license is missing.":
         "BUILD GAME necesita el paquete (.pkg) y la licencia (.rap) de tu propia copia; falta la licencia.",
+    "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; both are missing.":
+        "BUILD GAME necesita el paquete (.pkg) y la licencia (.rap) de tu propia copia; faltan los dos.",
     "T5DR Online does not include these files and the developer cannot send them.":
         "T5DR Online no incluye estos archivos y el desarrollador no puede enviártelos.",
     "Choose both files on the Build tab; a report is not needed for this.":
@@ -1347,8 +1349,6 @@ MESSAGES = {
         "incluye.",
     "This package's Python is missing pycryptodome. Download the release again.":
         "Al Python de este paquete le falta pycryptodome. Descarga el release de nuevo.",
-    'Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or try again later or on another network, then press BUILD GAME again.':
-        'No se pudieron descargar los datos públicos de claves de PS3 desde raw.githubusercontent.com, ni tras 3 intentos (hace falta una sola vez, unos pocos KB). Algunos proveedores de internet y programas de seguridad bloquean este servidor. Revisa tu conexión a internet o inténtalo más tarde o desde otra red y pulsa BUILD GAME otra vez.',
     "The C++ build tools (Visual Studio 2022 Build Tools, x64 C++ toolset) are not "
     "installed. Open the launcher's Build tab and click Install next to them.":
         "Las herramientas de compilación de C++ (Visual Studio 2022 Build Tools, conjunto de herramientas C++ x64) "
@@ -3328,6 +3328,20 @@ MESSAGES.update({
 })
 
 MESSAGES.update({"number pad {keys}": "teclado numérico {keys}"})
+
+# BUILD GAME: package selection, key refresh and decrypt diagnostics.
+MESSAGES.update({
+    "Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game.":
+        "Primero elige el paquete del juego (.pkg) y su licencia (.rap). Ambos provienen de tu propia compra en PSN; T5DR Online no incluye el juego.",
+    'Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".':
+        'No se pudo descifrar el programa del juego (ver el registro de arriba). El paquete tiene el tamaño correcto, pero la licencia (.rap) o los datos de claves no corresponden. Pulsa «Informar de un problema».',
+    "Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again.":
+        "No se pudieron descargar los datos públicos de claves de PS3 de raw.githubusercontent.com tras 3 intentos (se necesitan una vez, unos pocos KB). Algunos proveedores de internet y programas de seguridad bloquean este servidor. Revisa tu conexión o firewall y pulsa BUILD GAME otra vez.",
+    "Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again.":
+        "Windows no pudo verificar el certificado de raw.githubusercontent.com: ejecuta Windows Update, revisa la fecha y hora de la PC o desactiva el análisis HTTPS del antivirus. Luego pulsa BUILD GAME otra vez.",
+    "Could not update the public PS3 key data; keeping the existing file for this package.":
+        "No se pudieron actualizar los datos públicos de claves de PS3; se conserva el archivo existente para este paquete.",
+})
 
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "No hay un grupo de teclas libre. Cambia las teclas existentes abajo y vuelve a intentarlo."})
 

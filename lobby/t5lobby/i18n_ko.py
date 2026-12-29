@@ -18,6 +18,8 @@ MESSAGES = {
         "BUILD GAME에는 본인이 소유한 게임의 패키지(.pkg)와 라이선스(.rap)가 필요한데 패키지가 없습니다.",
     "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the license is missing.":
         "BUILD GAME에는 본인이 소유한 게임의 패키지(.pkg)와 라이선스(.rap)가 필요한데 라이선스가 없습니다.",
+    "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; both are missing.":
+        "BUILD GAME에는 본인이 소유한 게임의 패키지(.pkg)와 라이선스(.rap)가 필요한데 둘 다 없습니다.",
     "T5DR Online does not include these files and the developer cannot send them.":
         "T5DR Online에는 이 파일들이 포함되어 있지 않으며 개발자도 보내 드릴 수 없습니다.",
     "Choose both files on the Build tab; a report is not needed for this.":
@@ -1306,8 +1308,6 @@ MESSAGES = {
         "ps3recomp(리컴파일러)를 받으려면 Git이 필요합니다. Git을 설치하거나, 이미 포함된 릴리스 zip을 쓰세요.",
     "This package's Python is missing pycryptodome. Download the release again.":
         "이 패키지의 Python에 pycryptodome이 없습니다. 릴리스를 다시 받으세요.",
-    'Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or try again later or on another network, then press BUILD GAME again.':
-        'raw.githubusercontent.com에서 공개 PS3 키 데이터를 내려받지 못했습니다(3번 시도했으며 처음 한 번만 필요한 몇 KB입니다). 일부 인터넷 제공업체와 보안 프로그램에서 이 호스트를 차단합니다. 인터넷 연결을 확인하거나 나중에 또는 다른 네트워크에서 다시 시도한 뒤 BUILD GAME을 누르세요.',
     "The C++ build tools (Visual Studio 2022 Build Tools, x64 C++ toolset) are not "
     "installed. Open the launcher's Build tab and click Install next to them.":
         "C++ 빌드 도구(Visual Studio 2022 Build Tools, x64 C++ 도구 세트)가 설치되어 있지 않습니다. 런처의 빌드 탭을 "
@@ -3258,6 +3258,20 @@ MESSAGES.update({
 })
 
 MESSAGES.update({"number pad {keys}": "숫자 키패드 {keys}"})
+
+# BUILD GAME: package selection, key refresh and decrypt diagnostics.
+MESSAGES.update({
+    "Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game.":
+        "먼저 게임 패키지(.pkg)와 라이선스(.rap)를 선택하세요. 둘 다 본인이 PSN에서 구매한 자료여야 합니다. T5DR Online에는 게임이 포함되어 있지 않습니다.",
+    'Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".':
+        '게임 프로그램 복호화에 실패했습니다(위 로그 참조). 패키지 크기는 맞지만 라이선스 파일(.rap) 또는 키 데이터가 맞지 않습니다. "문제 신고"를 누르세요.',
+    "Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again.":
+        "raw.githubusercontent.com에서 공개 PS3 키 데이터를 3번 시도해도 받지 못했습니다(처음 한 번만 필요, 몇 KB). 일부 인터넷 제공업체와 보안 프로그램이 이 호스트를 차단합니다. 인터넷 연결이나 방화벽을 확인하고 BUILD GAME을 다시 누르세요.",
+    "Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again.":
+        "Windows에서 raw.githubusercontent.com의 인증서를 확인하지 못했습니다. Windows Update를 실행하고 PC의 날짜와 시간을 확인하거나 백신의 HTTPS 검사를 끈 다음 BUILD GAME을 다시 누르세요.",
+    "Could not update the public PS3 key data; keeping the existing file for this package.":
+        "공개 PS3 키 데이터를 업데이트하지 못했습니다. 이 패키지에는 기존 파일을 사용합니다.",
+})
 
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "사용 가능한 키 묶음이 없습니다. 아래에서 기존 키를 변경한 후 다시 시도하세요."})
 

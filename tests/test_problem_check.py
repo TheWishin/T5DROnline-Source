@@ -128,6 +128,21 @@ class BuildTest(Base):
                        "download is incomplete or it is a different file. Download it again.")
         self.assertEqual(self.keys(), ["package_damaged"])
 
+    def test_right_size_decrypt_failure_does_not_blame_the_package(self):
+        self.build_log('ERROR: Decrypting the game program failed (see the log above). '
+                       'The package has the right size, but the license file (.rap) or the key data does not fit. '
+                       'Press "Report a problem".')
+        self.assertNotIn("package_damaged", self.keys())
+
+    def test_generic_decrypt_failure_does_not_prove_the_package_is_short(self):
+        self.build_log("ERROR: Decrypting the game program failed (see the log above).")
+        self.assertNotIn("package_damaged", self.keys())
+
+    def test_old_generic_size_hint_does_not_prove_the_package_is_short(self):
+        self.build_log('ERROR: Decrypting the game program failed (see the log above). Tick "Redo every step" '
+                       'and press BUILD GAME again; if it fails again, check that the package is 619,430,240 bytes.')
+        self.assertNotIn("package_damaged", self.keys())
+
 
 class GameLogTest(Base):
     def test_haswell_device_loss_names_the_selected_adapter(self):

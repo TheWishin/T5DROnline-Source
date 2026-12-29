@@ -63,7 +63,7 @@ class KnownStopWindow(unittest.TestCase):
         self.assertIsNone(dlg.hint_box)
 
     def test_missing_invalid_and_unsupported_require_note_on_every_press(self):
-        for kind in ("missing_package", "missing_license", "invalid_license", "unsupported_game"):
+        for kind in ("missing_files", "missing_package", "missing_license", "invalid_license", "unsupported_game"):
             with self.subTest(kind=kind), mock.patch.object(report_ui.report, "known_stop", return_value=self.stop(kind)):
                 dlg = self.dialog(FakeSender())
                 dlg.note.insert("1.0", " \n ")

@@ -136,6 +136,11 @@ The `.rap` is for another package. Use the one whose name contains the
 package's content ID:
 `UP0700-NPUB30009_00-UPDATE0000010000.rap`. It is exactly 16 bytes.
 
+### "Choose your game package (.pkg) and its license (.rap) first"
+
+Choose both files before building: the game package (`.pkg`) and its license
+(`.rap`) come from your own PSN purchase. T5DR Online does not contain the game.
+
 ### "Choose your license file (.rap) first" or "is not a PS3 license"
 
 The build cannot run without the `.rap`. It is the PSN license of your own
@@ -150,16 +155,19 @@ The game cannot be built without your own license, and we cannot provide it.
 
 ### "Decrypting the game program failed"
 
-Usually the package is incomplete. It should be exactly **619,430,240 bytes**.
-Download it again from your account. If the size is right, send `native\build.log`.
+If the package has the supported size, its license file or the key data may not
+fit. Press **Report a problem** and include the build log. An incomplete package
+must be downloaded again from your own account.
 
-### "Could not download the public PS3 key data from github.com"
+### "Could not download the public PS3 key data from raw.githubusercontent.com"
 
-The first build fetches about 50 KB (two text files) from
-`raw.githubusercontent.com`, needed once. The build tries 3 times with a short
-wait; if it still fails, check your internet connection or firewall. A VPN,
-proxy or antivirus "web shield" may block it. Press BUILD GAME again once it
-works. The build continues where it stopped.
+The first build fetches the public key data from `raw.githubusercontent.com`.
+A complete file is reused, even with **Redo every step**. Older incomplete files
+are refreshed; if that fails, an existing file still works for packages whose
+entries it already contains. Some internet providers and security programs block
+this host. Check your connection or firewall, then press **BUILD GAME** again.
+If Windows cannot verify its certificate, run Windows Update, check the PC's
+date and time, or turn off HTTPS scanning in the antivirus program, then retry.
 
 ### "The ps3recomp copy in this folder does not match this version of the port"
 

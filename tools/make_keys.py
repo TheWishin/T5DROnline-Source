@@ -12,6 +12,7 @@ import argparse
 import os
 import re
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -21,6 +22,7 @@ RAW = "https://raw.githubusercontent.com/RPCS3/rpcs3/master/rpcs3/Crypto/"
 # carries a copy of ps3recomp's pkg_extract.py with them taken out; it reads
 # them from this file instead (T5DR_KEYS, set by build_game.py).
 NAMED = ["NP_KLIC_KEY", "RAP_KEY", "RAP_PBOX", "RAP_E1", "RAP_E2", "PKG_AES_KEY", "PKG_AES_KEY2"]
+WRITTEN_NAMES = NAMED + ["NP_KLIC_FREE"]
 
 
 def read(source, name):
@@ -64,7 +66,7 @@ def main():
     lines = []
     # The free-licence edition (EU Online 02.00) uses this additional
     # named entry. Older local sources still work for the other editions.
-    for n in NAMED + ["NP_KLIC_FREE"]:
+    for n in WRITTEN_NAMES:
         m = re.search(r"constexpr u8 %s\[0x10\] = \{([^}]*)\}" % n, h)
         if not m and n == "NP_KLIC_FREE":
             continue
@@ -79,9 +81,18 @@ def main():
         lines.append("NPDRM_%04X_ERK=%s" % (int(rev, 16), erk))
         lines.append("NPDRM_%04X_RIV=%s" % (int(rev, 16), riv))
 
-    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
-    with open(a.out, "w") as f:
-        f.write("# Local only. Never commit.\n" + "\n".join(lines) + "\n")
+    folder = os.path.dirname(a.out) or "."
+    os.makedirs(folder, exist_ok=True)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="\n", dir=folder,
+                                         prefix=os.path.basename(a.out) + ".", suffix=".tmp", delete=False) as f:
+            tmp = f.name
+            f.write("# Local only. Never commit.\n" + "\n".join(lines) + "\n")
+        os.replace(tmp, a.out)
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.remove(tmp)
     print(f"wrote {a.out} ({len(lines)} entries)")
 
 

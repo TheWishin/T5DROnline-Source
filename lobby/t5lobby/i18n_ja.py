@@ -18,6 +18,8 @@ MESSAGES = {
         "BUILD GAMEには自分が所有するゲームのパッケージ（.pkg）とライセンス（.rap）が必要ですが、パッケージが選択されていません。",
     "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the license is missing.":
         "BUILD GAMEには自分が所有するゲームのパッケージ（.pkg）とライセンス（.rap）が必要ですが、ライセンスが選択されていません。",
+    "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; both are missing.":
+        "BUILD GAMEには自分が所有するゲームのパッケージ（.pkg）とライセンス（.rap）が必要ですが、どちらも選択されていません。",
     "T5DR Online does not include these files and the developer cannot send them.":
         "これらのファイルはT5DR Onlineには含まれておらず、開発者から送ることもできません。",
     "Choose both files on the Build tab; a report is not needed for this.":
@@ -1322,8 +1324,6 @@ MESSAGES = {
         "zip を使ってください。",
     "This package's Python is missing pycryptodome. Download the release again.":
         "このパッケージの Python に pycryptodome がありません。リリースをもう一度ダウンロードしてください。",
-    'Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or try again later or on another network, then press BUILD GAME again.':
-        'raw.githubusercontent.comから公開PS3鍵データをダウンロードできませんでした（3回試行、初回のみ必要で数KBです）。一部のインターネットプロバイダーやセキュリティソフトがこのホストをブロックします。接続を確認するか、後でまたは別のネットワークで試してから、もう一度BUILD GAMEを押してください。',
     "The C++ build tools (Visual Studio 2022 Build Tools, x64 C++ toolset) are not "
     "installed. Open the launcher's Build tab and click Install next to them.":
         "C++ ビルドツール（Visual Studio 2022 Build Tools、x64 C++ ツールセット）がインストールされていません。ランチ"
@@ -3291,6 +3291,20 @@ MESSAGES.update({
 })
 
 MESSAGES.update({"number pad {keys}": "テンキー {keys}"})
+
+# BUILD GAME: package selection, key refresh and decrypt diagnostics.
+MESSAGES.update({
+    "Choose your game package (.pkg) and its license (.rap) first. Both come from your own PSN purchase; T5DR Online does not contain the game.":
+        "まずゲームのパッケージ (.pkg) とライセンス (.rap) を選んでください。どちらもご自身がPSNで購入したものです。T5DR Onlineにゲーム本体は含まれていません。",
+    'Decrypting the game program failed (see the log above). The package has the right size, but the license file (.rap) or the key data does not fit. Press "Report a problem".':
+        'ゲームプログラムの復号に失敗しました（上のログを確認）。パッケージのサイズは正しいですが、ライセンスファイル (.rap) または鍵データが一致しません。「問題を報告」を押してください。',
+    "Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or firewall and press BUILD GAME again.":
+        "raw.githubusercontent.comから公開PS3鍵データを3回試しても取得できませんでした（初回のみ必要、数KB）。一部のプロバイダーやセキュリティソフトはこのホストを遮断します。接続やファイアウォールを確認し、もう一度BUILD GAMEを押してください。",
+    "Windows could not verify the certificate of raw.githubusercontent.com: run Windows Update, check the PC's date and time, or turn off HTTPS scanning in the antivirus program, then press BUILD GAME again.":
+        "Windowsがraw.githubusercontent.comの証明書を確認できませんでした。Windows Updateを実行し、PCの日付と時刻を確認するか、ウイルス対策ソフトのHTTPS検査をオフにしてから、もう一度BUILD GAMEを押してください。",
+    "Could not update the public PS3 key data; keeping the existing file for this package.":
+        "公開PS3鍵データを更新できませんでした。このパッケージには既存のファイルを使います。",
+})
 
 MESSAGES.update({"There is no free group of keyboard keys. Change the existing keys below, then try again.": "空いているキーの組がありません。下で既存のキーを変更してから、もう一度お試しください。"})
 

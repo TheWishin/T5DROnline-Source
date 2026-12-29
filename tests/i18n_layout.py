@@ -1025,7 +1025,23 @@ class Walk:
         rd = report_ui.ReportDialog(app, lambda: ctx, os.path.join(d, "Desktop"), reveal=lambda p: None,
                                     issues_url="https://example.org/issues", log=lambda m: None, visible=False)
         self.screen("report window", rd.top)
+        self.cut[("report window", "width", "", "")] = (rd.top.winfo_reqwidth(), self.px(800), "")
+        # Every new report hint and both send prompts need the same language/scale
+        # walk as the ordinary form. Detection and Send themselves have unit tests.
+        rd.status_var.set(i18n.t("Please write one sentence about what happened, in any language. "
+                                 "Press Send again to send it without."))
+        self.screen("report window, empty note", rd.top)
+        self.cut[("report window, empty note", "width", "", "")] = (rd.top.winfo_reqwidth(), self.px(800), "")
         rd.close()
+        for kind, stop in report_ui.report.KNOWN_STOPS.items():
+            with mock.patch.object(report_ui.report, "known_stop", return_value=stop):
+                rd = report_ui.ReportDialog(app, lambda: ctx, os.path.join(d, "Desktop"), visible=False)
+            if stop.needs_note:
+                rd.status_var.set(i18n.t("Please describe what happened before sending this report."))
+            name = "report window, " + kind
+            self.screen(name, rd.top)
+            self.cut[(name, "width", "", "")] = (rd.top.winfo_reqwidth(), self.px(800), "")
+            rd.close()
         # 'Check my problem' with every finding it has (problem_check.py), and with none
         import problem_check as pcheck
         import problem_check_ui as check_ui

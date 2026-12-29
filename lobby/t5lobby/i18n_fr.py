@@ -10,6 +10,35 @@ Same keys and groups as i18n_de.py; tests/test_i18n.py and tools/i18n_extract.py
 """
 
 MESSAGES = {
+    "This is not a defect of T5DR Online.":
+        "Ce n'est pas un défaut de T5DR Online.",
+    "This is a connection problem on this PC or its network.":
+        "C'est un problème de connexion sur ce PC ou son réseau.",
+    "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the package is missing.":
+        "BUILD GAME a besoin du paquet (.pkg) et de la licence (.rap) de ta propre copie ; le paquet manque.",
+    "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the license is missing.":
+        "BUILD GAME a besoin du paquet (.pkg) et de la licence (.rap) de ta propre copie ; la licence manque.",
+    "T5DR Online does not include these files and the developer cannot send them.":
+        "T5DR Online ne fournit pas ces fichiers et le développeur ne peut pas te les envoyer.",
+    "Choose both files on the Build tab; a report is not needed for this.":
+        "Choisis les deux fichiers dans l'onglet Compiler ; inutile d'envoyer un rapport pour cela.",
+    "The chosen .rap is not a valid 16-byte license file.":
+        "Le fichier .rap choisi n'est pas une licence valide de 16 octets.",
+    "Choose the license (.rap) from your own copy on the Build tab.":
+        "Choisis la licence (.rap) de ta propre copie dans l'onglet Compiler.",
+    "The chosen game version or edition cannot be built by this port.":
+        "Ce portage ne peut pas compiler la version ou l'édition du jeu choisie.",
+    "Check the supported editions on the Build tab and choose a supported copy you own.":
+        "Consulte les éditions compatibles dans l'onglet Compiler et choisis une copie compatible que tu possèdes.",
+    "The build could not download key data from raw.githubusercontent.com.":
+        "La compilation n'a pas pu télécharger les données de clés depuis raw.githubusercontent.com.",
+    "Some networks block this host; try again later or on another network.":
+        "Certains réseaux bloquent ce serveur ; réessaie plus tard ou sur un autre réseau.",
+    "What happened?": "Que s'est-il passé ?",
+    "Please describe what happened before sending this report.":
+        "Décris ce qui s'est passé avant d'envoyer ce rapport.",
+    "Please write one sentence about what happened, in any language. Press Send again to send it without.":
+        "Écris une phrase sur ce qui s'est passé, dans la langue de ton choix. Appuie encore sur Envoyer pour l'envoyer sans texte.",
     "Press Ctrl+F10 or hold SELECT + R3 for 1 second to save an MP4 to {folder}. "
     "Includes game sound only. Disabled while power saving is on. Windows only.":
         "Appuyez sur Ctrl+F10 ou maintenez SELECT + R3 pendant 1 seconde pour enregistrer un MP4 dans {folder}. Inclut uniquement le son du jeu. Désactivé en mode économie d’énergie. Windows uniquement.",
@@ -1322,8 +1351,8 @@ MESSAGES = {
         "release, qui le contient déjà.",
     "This package's Python is missing pycryptodome. Download the release again.":
         "Il manque pycryptodome dans le Python de ce paquet. Télécharge à nouveau la release.",
-    'Could not download the public PS3 key data from github.com (needed once, a few KB), even after 3 tries. Check your internet connection or firewall and press BUILD GAME again.':
-        'Impossible de télécharger les données de clés PS3 publiques depuis github.com, même après 3 essais (nécessaire une seule fois, quelques Ko). Vérifie ta connexion internet ou le pare-feu et clique de nouveau sur BUILD GAME.',
+    'Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or try again later or on another network, then press BUILD GAME again.':
+        'Impossible de télécharger les données de clés PS3 publiques depuis raw.githubusercontent.com, même après 3 essais (nécessaire une seule fois, quelques Ko). Certains fournisseurs d’accès et logiciels de sécurité bloquent ce serveur. Vérifie ta connexion internet ou réessaie plus tard ou sur un autre réseau, puis clique de nouveau sur BUILD GAME.',
     "The C++ build tools (Visual Studio 2022 Build Tools, x64 C++ toolset) are not "
     "installed. Open the launcher's Build tab and click Install next to them.":
         "Les outils de compilation C++ (Visual Studio 2022 Build Tools, ensemble d'outils C++ x64) ne sont pas "

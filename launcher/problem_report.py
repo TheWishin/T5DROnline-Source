@@ -1003,6 +1003,9 @@ def system_text(ctx, now=None, game_log=None):
           f"Prebuilt runtime: {rel.get('prebuilt_host', '?')}",
           f"Source commit: {rel.get('commit') or '?'}   ps3recomp: {rel.get('ps3recomp', '?')}",
           f"Launcher Python: {platform.python_version()} ({platform.architecture()[0]})", ""]
+    stop = known_stop(ctx.out_dir)
+    if stop:
+        L += [f"Known stop: {stop.kind}", ""]
     L += package_lines(ctx)
     L += ["== This PC ==", f"Windows: {windows_version()}", f"Processor: {cpu_info()}", f"Memory: {memory_info()}",
           f"Windows graphics settings: {graphics_settings_info()}"]
@@ -1273,6 +1276,91 @@ def _newest(pattern, n=None):
     files = [p for p in glob.glob(pattern) if os.path.isfile(p)]
     files.sort(key=lambda p: (os.path.getmtime(p), p), reverse=True)
     return files[:n] if n else files
+
+
+def N_(text):
+    return text
+
+
+class KnownStop:
+    """English message IDs and values, translated only by the report window (no Tk here)."""
+
+    def __init__(self, kind, headline, messages, needs_note=True):
+        self.kind = kind
+        self.headline = headline
+        self.messages = tuple(messages)
+        self.values = {}
+        self.needs_note = needs_note
+
+
+_NOT_DEFECT = N_("This is not a defect of T5DR Online.")
+_OWN_FILES = N_("T5DR Online does not include these files and the developer cannot send them.")
+_CHOOSE_FILES = N_("Choose both files on the Build tab; a report is not needed for this.")
+KNOWN_STOPS = {
+    "missing_package": KnownStop("missing_package", _NOT_DEFECT, (
+        N_("BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the package is missing."),
+        _OWN_FILES, _CHOOSE_FILES)),
+    "missing_license": KnownStop("missing_license", _NOT_DEFECT, (
+        N_("BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the license is missing."),
+        _OWN_FILES, _CHOOSE_FILES)),
+    "invalid_license": KnownStop("invalid_license", _NOT_DEFECT, (
+        N_("The chosen .rap is not a valid 16-byte license file."),
+        N_("Choose the license (.rap) from your own copy on the Build tab."))),
+    "unsupported_game": KnownStop("unsupported_game", _NOT_DEFECT, (
+        N_("The chosen game version or edition cannot be built by this port."),
+        N_("Check the supported editions on the Build tab and choose a supported copy you own."))),
+    "key_download": KnownStop("key_download", N_("This is a connection problem on this PC or its network."), (
+        N_("The build could not download key data from raw.githubusercontent.com."),
+        N_("Some networks block this host; try again later or on another network.")), needs_note=False),
+}
+
+
+def known_stop(out_dir):
+    """Explain a completed, failed BUILD GAME only when it is the latest build/game event.
+
+    Match the English tool errors, never the translated launcher status. Unfinished logs,
+    successful builds and unfamiliar errors deliberately provide no diagnosis.
+    """
+    if os.environ.get("RECOMPLAUNCHER_DATA"):
+        return None
+    try:
+        path = os.path.join(out_dir, "build.log")
+        modified = os.stat(path).st_mtime_ns
+        for game in glob.glob(os.path.join(out_dir, "logs", "game-*.log")):
+            if os.path.isfile(game) and os.stat(game).st_mtime_ns > modified:
+                return None
+        with open(path, "rb") as f:
+            header = f.readline(512).decode("utf-8", "replace")
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - (64 << 10)))
+            text = f.read().decode("utf-8", "replace")
+    except (OSError, TypeError, ValueError):
+        return None
+    if not header.startswith("# T5DR Online build log, "):
+        return None
+    end = re.search(r"^# exit code (-?\d+)\s*\Z", text, re.M)
+    if not end or int(end.group(1)) == 0:
+        return None
+    errors = re.findall(r"^ERROR: (.+)$", text[:end.start()], re.M)
+    if not errors:
+        return None
+    error = errors[-1].rstrip("\r")
+    if error == "Choose your game package (.pkg) first.":
+        kind = "missing_package"
+    elif error.startswith("Choose your license file (.rap) first."):
+        kind = "missing_license"
+    elif error.endswith(" is not a PS3 license: a .rap file is exactly 16 bytes."):
+        kind = "invalid_license"
+    elif error.startswith("This package is ") and (
+            "The port cannot build this edition," in error or "The port cannot build this version," in error):
+        kind = "unsupported_game"
+    elif error.startswith(("Could not download the public PS3 key data from raw.githubusercontent.com ",
+                           "Could not download the public PS3 key data from github.com ")):
+        # Existing releases wrote github.com although make_keys always used the raw host.
+        kind = "key_download"
+    else:
+        return None
+    return KNOWN_STOPS[kind]
 
 
 def last_build_failed(out_dir):

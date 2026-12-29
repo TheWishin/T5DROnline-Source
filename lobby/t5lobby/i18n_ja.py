@@ -10,6 +10,35 @@ Same keys and groups as i18n_de.py; tests/test_i18n.py and tools/i18n_extract.py
 """
 
 MESSAGES = {
+    "This is not a defect of T5DR Online.":
+        "T5DR Onlineの不具合ではありません。",
+    "This is a connection problem on this PC or its network.":
+        "このPCまたはネットワークの接続の問題です。",
+    "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the package is missing.":
+        "BUILD GAMEには自分が所有するゲームのパッケージ（.pkg）とライセンス（.rap）が必要ですが、パッケージが選択されていません。",
+    "BUILD GAME needs the package (.pkg) and its license (.rap) from your own copy; the license is missing.":
+        "BUILD GAMEには自分が所有するゲームのパッケージ（.pkg）とライセンス（.rap）が必要ですが、ライセンスが選択されていません。",
+    "T5DR Online does not include these files and the developer cannot send them.":
+        "これらのファイルはT5DR Onlineには含まれておらず、開発者から送ることもできません。",
+    "Choose both files on the Build tab; a report is not needed for this.":
+        "問題を報告する必要はなく、ビルドタブで両方のファイルを選択してください。",
+    "The chosen .rap is not a valid 16-byte license file.":
+        "選択した.rapは、有効な16バイトのライセンスファイルではありません。",
+    "Choose the license (.rap) from your own copy on the Build tab.":
+        "ビルドタブで、自分が所有するゲームのライセンス（.rap）を選択してください。",
+    "The chosen game version or edition cannot be built by this port.":
+        "選択したゲームのバージョンまたはエディションは、この移植版ではビルドできません。",
+    "Check the supported editions on the Build tab and choose a supported copy you own.":
+        "ビルドタブで対応エディションを確認し、自分が所有する対応ゲームを選択してください。",
+    "The build could not download key data from raw.githubusercontent.com.":
+        "ビルド中にraw.githubusercontent.comから鍵データをダウンロードできませんでした。",
+    "Some networks block this host; try again later or on another network.":
+        "一部のネットワークではこのホストがブロックされます。後でもう一度試すか、別のネットワークで試してください。",
+    "What happened?": "何が起きましたか？",
+    "Please describe what happened before sending this report.":
+        "報告を送信する前に、何が起きたかを記入してください。",
+    "Please write one sentence about what happened, in any language. Press Send again to send it without.":
+        "何が起きたかを一文で記入してください。どの言語でも構いません。本文なしで送信するには、もう一度「送信」を押してください。",
     "Press Ctrl+F10 or hold SELECT + R3 for 1 second to save an MP4 to {folder}. "
     "Includes game sound only. Disabled while power saving is on. Windows only.":
         "Ctrl+F10を押すか、SELECT + R3を1秒間押し続けると、{folder}にMP4を保存します。ゲーム音声のみを含みます。省電力モードでは無効です。Windowsのみ対応。",
@@ -1291,8 +1320,8 @@ MESSAGES = {
         "zip を使ってください。",
     "This package's Python is missing pycryptodome. Download the release again.":
         "このパッケージの Python に pycryptodome がありません。リリースをもう一度ダウンロードしてください。",
-    'Could not download the public PS3 key data from github.com (needed once, a few KB), even after 3 tries. Check your internet connection or firewall and press BUILD GAME again.':
-        'github.com から公開 PS3 キーデータをダウンロードできませんでした（3 回試しました。最初の一度だけ必要で、数 KB です）。インターネット接続またはファイアウォールを確認して、もう一度 BUILD GAME を押してください。',
+    'Could not download the public PS3 key data from raw.githubusercontent.com (needed once, a few KB), even after 3 tries. Some internet providers and security programs block this host. Check your internet connection or try again later or on another network, then press BUILD GAME again.':
+        'raw.githubusercontent.comから公開PS3鍵データをダウンロードできませんでした（3回試行、初回のみ必要で数KBです）。一部のインターネットプロバイダーやセキュリティソフトがこのホストをブロックします。接続を確認するか、後でまたは別のネットワークで試してから、もう一度BUILD GAMEを押してください。',
     "The C++ build tools (Visual Studio 2022 Build Tools, x64 C++ toolset) are not "
     "installed. Open the launcher's Build tab and click Install next to them.":
         "C++ ビルドツール（Visual Studio 2022 Build Tools、x64 C++ ツールセット）がインストールされていません。ランチ"

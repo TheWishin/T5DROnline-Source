@@ -4,7 +4,6 @@ the status bar. The report window names it too. Real Tk, a real main loop; the b
 import os
 import shutil
 import tempfile
-import time
 import unittest
 from unittest import mock
 
@@ -39,15 +38,22 @@ class DiscordLink(ti.Base):
         return app
 
     def click(self, app, btn):
-        """The button pressed and released inside the main loop (what a mouse click does to a ttk button)."""
+        """The button pressed and released inside the main loop (what a mouse click does to a ttk button). The click
+        has to end the loop, not the emergency exit; its time is no limit (a busy PC took 7 s to draw the window)."""
+        stuck = []
+
         def press():
             btn.invoke()
             app.after(50, app.quit)
+
+        def give_up():
+            stuck.append(True)
+            app.quit()
         app.after(20, press)
-        app.after(5000, app.quit)
-        t0 = time.monotonic()
+        guard = app.after(60000, give_up)
         app.mainloop()
-        self.assertLess(time.monotonic() - t0, 4.5)
+        app.after_cancel(guard)
+        self.assertFalse(stuck, "the main loop never came back from the click")
 
     def test_the_button_opens_the_invite(self):
         self.assertEqual(core.DISCORD_URL, "https://discord.gg/4DwDHAkk2x")

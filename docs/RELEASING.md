@@ -135,6 +135,11 @@ before it was public; it closed 2 s after its start on every PC with a .pkg, als
 
        python tools/release_preflight.py --version X --llvm <LLVM> --ps3recomp-source <LOCAL_CLONE> --keys <LOCAL_KEYS> --jobs 4 --keep
 
+   Step 6 runs the unit tests with `tests/parallel_unittest.py`: the same tests as `python -m unittest discover -s tests`,
+   every module in a process of its own and several at the same time (`--test-jobs N`), no retries; it also fails when
+   fewer tests ran than unittest finds. In one process they took more than an hour on a busy PC. CI still runs them
+   one after the other.
+
    `--keys` also seeds only the private GUI smoke folder, so selecting its stand-in package does not trigger the
    launcher's first package-preview key download. Keys are still scanned out of the release archive: the local
    keys file's keys, and with or without `--keys` the key constants of the pinned ps3recomp (steps 3b and 4b of

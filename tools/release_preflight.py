@@ -17,7 +17,8 @@ here first (0.1.5-preview's first run stopped at the binary check). Steps, in or
   4b. the zip scanned once more, as the workflow's last guard step does (package_release.py --scan-only
      <zip> --ps3recomp <step 3's tree>)
   5. the zip's smoke test with a bare PATH, the launcher started with a package chosen (smoke_release.py)
-  6. the repo's unit tests (python -m unittest discover -s tests), PS3RECOMP_DIR = step 3's tree
+  6. the repo's unit tests, PS3RECOMP_DIR = step 3's tree: the same ones as "python -m unittest discover -s tests",
+     each module in a process of its own and several at the same time (tests/parallel_unittest.py; --test-jobs)
   7. ready for players: the changelog section has a release date in its heading and no HTML comments
      (placeholders, notes for the release; the launcher's update offer shows the notes as plain text,
      comments included, and the zip ships CHANGELOG.md), and the release line of README.md and
@@ -123,6 +124,8 @@ def main():
     ap.add_argument("--ps3recomp-source", help="existing local ps3recomp clone for an offline preparation")
     ap.add_argument("--keys", help="local keys file for the zip scan and private GUI smoke folder (no key download)")
     ap.add_argument("--jobs", type=int, help="parallel runtime compile jobs")
+    ap.add_argument("--test-jobs", type=int, help="test modules at the same time in step 6 (default: a third of the "
+                                                  "logical processors, at most 10)")
     a = ap.parse_args()
     ver = a.version[1:] if a.version.startswith("v") else a.version
     py = sys.executable
@@ -181,7 +184,8 @@ def main():
         smoke += ["--keys", os.path.abspath(a.keys)]
     step("5. zip smoke test (bare PATH)", smoke)     # with the GUI checks (1.1.5)
     # against the tree of step 3 (the zip's), not deps/ps3recomp of this checkout, which may hold an older series
-    step("6. unit tests", [py, "-m", "unittest", "discover", "-s", "tests"], env=dict(os.environ, PS3RECOMP_DIR=ps3))
+    step("6. unit tests", [py, "tests/parallel_unittest.py"] + (["--jobs", str(a.test_jobs)] if a.test_jobs else []),
+         env=dict(os.environ, PS3RECOMP_DIR=ps3))
     print("\n== 7. ready for players (changelog: release date, no HTML comments; README release lines)", flush=True)
     if leftovers:
         print("   " + "\n   ".join(leftovers))

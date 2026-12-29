@@ -43,7 +43,7 @@ using Worker = rv::CheckpointWorker<Bytes>;
 
 template<class F> static bool eventually(F predicate)
 {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
     while (!predicate()) {
         if (std::chrono::steady_clock::now() >= deadline) return false;
         std::this_thread::yield();
@@ -79,7 +79,7 @@ struct Gate {
     bool await(unsigned ticket)
     {
         std::unique_lock<std::mutex> lock(mutex);
-        return cv.wait_for(lock, std::chrono::seconds(5), [&] { return entered >= ticket; });
+        return cv.wait_for(lock, std::chrono::seconds(60), [&] { return entered >= ticket; });
     }
     void release(unsigned ticket)
     {

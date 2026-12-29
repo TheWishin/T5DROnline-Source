@@ -48,6 +48,9 @@ class ArcadeSetting(unittest.TestCase):
         with open(self.path, "w", encoding="utf-8") as stream:
             json.dump({"display": "window1080"}, stream)
         self.assertFalse(core.Settings(self.path)["arcade_t5_stages"])
+        with open(self.path, "w", encoding="utf-8") as stream:
+            json.dump({"arcade_t5_stages": "false"}, stream)
+        self.assertIs(core.Settings(self.path)["arcade_t5_stages"], False)
 
     def test_preference_round_trip_and_offline_launch(self):
         self.settings["arcade_t5_stages"] = True

@@ -39,7 +39,7 @@ class LauncherIntegration(unittest.TestCase):
         # build tools, opening a real settings file or starting a process.
         tree = ast.parse((ROOT / "launcher/core.py").read_text(encoding="utf-8"))
         tables = {"DEFAULTS", "SETTINGS_VERSION", "INTERNAL_RES", "OLD_RENDER_SCALES",
-                  "SCREEN_SIDES", "VSYNC_MODES", "POWER_SAVING", "STAGE_BLUR_MODES",
+                  "SCREEN_SIDES", "VSYNC_MODES", "POWER_SAVING", "STAGE_BLUR_MODES", "VIBRATION_MODES",
                   "ON_OFF_MODES", "GRAPHICS", "TRAINING_MODES", "TRAINING_POS", "PRACTICE_DUMMY", "PRACTICE_WAKEUP",
                   "DISPLAY_MODES", "TRUE_43", "TRUE_43_ONLINE", "PICTURE_FORMATS", "WINDOW_SIZE_MIN", "WINDOW_SIZE_MAX",
                   "MATCH_SOUNDS", "ONLINE_FEELS", "CHALLENGE_SOUNDS"}
@@ -59,6 +59,8 @@ class LauncherIntegration(unittest.TestCase):
         settings = namespace["Settings"]("unused")
         self.assertEqual(settings["screen_side"], "left")
         self.assertIs(settings["auto_spectate"], True)
+        self.assertEqual(settings["controller_vibration"], "auto")
+        self.assertIs(settings["arcade_t5_stages"], False)
         self.assertEqual(settings["replay_dir"], saved["replay_dir"])
         settings["screen_side"] = "right"
         temporary = mock.mock_open()

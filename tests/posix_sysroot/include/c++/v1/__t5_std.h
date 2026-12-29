@@ -19,6 +19,9 @@ namespace std {
 using size_t = ::size_t;
 using ptrdiff_t = ::ptrdiff_t;
 using nullptr_t = decltype(nullptr);
+class bad_alloc {};
+class length_error {};
+struct milli {};
 using uint8_t = ::uint8_t;   using int8_t = ::int8_t;
 using uint16_t = ::uint16_t; using int16_t = ::int16_t;
 using uint32_t = ::uint32_t; using int32_t = ::int32_t;
@@ -326,6 +329,7 @@ public:
     vector& operator=(vector&&) noexcept { __builtin_unreachable(); }
     vector& operator=(initializer_list<T>) { __builtin_unreachable(); }
     T* data() noexcept { __builtin_unreachable(); } const T* data() const noexcept { __builtin_unreachable(); }
+    size_t max_size() const noexcept { __builtin_unreachable(); }
     size_t size() const noexcept { __builtin_unreachable(); } size_t capacity() const noexcept { __builtin_unreachable(); } bool empty() const noexcept { __builtin_unreachable(); }
     void clear() noexcept { __builtin_unreachable(); } void reserve(size_t) { __builtin_unreachable(); } void resize(size_t) { __builtin_unreachable(); } void resize(size_t, const T&) { __builtin_unreachable(); } void shrink_to_fit() { __builtin_unreachable(); }
     void push_back(const T&) { __builtin_unreachable(); } void push_back(T&&) { __builtin_unreachable(); } void pop_back() { __builtin_unreachable(); }
@@ -518,6 +522,7 @@ template <class R, class P = void> class duration { public: constexpr duration()
 using nanoseconds = duration<long long>; using microseconds = duration<long long>; using milliseconds = duration<long long>;
 using seconds = duration<long long>;
 template <class C, class D = nanoseconds> class time_point { public: D time_since_epoch() const { __builtin_unreachable(); } };
+template <class C, class D> D operator-(const time_point<C, D>&, const time_point<C, D>&);
 struct steady_clock { using duration = nanoseconds; using time_point = chrono::time_point<steady_clock>; static time_point now() noexcept { __builtin_unreachable(); } };
 template <class To, class D> constexpr To duration_cast(const D&) { __builtin_unreachable(); }
 }

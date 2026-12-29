@@ -8,8 +8,8 @@ English: [../README.md](../README.md)
 
 <!-- RELEASE LINE: the version and date in the next two lines change with every release, when it is tagged
 (docs/RELEASING.md "Cutting a release", step 2); the same lines are in README.md. -->
-**Release 1.2.5 (2026-12-05).** Lade
-`T5DR-Online-1.2.5.zip` von https://github.com/TheWishin/T5DROnline/releases
+**Release 1.2.6 (2026-12-29).** Windows
+`T5DR-Online-1.2.6.zip`. [Veröffentlichte Versionen](https://github.com/TheWishin/T5DROnline/releases)
 
 **Community-Discord:** https://discord.gg/4DwDHAkk2x -- Fragen, Matches, Feedback.
 
@@ -19,6 +19,10 @@ Internet (direkte Verbindung, 26 ms Ping, 60 fps). Beendet Matches bitte normal,
 nicht mit Alt+F4.
 
 **Test-Version. Rechne mit Fehlern.** Bitte melde sie (siehe "Fehler melden").
+
+Die Windows-Zip unterstützt **Easy Setup in RecompLauncher**. Wähle dort
+deine eigene `.pkg` und `.rap`. RecompLauncher übernimmt die Updates für diese
+Installation. Du kannst den T5DR-Launcher auch weiterhin allein verwenden.
 
 ## Was ist das?
 
@@ -44,7 +48,14 @@ und einer einfacheren Bauen-Seite. Der T5DR-Launcher funktioniert weiter, und
 beide können dieselbe T5DR-Installation benutzen. Online immer nur in einem
 Launcher zur selben Zeit. Community für beide: der OpenRecomp-FGC-Discord.
 
-## Stand (2026-10-21)
+## Stand (1.2.6)
+
+Du kannst [zu zweit an einem PC spielen](#zwei-spieler-an-einem-pc), die
+Xbox-Vibration einstellen und im Arcade-Modus offline die alten Tekken-5-Stages
+wählen. Der Replay-Viewer bereitet das Zurückspulen im Hintergrund vor, damit
+die Wiedergabe seltener stockt. Hinter der Rangliste bleibt der Boden auf
+Poolside hell. Passt der Name nicht unter das Porträt, stehen dort drei
+Buchstaben. Mit der Maus darüber siehst du den ganzen Namen.
 
 Getestet auf einem Entwicklungs-PC (Windows 11, Ryzen 9 mit 16 Kernen, RTX 3090).
 Online wurde zwischen zwei echten PCs über das Internet getestet
@@ -72,7 +83,7 @@ Online wurde zwischen zwei echten PCs über das Internet getestet
 | Räume | Lobby-Räume für 2 oder Community-Räume für bis zu 8, die sich abwechseln (der Sieger bleibt, oder jeder der Reihe nach); offen, mit Passwort oder Einladungscode, oder versteckt (1.1.3). Freunde, die das Passwort eines Raums kennen, kommen immer hinein, auch wenn Fremde es gerade zu erraten versuchen; der Host sieht, wie viele falsche Passwörter kamen, und kann diese Netzwerke abweisen (1.1.4). **Trainingsräume** (1.1.5): mit einem Freund üben, Schaden führt nie zum K.O., SELECT halten gibt auf. |
 | Turniere | Mit Konto im Online-Reiter bei Turnieren mitspielen (Turnier-Hosts legen sie an; für einen der 20 Host-Plätze eine DM an wishin): Single oder Double Elimination, Sets bis 2 oder 3 Siege, bis zu 64 Spieler; der Server ruft jedes Set auf, und das Spiel startet von selbst (1.1.3). |
 | Hinweise | Wartest du in einem anderen Fenster? Wenn ein Match gefunden wird, jemand deinem Raum beitritt, du in einem Raum dran bist, ein Freund dich einlädt, ein Turnier-Set bereit ist oder dein Gegner ein Rematch will, spielt der Launcher einen kurzen Ton und seine Taskleisten-Schaltfläche blinkt, bis du zurück bist (Settings -> Ton und Taskleistenblinken; anfangs an; 1.1.4). |
-| Replays | Jedes Online-Match wird gespeichert (ein paar KB). Der Reiter **Replays** spielt es im Spiel noch einmal ab und prüft, dass es mit dem Live-Match identisch ist. |
+| Replays | Die Aufnahme ist standardmäßig an. Im Reiter **Replays** kannst du Matches ansehen, mit dem Live-Match vergleichen lassen und zwischen den Runden springen. |
 | Zuschauen | **Zuschauen** beim Match eines Freundes, eines Raums oder einem Turnier-Set, live im eigenen Spiel, ein paar Sekunden dahinter und Bild für Bild geprüft; nur wenn beide Spieler es erlauben (Settings -> Spectators) (1.1.3). Das Zuschauen bei einem Raum geht auch zwischen einem Match und seinem Rematch, und bei einem vollen Match haben Freunde und Raummitglieder Vorrang (1.1.4). |
 | Launcher | Englisch und sechs Übersetzungen: Deutsch, Español, 한국어, 日本語, Português (Brasil), Français, ohne abgeschnittene Texte bei 100 % und 150 % Anzeige-Skalierung. Der Einstellungen-Reiter scrollt. Neben jedem Namen im Online-Reiter steht das Rang-Schild des Spiels selbst, nach BUILD GAME aus deiner eigenen Kopie gelesen, und das Fenster wird mehr als doppelt so schnell neu gezeichnet (1.1.4). **Mein Problem prüfen** findet die bekannten Probleme in den Logs dieses PCs, eine Seite **Statistik** zeigt die Matches und Siegquote jedes Kämpfers, dein Profil zeigt deine Bilanz und deinen Match-Verlauf mit **Replay ansehen** (1.1.5). Aktualisiert sich selbst; ab 1.1.5 nur mit Updates, die das Projekt signiert hat. |
 | Bauen aus deiner Kopie | Funktioniert auf dem Entwicklungs-PC. Ein stehengebliebener Hilfsprozess hält das Bauen nicht mehr bei "Translate code" an; eine Datei, die beim Kompilieren scheitert, bekommt einen zweiten Versuch (1.1.3). Das Entpacken braucht viel weniger Arbeitsspeicher, ein Paket einer anderen Version (01.01) wird als solches genannt, und ein Schritt, der lange nichts ausgibt, sagt das (1.1.5). |
@@ -262,8 +273,10 @@ Sprachen gleich.
     nicht verändert: Ausgeschaltet ist das Spiel wie vorher.
   - **Arcade-Modus mit den Tekken-5-Stages**: Im Arcade-Modus offline bekommt
     jeder Gegner eine zugeordnete Tekken-5-Stage mit ihrer eigenen Musik,
-    Jinpachi die Final Stage. Die Zuordnung wurde für diese Option erstellt;
-    Endvideos werden nicht gezeigt.
+    Jinpachi die Final Stage. Die Option ist anfangs aus und funktioniert mit
+    der US- und der europäischen Online-Version. Die Zuordnung wurde für
+    diese Option erstellt. Bei einem Continue bleibt die Stage gleich.
+    Die Option fügt keine Endvideos hinzu.
   - **Jinpachi und die Random-Auswahl freischalten**: Die Charakterauswahl hat
     Jinpachi (obere Reihe, rechts außen) und das Zufallsfeld (obere Reihe, links
     außen), ohne den Arcade-Modus durchzuspielen. Dein Spielstand wird nicht
@@ -282,7 +295,7 @@ Sprachen gleich.
 - **Esc** beendet das Spiel. Der Knopf **Stop game** auch. In einem
   Online-Match zweimal Esc drücken: Wer dort das Spiel schließt (Esc, Alt+F4,
   das X des Fensters), verliert das Match.
-- Zwei Spieler an einem PC: Schließe ein zweites Pad an, wähle dann Versus.
+- Für Versus kannst du [die Steuerung für beide Spieler einrichten](#zwei-spieler-an-einem-pc).
 - Tipps für jetzt:
   - Gehe so selten wie möglich zum Titelbildschirm zurück (Speicherfehler).
   - Lass das Spiel nicht im Leerlauf am Titel stehen.
@@ -307,6 +320,13 @@ Tastatur (Standard) und Xbox-Controller:
 
 - Die Tastatur geht nur, solange das Spielfenster den Fokus hat. Pads gehen auch
   ohne Fokus.
+- **Einstellungen -> Steuerung -> Controller-Vibration** gilt ab dem nächsten
+  Spielstart. **Auto** lässt die europäische Online-Version auf Normal und die
+  Vibration in der US-Version sowie der europäischen Version 01.00 aus. Für
+  Treffer in der US-Version wähle **Schwach** oder **Normal**. Du brauchst
+  einen Xbox-kompatiblen XInput-Controller mit Motoren. Online vibriert nur
+  dein eigener Controller, bei Replays und beim Zuschauen bleibt er aus.
+  Siehe [CONTROLS.md](CONTROLS.md) (auf Englisch).
 - Tastatur und das erste Pad steuern normalerweise beide Spieler 1. Die Auswahl
   unten trennt sie. Online folgt das Spiel den zuletzt gedrückten Tasten oder
   dem zuletzt gedrückten Controller. Nur ein ausdrücklich mit `[port1] device`
@@ -556,15 +576,14 @@ Spieler sehen auch die Zuschauer. Mehr in [SPECTATE.md](SPECTATE.md) (auf Englis
 
 ### Replays
 
-Jedes Online-Match wird als Replay gespeichert (ein paar KB, in
-`native\replays`). Der Reiter **Replays** zeigt sie mit Datum, Kämpfern,
-Ergebnis und Gegner; **Ansehen** spielt das Match im Spiel noch einmal ab,
-genau so, wie es war: dieselben Eingaben Bild für Bild, während des Abspielens
-mit dem Live-Match verglichen (am Ende steht im Reiter "identisch mit dem
-Live-Match"). Während es läuft, pausiert **START** (Enter), **SELECT** (Tab)
-beendet es. Ein Rematch wird nach den Matches davor in derselben Sitzung
-gezeigt (ein Rematch beginnt dort, wo das Match davor aufgehört hat). Im Reiter kannst du die Aufnahme ausschalten oder die Namen der Spieler
-weglassen. Ein Replay läuft nur mit der Spielversion, die es aufgenommen hat.
+Standardmäßig speichert das Spiel Online-Matches in `native\replays`. Wähle
+im Reiter **Replays** ein Match und klicke auf **Ansehen**. Das Spiel gibt
+die aufgezeichneten Eingaben wieder und vergleicht das Ergebnis mit dem
+Live-Match. **START** (Enter) pausiert, **SELECT** (Tab) beendet das Replay.
+Über die Zeitleiste kannst du zurückspulen oder zu einer Runde springen.
+Der Viewer bereitet die Sprungpunkte im Hintergrund vor. Bei wenig freiem
+Arbeitsspeicher behält er weniger davon. Weite Sprünge zurück können dann
+länger dauern. Du kannst die Aufnahme ausschalten oder die Spielernamen weglassen.
 Mehr in [REPLAYS.md](REPLAYS.md) (auf Englisch).
 
 Der Menüpunkt **Online** des Spiels braucht Sonys Server, die es nicht mehr
@@ -755,10 +774,15 @@ python tools/run_game.py [--log DATEI] [NAME=WERT ...]
 übersetzt und kompiliert dann. Jeder Schritt wird übersprungen, wenn sein Ergebnis
 schon da ist. `--out ORDNER` legt alle Ausgaben unter ORDNER ab.
 
+Für Apple Silicon gibt es ein eigenes Quellpaket. Der Windows-Workflow
+veröffentlicht es nicht automatisch. Im entpackten Ordner prüft
+`T5DR Online.command` die benötigten Werkzeuge und richtet Python ein.
+Mac-Paket und Windows-Release haben unterschiedliche Build-IDs und können
+nicht gegeneinander spielen.
+
 Zum Weiterlesen (alles auf Englisch):
 
-- Der Ordner `docs/` — wie die einzelnen Teile funktionieren: Grafik, Netplay,
-  Rollback, Lobby, Hosting, Releases.
+- [Übersicht](README.md) — Anleitungen für Spieler, technische Details und Release-Prüfungen.
 - [RELEASE.md](RELEASE.md) — der Launcher, die Zip und wie sie gepackt wird
   (`tools/package_release.py`).
 - [ONLINE.md](ONLINE.md) — die Lobby: Protokoll, NAT, eigener Server.

@@ -755,7 +755,7 @@ Normal for European Online and Off for the US version or European 01.00, which
 make no actuator calls. In the launcher's **Settings > Controls**, choose
 **Weak** or **Normal** under **Controller vibration** to enable the optional US
 effect, or **Off** to disable vibration, then restart the game.
-Only XInput devices that report motors are supported. Keyboard, HID and
+Vibration is sent to XInput devices even when the driver reports no motors. Keyboard, HID and
 DirectInput controllers have no vibration output. Look for the `[pad]` line
 that names the device on your player's port; an XInput device without motors
 has no vibration output. The game sees the same controller capabilities on all

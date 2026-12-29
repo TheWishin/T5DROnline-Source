@@ -15,7 +15,34 @@ class ShardCoverage(unittest.TestCase):
         self.modules = ["test_a", "test_b", "test_c"]
 
     def test_repository_manifest_covers_every_module_once(self):
-        ci.load_shards()
+        parts = ci.load_shards()
+        self.assertCountEqual([name for part in parts.values() for name in part],
+                              [path.stem for path in ci.TESTS.glob("test*.py")])
+
+    def test_main_push_runs_checks_only_even_when_release_tooling_changed(self):
+        workflows = ci.ROOT / ".github" / "workflows"
+        workflow = (workflows / "ci.yml").read_text(encoding="utf-8")
+        jobs = dict(re.findall(r"(?ms)^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)", workflow.split("\njobs:\n")[1]))
+        self.assertEqual(set(jobs), {"checks", "lobby", "runtime"})
+        for job, body in jobs.items():
+            excluded = "pull_request" if job == "checks" else "push"
+            self.assertIn(f"    if: github.event_name != '{excluded}'", body.split("    steps:")[0])
+        release = (workflows / "release.yml").read_text(encoding="utf-8")
+        push = release.split("\n  push:\n")[1].split("\n  workflow_dispatch:")[0]
+        self.assertIn('    branches: ["**", "!main"]', push)
+        self.assertIn('    tags: ["v*"]', push)
+        self.assertIn("      - tools/package_release.py", push)
+
+    def test_documented_windows_costs_match_job_limits_and_shard_count(self):
+        workflow = (ci.ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        limits = [int(n) for n in re.findall(r"(?m)^    timeout-minutes: (\d+)", workflow)]
+        checks, lobby, runtime = limits
+        extra = len(ci.SHARD_IDS) * lobby + runtime
+        doc = (ci.ROOT / "docs" / "CI.md").read_text(encoding="utf-8")
+        rows = [line for line in doc.splitlines() if line.startswith(("| Push,", "| Pull request |", "| Run workflow or"))]
+        self.assertEqual(len(rows), 3)
+        for row, total in zip(rows, (checks, extra, checks + extra)):
+            self.assertTrue(row.endswith(f"| {total} | {total * 2} |"), row)
 
     def test_workflow_matrix_runs_every_part(self):
         workflow = (ci.ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")

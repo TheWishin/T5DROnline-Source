@@ -118,6 +118,29 @@ class PythonSideTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="t5dr-replay")
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
+    def test_bounded_replay_file_and_inflate(self):
+        path = os.path.join(self.tmp, "large" + replays.EXT)
+        with open(path, "wb") as f:
+            f.write(replays.MAGIC + b"{}\n" + zlib.compress(bytes(4096)))
+        for limit in (16, 1024):
+            with self.subTest(limit=limit), mock.patch.object(replays, "MAX_REPLAY_BYTES", limit):
+                for reader in (replays.read_payload, replays.strip_names):
+                    with self.assertRaisesRegex(replays.ReplayError, "too large|oversized"):
+                        reader(path)
+        with self.assertRaises(replays.ReplayError):
+            replays._inflate(zlib.compress(b"test")[:-1])
+
+    def test_input_count_checked_before_allocating_columns(self):
+        path = os.path.join(self.tmp, "short" + replays.EXT)
+        make_file(path, sample_inputs(2), [])
+        head, payload = replays.split(path)
+        data = bytearray(zlib.decompress(payload))
+        struct.pack_into("<I", data, 32, 100)
+        with open(path, "wb") as f:
+            f.write(head + zlib.compress(data))
+        with self.assertRaisesRegex(replays.ReplayError, "input table"):
+            replays.read_payload(path)
+
     def test_payload_round_trip(self):
         ins = sample_inputs(500)
         p = os.path.join(self.tmp, "a" + replays.EXT)

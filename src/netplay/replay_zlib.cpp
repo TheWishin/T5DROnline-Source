@@ -28,6 +28,14 @@
 #define STBI_NO_LINEAR
 #define STBI_NO_HDR
 #define STBI_ASSERT(x)
+// A valid recorder session can contain 192 MiB of input columns plus
+// hashes and match metadata. Bound stb's output before each growing allocation.
+#ifndef T5_REPLAY_INFLATE_LIMIT
+#define T5_REPLAY_INFLATE_LIMIT (512u << 20)
+#endif
+#define STBI_MALLOC(n) malloc(n)
+#define STBI_FREE(p) free(p)
+#define STBI_REALLOC_SIZED(p, old_size, n) ((size_t)(n) <= T5_REPLAY_INFLATE_LIMIT ? realloc(p, n) : nullptr)
 #include "stb_image.h"
 #if defined(__clang__)
 #pragma clang diagnostic pop

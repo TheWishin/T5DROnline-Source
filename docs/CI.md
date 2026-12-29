@@ -9,18 +9,22 @@ catches the breakage that can be caught without it.
 A private repository has a monthly budget of runner minutes (about 2,000 on the
 free plan) and a Windows minute counts double, so the work is in two tiers:
 
-| Job | push | pull request | by hand | Mondays 04:23 UTC (default branch) | Windows elapsed limit / billed cap |
-|---|---|---|---|---|---|
-| `checks` -- guard + patch series + Python tool tests | yes | no (the push already ran it) | yes | yes | 60 min / 120 min |
-| `lobby` -- `lobby/tests` | no | yes | yes | yes | 30 min per part / 180 min total |
-| `runtime` -- patched ps3recomp build + native tests | no | yes | yes | yes | 60 min / 120 min |
+| CI event | `checks` | `lobby` | `runtime` | Windows runner minutes at limit | Billed minutes at limit |
+|---|---:|---:|---:|---:|---:|
+| Push, including `main` | 60 min | — | — | 60 | 120 |
+| Pull request | — | 3 × 30 min | 60 min | 150 | 300 |
+| Run workflow or Monday 04:23 UTC | 60 min | 3 × 30 min | 60 min | 210 | 420 |
 
-So a push to a branch gets the cheap job, and a pull request's head commit gets
-all three. Concurrency: one run per ref, a newer push cancels the older one
-(`concurrency: ci-<ref>`, `cancel-in-progress`). Run the long jobs on any branch
-with "Run workflow" (`workflow_dispatch`); `runtime` needs no game data and can
-be started from there at any time. The release workflow is separate
-([RELEASING.md](RELEASING.md)).
+The table sums job limits across runners, including parallel jobs. For actual
+cost, round each Windows job up to the next whole minute, add the results and
+double the sum. Three 11-minute lobby jobs use 66 billed minutes. Each part
+includes its own checkout and Python setup.
+
+The pull request relies on the push for `checks`. A newer push cancels the
+older CI run on the same ref. "Run workflow" runs all jobs on the selected
+branch and the Monday run uses the default branch. The separate
+[release workflow](RELEASING.md) runs on version tags, by hand and on release
+tooling changes on branches other than `main`.
 
 ## What runs
 
@@ -126,14 +130,6 @@ explicitly adds an unassigned module and requires failure, and checks matrix/lis
 agreement. New or renamed modules require updating the manifest. Each module
 still gets its own `tests/ci_unittest.py -v MODULE` process and 900-second deadline;
 failures are retained while the remaining modules run. No module is optional.
-
-Splitting reduces elapsed time, not test work billed. Windows billing is
-`2 * (ceil(T1) + ceil(T2) + ceil(T3))` minutes, with each `T` the actual runner
-job duration in minutes. Three 11-minute jobs cost 66 billed minutes. Two extra
-checkout/Python setup sequences and separate rounding add overhead. The lobby
-cap is now `3 * 30 * 2 = 180` billed minutes (previously 60, but that job could
-time out before finishing); all job types together have a 420-minute billed
-cap on a scheduled run. Actual duration and cost need a real Actions run.
 
 The local server fixture waits for synchronous database construction to finish
 before starting its existing 10-second listener-start deadline. File-backed

@@ -590,7 +590,12 @@ uint32_t state_commit(uint32_t f, void (*on_page)(uint32_t, uint64_t), double* m
                     memcpy(g_pages + (size_t)slot * 0x1000, sh, 0x1000);
                     g_ring_pos = (g_ring_pos + 1) % kRingPages;
                     lg->count++;
-                    if (lg->count >= kRingPages - 1) { note("undo ring full in one frame"); break; }
+                    if (lg->count >= kRingPages - 1) {
+                        // The watch was reset for the whole chunk. Pages after
+                        // this entry won't reach checkpoint_mark().
+                        checkpoint_invalidate();
+                        note("undo ring full in one frame"); break;
+                    }
                 }
                 memcpy(sh, vm_base + ea, 0x1000);
                 if (hashed && g_page_hashing) {
@@ -914,7 +919,7 @@ static bool checkpoint_watch_now()
         const size_t len = (size_t)std::min<uint64_t>(64ull << 20, r.len - off);
         uintptr_t count = g_checkpoint_ww.size();
         uint32_t gran = 0;
-        if (t5p_write_watch(0, vm_base + r.base + off, len, g_checkpoint_ww.data(), &count, &gran) != 0 ||
+        if (t5p_write_watch(g_checkpoint_shared ? 0 : 1, vm_base + r.base + off, len, g_checkpoint_ww.data(), &count, &gran) != 0 ||
             gran != 0x1000 || count > g_checkpoint_ww.size()) return false;
         for (uintptr_t i = 0; i < count; ++i)
             checkpoint_mark((uint32_t)((uint8_t*)g_checkpoint_ww[i] - vm_base));
@@ -928,9 +933,12 @@ bool state_checkpoint_capture_at(std::vector<uint8_t>* out, size_t offset)
     if (!out || offset > out->size()) { checkpoint_invalidate(); return false; }
     PumpHold hold;
     if (!hold.held) { checkpoint_invalidate(); return false; }
-    /* GetWriteWatch without RESET observes the rollback logger's current
-     * interval. Previously reset intervals are already in our accumulator. */
-    const bool full = g_checkpoint_full || !checkpoint_watch_now();
+    /* Never reset the rollback logger's shared watch. Lockstep owns its
+     * watch: collect and reset together BEFORE copying, even for a full
+     * image, so writes during the copy remain visible next time. */
+    const bool watched = (g_checkpoint_shared && g_checkpoint_full) || checkpoint_watch_now();
+    const bool full = g_checkpoint_full || !watched;
+    g_checkpoint_full = true; // Any failure after consuming the watch needs a new base.
     uint32_t count = 0;
     for (const Range& r : kSave) for (uint32_t off = 0; off < r.len; off += 0x1000) {
         const uint32_t ea = r.base + off;
@@ -975,15 +983,8 @@ bool state_checkpoint_capture_at(std::vector<uint8_t>* out, size_t offset)
             out->insert(out->end(), vm_base + ea, vm_base + ea + 0x1000);
         }
     }
-    bool reset_failed = false;
-    if (!g_checkpoint_shared) {
-        /* Lockstep owns this watch. Do not consume the rollback logger's
-         * watch on shared mode, including its writes made before capture. */
-        for (const Range& r : kSave)
-            if (t5p_write_watch_reset(vm_base + r.base, r.len) != 0) reset_failed = true;
-    }
     memset(g_checkpoint_dirty, 0, sizeof g_checkpoint_dirty);
-    g_checkpoint_full = reset_failed;
+    g_checkpoint_full = false;
     return true;
 }
 bool state_restore(const std::vector<uint8_t>& b)

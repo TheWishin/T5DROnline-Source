@@ -1460,6 +1460,10 @@ def discover(ctx, note="", now=None):
 
 
 def _controls_ini(ctx):
+    if os.environ.get("RECOMPLAUNCHER") == "1":
+        # The managed game and the editor both use this file, regardless of inherited settings.
+        path = os.path.join(ctx.out_dir, "controls.ini")
+        return path if os.path.isfile(path) else None
     env = os.environ.get("PS3_CONTROLS")
     cands = [env] if env else []
     cands += [os.path.join(ctx.out_dir, "build", "cmake", "controls.ini"), os.path.join(ctx.out_dir, "controls.ini")]

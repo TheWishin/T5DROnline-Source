@@ -1776,6 +1776,20 @@ bool replay_profile()
     static const bool enabled = getenv("T5_REPLAY_PROFILE") != nullptr;
     return enabled;
 }
+
+rv::MemoryPolicy replay_memory()
+{
+    // Sample only at startup and match changes, never in the frame loop.
+    const char* force = getenv("T5_REPLAY_LOW_MEMORY");
+    if (force && !strcmp(force, "1")) return {true};
+#if defined(_WIN32)
+    MEMORYSTATUSEX status{};
+    status.dwLength = sizeof(status);
+    if (GlobalMemoryStatusEx(&status)) return rv::MemoryPolicy::for_available(status.ullAvailPhys);
+#endif
+    return {false};
+}
+rv::MemoryPolicy g_replay_memory{false};
 struct ReplayCost {
     uint64_t count = 0;
     double total_ms = 0, max_ms = 0;
@@ -2062,8 +2076,9 @@ std::vector<uint8_t> replay_pack(std::vector<uint8_t>& raw, rv::CheckpointImage&
         if (replay_profile() && replay_checkpoint_cancelled()) np::note("replay pack: cancelled obsolete work");
         free(compressed); return {};
     }
+    std::unique_ptr<unsigned char, decltype(&free)> owner(compressed, &free);
     rv::Writer w; w.pod(static_cast<uint32_t>(full.size()));
-    w.bytes.insert(w.bytes.end(), compressed, compressed + n); free(compressed);
+    w.bytes.insert(w.bytes.end(), compressed, compressed + n);
     if (replay_profile()) np::note("replay pack: raw %zu packed %zu deflate_ms %.3f", full.size(), w.bytes.size(),
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
     return std::move(w.bytes);
@@ -2185,8 +2200,19 @@ void replay_view_boundary(ppu_context* ctx)
     const bool viewer = replay_viewer();
     const bool rec = rp::recording() && !rb::net::bypass();
     if (!viewer && !rec && rp::play_start_match() == 1) return;
+    static uint32_t session = UINT32_MAX;
+    if (rec && session != np::sessions()) {
+        session = np::sessions(); g_capsule_match = 0;
+        g_replay_memory = replay_memory();
+        if (replay_profile()) np::note("replay recording: session %u preallocate %d", session, (int)g_replay_memory.prepare(false));
+    }
     if (viewer && g_view_match != rp::play_match_index()) g_replay_submit_pending = false;
-    if (viewer || rec) replay_collect();
+    if (viewer) replay_collect();
+    else if (rec && g_replay_memory.prepare(false) && !g_replay_buffer.capacity()) {
+        if (replay_worker().take_buffer(&g_replay_buffer)) {
+            if (replay_profile()) np::note("replay recording: prepared %zu bytes", g_replay_buffer.capacity());
+        } else replay_worker().request_buffer();
+    }
     // Snapshot only after loading, with every request and geometry worker parked.
     bool stable = !g_await_load && t5_df_game_mode() && rd32(T5A(0x1008F070u)) == 17;
     if (stable) {
@@ -2200,6 +2226,8 @@ void replay_view_boundary(ppu_context* ctx)
         replay_worker().clear();
         rb::state_checkpoint_begin(rp::play_rollback());
         g_checkpoints.release([](std::vector<uint8_t> state) { replay_retire(std::move(state)); });
+        g_replay_memory = replay_memory();
+        g_checkpoints = rv::Checkpoints<std::vector<uint8_t>>(g_replay_memory.entries());
         g_view_match = match;
         g_replay_round_scores.clear(); g_replay_rounds.clear();
     }
@@ -2216,12 +2244,19 @@ void replay_view_boundary(ppu_context* ctx)
         }
         g_view_match = first;
     }
-    static uint32_t session = UINT32_MAX;
-    if (session != np::sessions()) { session = np::sessions(); g_capsule_match = 0; }
     if (stable && rec && g_capsule_match != match && !rd8(kMatchOver) && rb::net::state_final(g_frame)) {
-        if (replay_capture(ctx, &g_replay_buffer)) {
-            rp::rec_capsule(g_frame, std::move(g_replay_buffer)); g_capsule_match = match;
-            replay_worker().request_buffer();
+        try {
+            if (replay_capture(ctx, &g_replay_buffer)) {
+                rp::rec_capsule(g_frame, std::move(g_replay_buffer)); g_capsule_match = match;
+                g_replay_memory = replay_memory();
+                if (g_replay_memory.prepare(false)) replay_worker().request_buffer();
+                if (replay_profile()) np::note("replay recording: after match %u retained %zu bytes, preallocate %d",
+                                               match, g_replay_buffer.capacity(), (int)g_replay_memory.prepare(false));
+            }
+        } catch (const std::bad_alloc&) {
+            g_capsule_match = match;
+            std::vector<uint8_t>().swap(g_replay_buffer);
+            np::note("replay recording: no memory for optional start capsule, match %u", match);
         }
     }
     if (rec && stable && rb::net::state_final(g_frame)) {
@@ -3092,7 +3127,12 @@ void h_cellPadInit(ppu_context* ctx)
     if (g_offline) { install_syscall_hooks(); return; }
     np::init();
     if (replay_viewer()) rb::state_checkpoint_begin(rp::play_rollback());
-    if (replay_viewer() || rp::recording()) (void)replay_worker();
+    if (replay_viewer()) {
+        g_replay_memory = replay_memory();
+        g_checkpoints = rv::Checkpoints<std::vector<uint8_t>>(g_replay_memory.entries());
+        (void)replay_worker();
+        if (replay_profile()) np::note("replay memory: viewer cache %zu", g_replay_memory.entries());
+    }
     if (np::replaying()) rp::play_set_quit_poll(replay_wait_quit);
     if (!np::enabled() && !g_persistent) return;
     /* The sound library's heap (rb_sndheap.cpp): in every online session,
@@ -3173,6 +3213,16 @@ void h_cellPadInit(ppu_context* ctx)
     install_syscall_hooks();
 }
 
+/* With late input off there is no on_frame_start to retry Arcade's static
+ * installer after main loads the game DLL. The original pad reader stays
+ * in charge, even when vibration needs the observation-only wait hook. */
+void h_cellPadInitNativePads(ppu_context* ctx)
+{
+    ctx->gpr[3] = (uint64_t)(int64_t)cellPadInit((uint32_t)ctx->gpr[3]);
+    t5_arcade_install();
+    if (g_rumble_observe_only) install_syscall_hooks();
+}
+
 struct Register {
     Register()
     {
@@ -3185,8 +3235,7 @@ struct Register {
         }
         g_persistent = ctl && *ctl;
         if ((!m || !*m) && !g_persistent) {
-            /* netplay off: only the offline keyread tick (T5_LATE_INPUT=0: nothing
-             * at all); the rollback test modes have their own frame hooks */
+            /* The rollback test modes have their own frame hooks. */
             const char* li = getenv("T5_LATE_INPUT");
             const char* rm = getenv("T5_RB_MODE");
             if (rm && (!strcmp(rm, "test") || !strcmp(rm, "measure"))) return;
@@ -3195,8 +3244,11 @@ struct Register {
                 const bool auto_level = !v || !*v || !_stricmp(v,"auto");
                 const bool vibration = auto_level ? t5game::game() == t5game::Game::EU_ONLINE :
                     (!_stricmp(v,"weak") || !_stricmp(v,"normal") || !strcmp(v,"1") || !strcmp(v,"2"));
-                if (!vibration) return;
-                g_rumble_observe_only = true;
+                if (vibration || getenv("T5_ARCADE_T5_STAGES") || getenv("T5_ARCADE_T5_TRACE")) {
+                    g_rumble_observe_only = vibration;
+                    ps3_hle_register_ctx(NID_cellPadInit, "cellPadInit(native pads)", h_cellPadInitNativePads);
+                }
+                return;
             }
             g_offline = true;
             ps3_hle_register_ctx(NID_cellPadInit, "cellPadInit(late input)", h_cellPadInit);

@@ -4,6 +4,17 @@
 #pragma once
 
 namespace rp { namespace detail {
+// Bound optional match-start caches when the disk is slow or full.
+// Allow one write in progress and one waiting for the writer.
+template<class Capsules>
+bool capsule_room(const Capsules& entries)
+{
+    unsigned pending = 0;
+    for (const auto& entry : entries)
+        if (entry.blob && ++pending == 2) return false;
+    return true;
+}
+
 template <class Replace, class Pause>
 bool publish_retry(Replace replace, Pause pause, unsigned attempts = 50)
 {

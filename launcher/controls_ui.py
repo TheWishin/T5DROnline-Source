@@ -78,8 +78,8 @@ class DevicePoller:
 
     The end an axis rests at is never a press (1.1.5). A trigger read as a full axis rests at one end (RX- /
     RY- of many DirectInput pads; PlayStation pads no longer report it at all, padnav.half_axis_sources): an
-    axis end held when the controller is first seen (or in its first nonempty report after initial empty
-    states) stays its rest for as long as the controller is, and an
+    axis end held when the controller is first seen (or a trigger rest in its first nonempty report
+    after initial empty states) stays its rest for as long as the controller is, and an
     axis end that comes on within RETURN_S of the other end of the same axis going off is that axis going
     back to rest (a trigger let go), not a press, until it goes off again. Up to 1.1.4 a resting end counted
     as a press once the trigger had been pulled and let go, so a capture took "RX-" and the game then held
@@ -169,7 +169,8 @@ class DevicePoller:
                             back.add(x)
             if d.key not in self._reported and cur:
                 # Zeros before the first physical report do not prove a pedal/trigger was released.
-                self._rest[d.key].update(x for x in cur if is_axis_source(x))
+                # X/Y on a centered stick can be the player's very first deliberate movement.
+                self._rest[d.key].update(x for x in cur if is_axis_source(x) and x[:-1] not in ("X", "Y"))
                 self._reported.add(d.key)
             self._raw[d.key] = cur
             eff = cur - self._rest[d.key] - self._back[d.key]

@@ -86,7 +86,7 @@ extern "C" void t5_rumble_frame(void)
     }
     ++live_tick;
     const bool allowed = !t5_df_boot_cover() && !np::replaying() &&
-                         rd32(0x1008F070u) == 17 && rd32(0x1008EBACu) != 2 && rd32(0x10092EA0u) == 0;
+                         rd32(T5_US(0x1008F070u)) == 17 && rd32(T5_US(0x1008EBACu)) != 2 && rd32(T5_US(0x10092EA0u)) == 0;
     if (!allowed) {
         observer.reset(); was_round = false;
         if (was_allowed) ps3_input_rumble_stop_all();
@@ -94,7 +94,7 @@ extern "C" void t5_rumble_frame(void)
         return;
     }
     was_allowed = true;
-    const uint32_t round = rd32(0x1009322Cu);
+    const uint32_t round = rd32(T5_US(0x1009322Cu));
     /* 5 = fighting, 6 = KO boundary. 8/9 are slow motion / built-in KO
      * replay: do not reinterpret that recorded action as another impact. */
     if (round != 5 && !(was_round && round == 6)) {
@@ -105,7 +105,7 @@ extern "C" void t5_rumble_frame(void)
     const bool online = !t5_df_offline_practice() && (np::mode() == np::Mode::Host || np::mode() == np::Mode::Join);
     const int slot = online ? np::local_slot() : -1;
     const int local_port = online ? np::local_player_port() : -1;
-    training::Sample s[2] = {read_fighter(0x10090030u), read_fighter(0x10090900u)};
+    training::Sample s[2] = {read_fighter(T5_US(0x10090030u)), read_fighter(T5_US(0x10090900u))};
     rumble::Effect out[2];
     observer.frame(s, out);
     for (int p = 0; p < 2; ++p) {

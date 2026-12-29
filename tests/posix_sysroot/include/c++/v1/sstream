@@ -3,6 +3,11 @@
 
 /* Declaration-only surface used by the replay viewer command parser. */
 namespace std {
+class ostringstream {
+public:
+    template<class T> ostringstream& operator<<(const T&);
+    string str() const;
+};
 class istringstream {
 public:
     explicit istringstream(const string&);

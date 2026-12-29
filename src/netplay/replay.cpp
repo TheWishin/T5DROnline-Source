@@ -70,6 +70,8 @@ constexpr uint32_t kVersion = 9;   /* 2: the last frame the recording game ran (
                                     9: mixed-edition canonical hash policy (flags bit 3) */
 constexpr uint32_t kFlagRollback = 1, kFlagSelectMix = 2, kFlagUnlocksOpen = 4, kFlagCrossHash = 8;
 constexpr uint32_t kCostumeBlock = 0x108;
+constexpr uint32_t kChunk = 4096, kMaxChunks = 4096;   /* up to 16.7 M frames: 77 hours */
+constexpr size_t kReplayFileLimit = 512u << 20; // Input columns, hashes, tables and header.
 constexpr int kMaxDelay = 30;      /* netplay_core.cpp kMaxDelay: the input delay a session can have */
 constexpr char kMagic[] = "T5REPLAY 1\n";
 
@@ -323,7 +325,7 @@ bool from_binary(const uint8_t* p, size_t n, Data& d, std::string* why)
     const uint32_t nh = r.u32();
     if (nh > 10000000) { *why = "broken hash table"; return false; }
     for (uint32_t k = 0; k < nh && !r.bad; k++) { const uint32_t f = r.u32(); d.hashes.push_back({ f, r.u64() }); }
-    if (r.bad || r.i + (size_t)frames * 12 > n) { *why = "the file is cut short"; return false; }
+    if (r.bad || frames > kChunk * kMaxChunks || frames > (n - r.i) / 12) { *why = "the file is cut short"; return false; }
     for (int pl = 0; pl < 2; pl++) {
         d.in[pl].assign(frames, np::kNeutral);
         for (int c = 0; c < 6; c++) {
@@ -406,7 +408,6 @@ std::string to_json(const Data& d, bool names, uint32_t frames)
  * of the session (matches, sync points, hashes) is small and taken under the
  * mutex. A write is a request to the one writer thread (an event); only the
  * session's end writes on the calling thread. */
-constexpr uint32_t kChunk = 4096, kMaxChunks = 4096;   /* up to 16.7 M frames: 77 hours */
 struct Chunk { np::PadInput in[2][kChunk]; };
 /* Start capsules are optional, local-only caches. A wrong build or session
  * silently falls back to the original session-start playback path. */
@@ -630,10 +631,13 @@ void write_store(const std::shared_ptr<Store>& st, uint32_t seq)
     if (ok) ok = detail::publish_retry(
         [&] { return replay_paths::replace(tmp.c_str(), st->path.c_str()) != 0; },
         [] { Sleep(2); });
-    if (ok) for (size_t k = st->capsules_written; k < capsules.size(); ++k) {
+    for (size_t k = st->capsules_written; k < capsules.size(); ++k) {
         const auto& c = capsules[k];
         if (!c.blob) { st->capsules_written = (uint32_t)k + 1; continue; }
-        if (!write_capsule(st->path, d, (uint32_t)k + 1, c.frame, *c.blob)) break;
+        // Retry the recording, but release its optional match-start cache
+        // even when the disk is full or the sidecar could not be published.
+        if (!ok || !write_capsule(st->path, d, (uint32_t)k + 1, c.frame, *c.blob))
+            note("skipping optional start capsule for match %zu", k + 1);
         st->capsules_written = (uint32_t)k + 1;
         { std::lock_guard<std::mutex> lk(r.mu); st->capsules[k].blob.reset(); }
     }
@@ -966,7 +970,7 @@ bool live_record(Play& p, uint8_t type, const uint8_t* b, uint32_t n)
     }
     case L_INPUTS: {
         const uint32_t first = r.u32(), cnt = r.u32();
-        if (r.bad || first != d.in[0].size() || (size_t)cnt * 12 != n - 8) return false;
+        if (r.bad || first != d.in[0].size() || uint64_t(first) + cnt > kChunk * kMaxChunks || uint64_t(cnt) * 12 != n - 8) return false;
         const uint8_t* q = b + 8;
         for (int pl = 0; pl < 2; pl++) {
             d.in[pl].resize((size_t)first + cnt, np::kNeutral);
@@ -984,6 +988,7 @@ bool live_record(Play& p, uint8_t type, const uint8_t* b, uint32_t n)
     case L_HASH: {
         const uint32_t f = r.u32(); const uint64_t h = r.u64();
         auto& hs = d.hashes;
+        if (hs.size() >= 10000000) return false;
         if (hs.empty() || hs.back().first < f) hs.push_back({ f, h });
         else {
             auto it = std::lower_bound(hs.begin(), hs.end(), std::make_pair(f, (uint64_t)0));
@@ -992,11 +997,13 @@ bool live_record(Play& p, uint8_t type, const uint8_t* b, uint32_t n)
         }
         break;
     }
-    case L_BARRIER: d.bars.push_back(get_barrier(r)); break;
+    case L_BARRIER:
+        if (d.bars.size() >= 100000) return false;
+        d.bars.push_back(get_barrier(r)); break;
     case L_MATCH: {
         const uint32_t k = r.u32();
         Match m = get_match(r, p.live_match_version);   /* old streams never enable automatic skipping */
-        if (r.bad || k > d.matches.size()) return false;
+        if (r.bad || k > d.matches.size() || k >= 10000) return false;
         if (!match_ok(m)) {
             p.live_end = true;
             p.live_why = "the live data is damaged (match table)";
@@ -1037,6 +1044,9 @@ bool live_poll(Play& p)
     for (;;) {
         const long got = t5p_read(p.lh, buf, sizeof buf);
         if (got <= 0) break;
+        if (p.lbytes + got > kReplayFileLimit) {
+            p.live_bad++; p.live_end = true; p.live_why = "live replay too large"; return true;
+        }
         p.lbuf.insert(p.lbuf.end(), buf, buf + got);
         p.lbytes += got;
         grew = true;
@@ -1414,7 +1424,7 @@ void rec_capsule(uint32_t frame, std::vector<uint8_t> blob)
     if (!r.on || !r.cur->names || r.cur->path.empty() || r.cur->d.matches.empty()) return;
     const size_t k = r.cur->d.matches.size() - 1;
     r.cur->capsules.resize(k + 1);
-    if (r.cur->capsules[k].captured) return;
+    if (r.cur->capsules[k].captured || !detail::capsule_room(r.cur->capsules)) return;
     r.cur->capsules[k] = { frame, std::make_shared<const std::vector<uint8_t>>(std::move(blob)), true };
     request_write_locked(r);
 }
@@ -1725,7 +1735,10 @@ bool play_load(const char* path)
     }
     std::vector<uint8_t> all;
     uint8_t buf[65536];
-    for (size_t k; (k = fread(buf, 1, sizeof buf, fp)) > 0;) all.insert(all.end(), buf, buf + k);
+    for (size_t k; (k = fread(buf, 1, sizeof buf, fp)) > 0;) {
+        if (k > kReplayFileLimit - all.size()) { fclose(fp); p.error = "replay too large"; return false; }
+        all.insert(all.end(), buf, buf + k);
+    }
     fclose(fp);
     const size_t ml = sizeof kMagic - 1;
     if (all.size() < ml || memcmp(all.data(), kMagic, ml)) { p.error = "not a T5DR replay"; return false; }

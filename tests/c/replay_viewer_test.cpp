@@ -1,5 +1,6 @@
 #include "../../src/replay/viewer.h"
 #include "../../src/replay/blob.h"
+#include "../../src/netplay/replay_publish.h"
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -63,6 +64,19 @@ static void commands()
 
 static void checkpoints()
 {
+    const auto small = rv::MemoryPolicy::for_available((1536ull << 20) - 1);
+    const auto normal = rv::MemoryPolicy::for_available(1536ull << 20);
+    CHECK(!small.prepare(false) && small.prepare(true) && small.entries() == 2);
+    CHECK(normal.prepare(false) && normal.prepare(true) && normal.entries() == 8);
+    struct Capsule { bool blob; };
+    std::vector<Capsule> pending{{true}, {false}, {true}};
+    CHECK(!rp::detail::capsule_room(pending));
+    pending[0].blob = false;
+    CHECK(rp::detail::capsule_room(pending));
+    rv::Checkpoints<int> compact(small.entries());
+    compact.add(1, 0); compact.add(301, 1); compact.add(601, 2);
+    CHECK(compact.size() == 2 && compact.at_or_before(301)->frame == 1 &&
+          compact.at_or_before(601)->frame == 601);
     rv::Checkpoints<int> c(4, 300);
     CHECK(c.due(50));
     CHECK(!c.at_or_before(50));

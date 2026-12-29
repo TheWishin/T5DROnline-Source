@@ -340,7 +340,12 @@ class TournamentTest(NotifyMixin, TkTourBase):
         self.pump_all(lambda: self.bar_button("Accept") is not None)
         self.assertEqual(self.told(), 1)
         call = tab.tours.call
-        self.assertEqual(self.calls, [("tour", (t["id"], call["set"]["id"]), True)])
+        # The server can repeat the call before Tk displays Accept. The first
+        # delivery must chime and every repeat of that same set must be silent.
+        key = (t["id"], call["set"]["id"])
+        self.assertEqual(self.calls[0], ("tour", key, True))
+        for repeat in self.calls[1:]:
+            self.assertEqual(repeat, ("tour", key, False))
         self.assertEqual(self.logged, ["notify: tour"])
         self.later()
         tab.on_event(dict(call))                                  # the call again (the server repeats it): not news

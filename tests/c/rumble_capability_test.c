@@ -26,10 +26,10 @@ static unsigned checks;
 #define CHECK(x) do { ++checks; if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 static BOOL CALLBACK no_devices(PINIT_ONCE once, PVOID p, PVOID* context)
 { (void)once; (void)p; (void)context; return TRUE; }
-static void add_device(int index, int kind, int port, int analog, int actuator, int mapped)
+static void add_device(int index, int kind, int port, int analog, int mapped)
 {
     PadDev* d = &g_dev[index];
-    d->kind = kind; d->port = port; d->analog_axes = analog; d->actuator = actuator;
+    d->kind = kind; d->port = port; d->analog_axes = analog;
     d->xi = 0;
     memset(d->bind.axis, -1, sizeof d->bind.axis);
     if (mapped) d->bind.axis[0] = 0;
@@ -53,11 +53,22 @@ int main(void)
     s_pad_initialized = 1; s_max_connect = 7;
     g_cfg.devices = 1; g_cfg.kb_port = 0; g_cfg.kb2_port = -1; g_cfg.background = 1;
     /* Keep the same connected guest ports; change only physical controllers. */
-    for (int p = 1; p < 7; ++p) add_device(p-1, DEV_XINPUT, p, 1, 1, 1);
+    for (int p = 1; p < 7; ++p) add_device(p-1, DEV_XINPUT, p, 1, 1);
     assign_ports(); query_all(); memcpy(first, guest, sizeof first);
+    /* Drivers can leave XINPUT_CAPABILITIES entirely zero on a working
+     * slot. Route every slot on the port, without changing the virtual DS3. */
+    add_device(0, DEV_XINPUT, 1, 0, 0);
+    add_device(1, DEV_XINPUT, 1, 0, 0);
+    g_dev[0].xi = 1; g_dev[1].xi = 3;
+    assign_ports();
+    CHECK(routes[1] == ((1 << 1) | (1 << 3)));
+    CHECK(!routes[2]);
+    g_dev[1].kind = 0;
+    assign_ports();
+    CHECK(routes[1] == (1 << 1));
     for (int p = 1; p < 7; ++p) {
         int kind = p % 3 == 0 ? DEV_HID : DEV_DINPUT;
-        add_device(p-1, kind, p, p % 2, 0, p % 2);
+        add_device(p-1, kind, p, p % 2, p % 2);
     }
     assign_ports(); query_all();
 #ifdef RUMBLE_EXPECT_DIFFERENT

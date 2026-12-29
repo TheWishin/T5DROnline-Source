@@ -3,17 +3,56 @@
 All notable changes, newest first. The project is a test release. Short commit hashes are in parentheses. The state of each
 part is in the README's status table.
 
-## v1.2.6 (not released yet)
+## v1.2.6 (2026-12-29)
+
+### Play
+- **Play Versus with a keyboard and a controller, two controllers or two people on one keyboard.**
+  Open Settings -> Set up controllers -> **Players on this PC**, choose your setup, save and restart the game.
+  With a keyboard and a controller you can swap who plays on which side. The usual one-player setup stays
+  in place until you change it.
+- **Classic stages in offline Arcade** (asked for by a player). In Settings -> Unlocks, turn on **Arcade Mode
+  with the Tekken 5 stages**. Each opponent gets a stage picked for them and that stage's music. A continue
+  keeps the stage, and Jinpachi fights on the Final Stage. The option starts off and leaves online matches,
+  replays and fights against a second human alone.
+- **Fewer pauses while watching replays.** The viewer used to stop every few seconds to compress a copy of
+  the fight for rewinding. It now does that work in the background. A long jump back can still take time.
+
+### Controls
+- **Xbox controller vibration** in Settings -> Controls. **Auto** keeps the old behaviour after an update.
+  European Online uses the game's own vibration at Normal strength. For the US game, choose **Weak** or
+  **Normal** to feel hits, blocks and KOs. Online, only your own controller responds. Replays and spectators
+  get no vibration. Requires an XInput controller with motors.
+- **The launcher could close when it looked for controllers** in the Online tab or during setup. It now
+  reads arcade sticks and other DirectInput devices with DirectInput 8, as the game does.
+- With the keyboard on player 1 and a controller on player 2, either can play online. The game follows
+  the one you pressed last unless you chose a specific controller or port.
+
+### Picture
+- **The Poolside floor stays bright behind the rankings** (asked for by a player). The tiles could turn
+  dark after the fighters left the screen.
+
+### Launcher
+- **Three-letter fighter names on small portraits** (asked for by a player). When the full name does
+  not fit, Kazuya appears as KAZ. Point at the portrait to see the full name.
+- **RecompLauncher Easy Setup** support in the Windows zip. Choose your own package and licence. Setup
+  can reuse a completed build and resume after an interruption. RecompLauncher handles updates for
+  installations it manages. The regular T5DR launcher still works on its own.
 
 ### macOS
-- **A macOS package** (`T5DR-Online-<version>-macOS.zip`, `tools/package_release.py --macos`): unzip, double-click
-  `T5DR Online.command`, pick your own .pkg/.rap and press BUILD GAME -- the launcher builds the game on the Mac. It
-  needs Apple's command line tools and Homebrew's python@3.12, python-tk@3.12, cmake, ninja, sdl2, glslang and
-  spirv-cross (the starter names whatever is missing); the first start sets up Python in `.venv`. Builds made from
-  the package can play online (matches with other Macs of the same version; Windows players need a PC that built
-  the same version from source); `--macos-no-online` makes a package whose builds stay offline.
-- The launcher's build-tools list shows what a Mac needs (Xcode command line tools, CMake + Ninja, glslang +
-  spirv-cross) instead of Visual Studio, the Windows SDK and clang-cl (in all languages).
+- **A separate source package for Apple silicon.** Its starter, `T5DR Online.command`, checks for the Mac
+  tools and sets up Python. Choose your own .pkg and .rap in the launcher and press **BUILD GAME**.
+  The launcher now lists the tools the Mac needs. The Windows release and Mac package have different
+  build IDs, so their players cannot join each other.
+
+### Technical
+- The replay viewer copies changed memory pages between checkpoints. On Windows with less than 1.5 GiB
+  available, it keeps two checkpoints instead of eight. Recording allocates the large match-start buffer
+  only when needed on these PCs.
+- Runtime patches 0130 and 0132 move XInput output to a worker and keep a cleared shadow map available
+  even when nothing draws into it. The build ID changes. CODE_VERSION stays at 13, with the same online
+  simulation and network protocol.
+- Lobby tests run in three groups. Each checks that every module is listed exactly once. A push to
+  `main` runs the CI checks job only.
 
 ## v1.2.5 (2026-12-05)
 

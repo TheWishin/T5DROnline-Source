@@ -975,8 +975,8 @@ class ControlsEditor:
         self.doc = IniDoc(self.doc.render())
         self._touch()
 
-    def _keyboard_controller_pins(self, restore=False):
-        """Keep named controller choices while both first players are reserved for keys."""
+    def _keyboard_controller_pins(self, restore=False, reserved=(0, 1)):
+        """Keep named controller choices while one or both players are reserved for keys."""
         prefix = "; launcher controller pins: "
         marker = next((line for line in self.doc.lines if line.kind == "comment" and
                        line.text.startswith(prefix)), None)
@@ -996,7 +996,7 @@ class ControlsEditor:
             self.doc.lines.remove(marker)
             self._touch()
         elif marker is None:
-            pins = {str(p): self.pinned(p) for p in range(2)
+            pins = {str(p): self.pinned(p) for p in reserved
                     if self.pinned(p).lower() not in ("auto", "none")}
             if pins:
                 self.doc._eol_before_append()
@@ -1026,8 +1026,7 @@ class ControlsEditor:
         try:
             self._prepare()
             controls_keyboard.prepare(self, mode)
-            if mode != "keyboard":
-                self._keyboard_controller_pins(restore=True)
+            self._keyboard_controller_pins(restore=True)
             notes = []
             if history is None and old_setup != target_setup:
                 history = old_setup, original, original
@@ -1035,6 +1034,9 @@ class ControlsEditor:
                 self.doc.set_value(section, key, value, keep_duplicates=True)
 
             source = 1 if self.pinned(0).lower() == "none" and self.pinned(1).lower() != "none" else 0
+            if old_setup[0] == "mixed":
+                # Restoring the reserved pin must not change which controller was in use.
+                source = 1 - old_setup[1]
             # A named controller on the second side may be the only controller;
             # reserve the automatic side without discarding that intentional pin.
             if (mode == "mixed" and old_setup[0] != "mixed" and
@@ -1048,6 +1050,8 @@ class ControlsEditor:
                 self._swap_player_profiles()
             if mode == "keyboard":
                 self._keyboard_controller_pins()
+            elif mode == "mixed":
+                self._keyboard_controller_pins(reserved=(keyboard_player,))
             # A named device stays with its controller. Only a keyboard reservation
             # is released to automatic assignment when that player uses a controller.
             for p in range(2):

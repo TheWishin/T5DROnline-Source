@@ -28,7 +28,7 @@ class CheckpointZlib(unittest.TestCase):
                 if not vcvars or not os.path.isfile(clang):
                     self.skipTest("no clang-cl / Visual Studio build tools")
                 cmd = (f'"{vcvars}" >nul 2>&1 && "{clang}" /nologo /std:c++17 /EHsc /O2 /W4 '
-                       f'/D_CRT_SECURE_NO_WARNINGS /I "{stb}" ' + " ".join(f'"{p}"' for p in sources)
+                       f'/D_CRT_SECURE_NO_WARNINGS /DT5_REPLAY_INFLATE_LIMIT=4194304 /I "{stb}" ' + " ".join(f'"{p}"' for p in sources)
                        + f' /Fe:"{exe}" /Fo:"{tmp}\\\\"')
                 result = subprocess.run(f'cmd /s /c "{cmd}"', cwd=tmp, env=env,
                                         capture_output=True, text=True, timeout=120)
@@ -36,7 +36,7 @@ class CheckpointZlib(unittest.TestCase):
                 compiler = shutil.which("c++") or shutil.which("clang++") or shutil.which("g++")
                 if not compiler:
                     self.skipTest("no C++ compiler")
-                result = subprocess.run([compiler, "-std=c++17", "-O2", "-I", stb, *sources, "-o", exe],
+                result = subprocess.run([compiler, "-std=c++17", "-O2", "-DT5_REPLAY_INFLATE_LIMIT=4194304", "-I", stb, *sources, "-o", exe],
                                         cwd=tmp, env=env, capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([exe], cwd=tmp, env=env, capture_output=True, text=True, timeout=30)

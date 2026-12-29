@@ -217,8 +217,10 @@ requests a clean verdict before a fallback process stop.
 
 A seek restores the closest earlier checkpoint and runs the recorded inputs up to the requested
 frame. It parks **before that frame's input**; one frame step executes exactly one input frame.
-Checkpoints become due every 300 frames while a loaded match is undecided. Eight compressed
-checkpoints are retained, including the first, so older intervals can be reached by resimulation.
+Checkpoints become due every 300 frames while a loaded match is undecided. The viewer keeps up to
+eight compressed checkpoints, or two on Windows with less than 1.5 GiB of available physical
+memory at match start. Both policies retain the first checkpoint to reach older intervals by
+resimulation. Seeking back may take longer with the smaller cache.
 A single compression worker accepts at most one checkpoint at a time. If it is busy when a
 checkpoint is due, capture retries at the next stable frame after the worker finishes; checkpoints
 are therefore sometimes farther apart than 300 frames. A seek uses only completed checkpoints,
@@ -248,10 +250,11 @@ guest state. The first checkpoint is a full snapshot. Subsequent captures copy o
 since the preceding capture, plus complete host metadata. A checkpoint dirty-page accumulator
 observes every page returned by the rollback write watch before its reset or render/job exclusion.
 The boundary also reads the current watch without resetting it, so it cannot steal writes from
-the rollback logger. Lockstep owns its checkpoint watch and resets it only after successful capture.
-Skipped or failed captures retain the accumulated dirt; failures force a full retry.
+the rollback logger. Lockstep owns its checkpoint watch and collects and resets it in one call
+before copying. This preserves any writes during the copy for the next checkpoint. Skipped
+captures keep the accumulated changes. A failure after resetting forces a full retry.
 
-The worker starts at pad initialization and allocates and touches capture storage before loaded
+The viewer worker starts at pad initialization and allocates and touches capture storage before loaded
 gameplay. Completed jobs return initialized storage for reuse. Hot full copies use aligned SSE2
 streaming stores and one final fence on supported x86 hosts; other hosts use normal copies.
 Dirty-page copies use normal stores, and cold growth appends directly without first zero-filling
@@ -284,7 +287,7 @@ frame-time guarantee. See `build/compress-bench/isolated-final/RESULTS.md`; Wind
 experiments remain unshipped. Evicted entries and a cleared match's cache transfer
 ownership to fixed retirement slots on this same worker. A failed try-lock handoff remains owned
 in fixed main-thread slots for retry. One just-evicted entry plus the old eight-entry cache bounds
-the old states to nine. Cache metadata capacity is reused across matches. Pending submission
+the old states to nine. The cache limit is checked again when the match changes. Pending submission
 or queued/active reclamation keeps capture busy,
 and the worker frees these buffers outside its mutex, so cache eviction and match changes do not
 free large compressed buffers on the game thread. The callback owns its full baseline through
@@ -297,7 +300,7 @@ only the newest status. The frame builds a small status at most every 100 ms, wi
 updates after control operations, and consumes commands without doing filesystem I/O.
 
 The state set is 103.625 MiB before exclusions; fixed exclusions reduce the serialized page
-payload to about 98.27 MiB, with live streaming exclusions reducing it further. Eight compressed
+payload to about 98.27 MiB, with live streaming exclusions reducing it further. Up to eight compressed
 states, one reusable capture buffer, one full worker baseline, and the compressor's temporary output
 are the bounded checkpoint allocations. Thus two full-size raw allocations can remain resident,
 even when an individual changed-page capture is small. Retirement moves existing states rather than copying them, and blocks another capture
@@ -382,11 +385,14 @@ New recordings capture a compressed local start capsule per match as
 FIGHT START's asynchronous loading. The capsule includes the rollback state set, CPU registers,
 private RNGs, frame and barrier cursors, skip/training rules, direct-fight state and reader tokens.
 The recorder takes ownership of the captured buffer without another full copy under its mutex.
-Its existing writer worker compresses/writes it and releases the raw memory after publication.
-The checkpoint worker prepares replacement raw storage between matches, so the next loaded
-frame can copy into initialized memory. If a prepared buffer is unavailable, cold capture uses
-direct append rather than zero-filling a full snapshot before copying it.
-The local two-match proof produced approximately 21?24 MB per capsule, separate from its 5.8 KB input replay; these caches use substantially more disk than the input file.
+The writer releases raw storage even when publication fails. If two start caches are
+already waiting for the disk, the next optional cache is skipped. Input recording continues.
+On Windows the recorder checks available physical memory at session start and after each
+match-start capture. Below 1.5 GiB, it allocates only at capture time and leaves no replacement
+buffer waiting between matches. With more memory a worker prepares the next buffer in advance.
+Set `T5_REPLAY_LOW_MEMORY=1` to test the smaller viewer cache and cold recording path.
+The launcher and native player limit replay files and inflated payloads to 512 MiB.
+The local two-match proof produced approximately 21 to 24 MB per capsule, separate from its 5.8 KB input replay; these caches use substantially more disk than the input file.
 
 Watch enables `T5_REPLAY_CAPSULES=1`: when a matching capsule exists for a selected later match,
 the game loads that match's fighters/stage, restores the capsule, and starts there. It checks the

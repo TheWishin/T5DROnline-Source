@@ -18,6 +18,10 @@ import zipfile
 from helpers import ROOT, fake_bytes, load_tool
 
 sys.path.insert(0, os.path.join(ROOT, "lobby"))
+sys.path.insert(0, os.path.join(ROOT, "launcher"))
+import core  # noqa: E402
+import controls_edit  # noqa: E402
+import problem_report  # noqa: E402
 from t5lobby import process_owner  # noqa: E402
 
 SOURCE = Path(ROOT)
@@ -185,6 +189,66 @@ class Protocol(unittest.TestCase):
             self.assertEqual((self.out / ".prepare-step").read_text(), "unpack")
             self.assertTrue((self.out / "game/pkg/partial").exists(), text)
             self.assertIn("progress ", text)
+
+    def test_manifest_settings_default_to_the_launcher_values(self):
+        for setting in read(SOURCE / MANIFEST)["settings"]:
+            with self.subTest(setting=setting["id"]):
+                self.assertIn(setting["id"], setting["defaults"])
+                for key, default in setting["defaults"].items():
+                    self.assertIs(type(default), type(core.DEFAULTS[key]))
+                    self.assertEqual(default, core.DEFAULTS[key])
+
+    def test_managed_game_outputs_and_controls_stay_private(self):
+        decoy = put(self.profile / "controls.ini")
+        put(self.out / "build/cmake/controls.ini")
+        ctx = mock.Mock(out_dir=str(self.out))
+        sources = ("T5_NET_LOG", "RSX_SHADER_CACHE_DIR", "PS3_RUMBLE_TEST_LOG", "PS3_RUMBLE_REQUEST_LOG", "T5_RUMBLE_LOG",
+                   "T5_RB_LOG", "T5_REPLAY_RESULT", "T5_PRACTICE_LOG", "T5_THROW_BREAK_LOG")
+        outside = str(self.profile / "outside.log")
+        self.env.update(dict.fromkeys(sources, outside), PS3_CONTROLS=str(decoy))
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(core, "ROOT", str(self.root)), \
+                mock.patch.object(tempfile, "tempdir", tempfile.tempdir):
+            self.assertIsNone(problem_report._controls_ini(ctx))
+            core.configure_recomplauncher()
+            self.assertFalse(set(sources).intersection(os.environ))
+            settings = core.Settings(str(self.root / "launcher.json"))
+            settings.update(clips=True, power_saving="off", arcade_t5_stages=True, controller_vibration="weak",
+                            extra_env="\n".join([f"{key}={outside}" for key in sources] + [
+                                "T5_PERF_LOG=../../outside.log", "T5_TRAINING_LOG=logs/local.log",
+                                f"PS3_CONTROLS={decoy}", f"PS3_CLIPS_DIR={self.profile}"]))
+            env = settings.env_overrides({"key": "us"})
+            self.assertFalse(set(sources).intersection(env))
+            self.assertNotIn("T5_PERF_LOG", env)
+            self.assertEqual(env["T5_TRAINING_LOG"], "logs/local.log")
+            self.assertEqual(env["PS3_CONTROLLER_VIBRATION"], "weak")
+            self.assertEqual(env["T5_ARCADE_T5_STAGES"], "1")
+            self.assertEqual(env["PS3_CLIPS"], "1")
+            self.assertEqual(Path(env["PS3_CLIPS_DIR"]), self.data / "clips")
+            path = controls_edit.controls_path(settings.out_dir, env)
+            self.assertEqual(Path(path), self.out / "controls.ini")
+            editor = controls_edit.ControlsEditor.load(path)
+            editor.apply_players("mixed")
+            editor.save()
+            self.assertEqual(problem_report._controls_ini(ctx), path)
+            self.assertEqual(controls_edit.ControlsEditor.load(path).detect_players(), ("mixed", 0))
+            self.assertEqual(decoy.read_bytes(), b"sample")
+
+    def test_managed_report_cli_keeps_both_choices_and_checks_destination(self):
+        put(self.root / "launcher.json", b'{"controller_vibration":"normal","arcade_t5_stages":true}')
+        args = ["--out", str(self.out), "--root", str(self.root)]
+        result = mock.Mock(path="test.zip", zip_size=0, members=[], skipped=[])
+        with mock.patch.dict(os.environ, self.env, clear=True), mock.patch.object(core, "ROOT", str(self.root)), \
+                mock.patch.object(problem_report, "build", return_value=result) as build, \
+                mock.patch.object(problem_report, "build_info_for", return_value={}), \
+                mock.patch.object(core, "game_program", return_value={"key": "us"}), mock.patch("builtins.print"):
+            self.assertEqual(problem_report.main(args), 0)
+            ctx, destination = build.call_args.args[:2]
+            self.assertEqual(Path(destination), self.data / "reports")
+            self.assertIn("Controller vibration: Normal [normal]; normal for US Online", ctx.settings_lines)
+            self.assertIn("Arcade Mode with the Tekken 5 stages (offline): yes", ctx.settings_lines)
+            with self.assertRaises(SystemExit):
+                problem_report.main(args + ["--dest-dir", str(self.profile)])
+            build.assert_called_once()
 
     def test_inputs_and_space(self):
         prep = load_tool("recomp_prepare")

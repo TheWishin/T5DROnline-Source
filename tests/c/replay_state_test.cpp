@@ -136,6 +136,16 @@ static int dirty_checkpoints() {
     rb::state_reset();
     CHECK(rb::state_checkpoint_capture_at(&delta, 0));
     CHECK(!std::memcmp(delta.data(), "T5S2", 4));
+    // Fill the undo log with repeated commits at a single boundary.
+    // The last chunk is reset in full but iteration stops at overflow.
+    for (unsigned pass = 0; pass < 24; ++pass) {
+        for (unsigned i = 0; i < 1024; ++i)
+            vm_base[0x10200000u + 4096 * i] = static_cast<uint8_t>(pass + 1);
+        rb::state_commit(1, nullptr, nullptr);
+    }
+    CHECK(rb::state_checkpoint_capture_at(&delta, 0));
+    CHECK(!std::memcmp(delta.data(), "T5S2", 4));
+    CHECK(rb::state_capture(&base) && base == delta);
     return 0;
 }
 

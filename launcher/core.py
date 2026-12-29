@@ -76,6 +76,27 @@ def recomp_data():
     return None
 
 
+# File and directory overrides opened for writing by the game, including the optional
+# diagnostics. Relative paths belong to the game's working directory, not the launcher's.
+_GAME_OUTPUT_PATHS = (
+    "PS3_FRAMELOG", "PS3_LATENCY_LOG", "PS3_GAME_THREAD_LOG", "PS3_PAD_READ_LOG",
+    "T5_NET_LOG", "RSX_SHADER_CACHE_DIR", "PS3_RUMBLE_TEST_LOG", "PS3_RUMBLE_REQUEST_LOG", "T5_RUMBLE_LOG", "T5_RB_LOG",
+    "T5_TRAINING_LOG", "T5_TRAINING_TRACE", "T5_PRACTICE_LOG", "T5_THROW_BREAK_LOG",
+    "T5_PERF_LOG", "T5_DF_LOG", "T5_DF_STATUS_FILE", "T5_NET_RESULT_FILE",
+    "T5_REPLAY_LIVE", "T5_REPLAY_RESULT", "T5_REPLAY_STATUS", "T5_CTL_DIR", "T5_UI_DIR",
+    "T5_REPLAY_DIR", "T5_RB_COST_FILE", "T5_PRACTICE_DIR", "PS3_SAVEDATA_DIR", "PS3_CLIPS_DIR",
+    "AUDIO_WAV", "PS3_AUDIO_DEVICE_WAV", "PS3_ADEC_DUMP", "PS3_SYSUI_DUMP",
+    "LD_DRAW_DUMP", "LD_FRAME_DUMP", "LD_SURF_DUMP", "RSX_FLASH_CHECK",
+)
+
+
+def _filter_managed_outputs(env, cwd):
+    if recomp_data():
+        for name in _GAME_OUTPUT_PATHS:
+            if env.get(name) and not writable_location(os.path.join(cwd, env[name])):
+                env.pop(name)
+
+
 def configure_recomplauncher():
     """Call before Tk starts. Children inherit the same private paths, including after a language change."""
     data = recomp_data()
@@ -84,14 +105,13 @@ def configure_recomplauncher():
     tmp = os.path.join(data, "cache", "tmp")
     os.makedirs(tmp, exist_ok=True)
     os.environ.update(RECOMPLAUNCHER_DATA=data, T5_SETTINGS_DIR=data, T5_ONLINE_DIR=data,
+                      PS3_CONTROLS=os.path.join(ROOT, "native", "controls.ini"),
                       PS3_CLIPS_DIR=os.path.join(data, "clips"),
                       T5_UI_CACHE=os.path.join(data, "cache"), TEMP=tmp, TMP=tmp, TMPDIR=tmp)
     tempfile.tempdir = tmp
     os.environ.pop("T5DR_PLAYTIME_FILE", None)
     os.environ.pop("PS3_SAVEDATA_DIR", None)
-    for name in ("PS3_FRAMELOG", "PS3_LATENCY_LOG", "T5_TRAINING_LOG"):
-        if os.environ.get(name) and not writable_location(os.environ[name]):
-            os.environ.pop(name)
+    _filter_managed_outputs(os.environ, os.path.join(ROOT, "native"))
 
 
 def log(msg, path=None):
@@ -367,6 +387,8 @@ class Settings(dict):
             self["power_saving"] = "auto"
         if not isinstance(self["clips"], bool):
             self["clips"] = False
+        if not isinstance(self["arcade_t5_stages"], bool):
+            self["arcade_t5_stages"] = False
         if not isinstance(self["controller_vibration"], str) or self["controller_vibration"] not in VIBRATION_MODES:
             self["controller_vibration"] = "auto"
         if not isinstance(self["stage_blur"], str) or self["stage_blur"] not in STAGE_BLUR_MODES:
@@ -652,9 +674,7 @@ class Settings(dict):
             env["T5_RB_COST_FILE"] = os.path.join(self.out_dir, "rb_cost.txt")
             for key in ("PS3_SAVEDATA_DIR", "PS3_HDD0_ROOT", "PS3_VFS_ROOT"):
                 env.pop(key, None)  # run_game supplies the built game's own paths
-            for key in ("PS3_FRAMELOG", "PS3_LATENCY_LOG", "T5_TRAINING_LOG"):
-                if env.get(key) and not writable_location(os.path.join(self.out_dir, env[key])):
-                    env.pop(key)
+            _filter_managed_outputs(env, self.out_dir)
         # One folder for recording, the Replays tab and problem reports. Extra settings cannot send
         # recordings somewhere the launcher cannot find; recording Off also removes an old override.
         if self["replays"]:
@@ -1714,6 +1734,7 @@ class GameRun:
         arcade_stages_env(env_over)
         costume_env(self.out, env_over)
         cmd, env, cwd = run_game.game_command(self.out, env_over)
+        _filter_managed_outputs(env, cwd)  # also covers inherited values and late game-specific overrides
         # Exclusive DXGI fullscreen may minimize on any focus loss. Online games keep their window
         # across results/rematches, so use borderless even with an inherited exclusive override.
         if (env.get("T5_CTL_DIR") or str(env.get("T5_NET_MODE", "")).lower() in ("host", "join")) and \

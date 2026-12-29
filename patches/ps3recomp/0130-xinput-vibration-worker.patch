@@ -90,7 +90,7 @@ diff --git a/libs/input/pad_host.h b/libs/input/pad_host.h
  void padh_rumble(u32 port, u8 small_motor, u8 large_motor);
 +void padh_rumble_timed(u32 port, u8 small_motor, u8 large, u32 duration_ms);
 +void padh_rumble_backend_init(void);
-+void padh_rumble_route(u32 port, int xinput_index);
++void padh_rumble_route(u32 port, u32 slot_mask);
 +int padh_has_actuator(u32 port);
 +int padh_has_analog_sticks(u32 port);
 +void padh_rumble_stop_all(void);
@@ -115,17 +115,16 @@ diff --git a/libs/input/pad_host.h b/libs/input/pad_host.h
 diff --git a/libs/input/pad_host_win32.c b/libs/input/pad_host_win32.c
 --- a/libs/input/pad_host_win32.c
 +++ b/libs/input/pad_host_win32.c
-@@ -909,7 +909,8 @@
+@@ -909,7 +909,7 @@
      char name[80];
      BindTable bind;
      u32  last_bits[(CID_COUNT + 31) / 32];
 -    u8   rumble[2];
-+    int  actuator;             /* XInput capabilities expose a motor */
 +    int  analog_axes;          /* physical API exposes at least one stick axis */
      int  di_buffered;          /* DInput event buffer set up (tap latch) */
      int  di_primed;            /* first drain done: older events discarded (DInput, HID) */
      int  ps_trig;              /* a PlayStation pad: RX RY are L2 R2 travel, read as half axes (ps_trig) */
-@@ -929,6 +930,7 @@
+@@ -929,6 +929,7 @@
  static PadDev   g_dev[MAX_DEVS];
  static SRWLOCK  g_dev_lock = SRWLOCK_INIT;
  static u32      g_dev_order;
@@ -133,7 +132,7 @@ diff --git a/libs/input/pad_host_win32.c b/libs/input/pad_host_win32.c
  static IDirectInput8W* g_di;
  static HANDLE   g_hotplug_thread, g_hotplug_stop;
  
-@@ -1522,10 +1524,9 @@
+@@ -1522,10 +1523,9 @@
  
  static void dev_release(PadDev* d)
  {
@@ -143,11 +142,11 @@ diff --git a/libs/input/pad_host_win32.c b/libs/input/pad_host_win32.c
 -    }
 +    if (d->port >= 0) InterlockedExchange(&g_port_analog[d->port], 0);
 +    if (d->kind == DEV_XINPUT && d->port >= 0)
-+        padh_rumble_route((u32)d->port, -1);
++        padh_rumble_route((u32)d->port, 0);
      if (d->di) { d->di->lpVtbl->Unacquire(d->di); d->di->lpVtbl->Release(d->di); }
      if (d->hid) hid_free(d->hid);
      memset(d, 0, sizeof *d);
-@@ -1764,11 +1765,14 @@
+@@ -1764,11 +1764,14 @@
              bs.diph.dwObj = 0; bs.diph.dwHow = DIPH_DEVICE; bs.dwData = 64;
              buffered = SUCCEEDED(di->lpVtbl->SetProperty(di, DIPROP_BUFFERSIZE, &bs.diph));
          }
@@ -162,7 +161,7 @@ diff --git a/libs/input/pad_host_win32.c b/libs/input/pad_host_win32.c
          d->vid = vid; d->pid = pid; d->order = ++g_dev_order;
          d->ps_trig = ps_model(vid, pid) != PSM_NONE;
          snprintf(d->name, sizeof d->name, "%s", name);
-@@ -1851,6 +1855,7 @@
+@@ -1851,6 +1854,7 @@
      if (d) {
          d->kind = DEV_HID; d->hid = h; d->vid = h->vid; d->pid = h->pid; d->order = ++g_dev_order;
          d->ps_trig = 1;
@@ -170,35 +169,34 @@ diff --git a/libs/input/pad_host_win32.c b/libs/input/pad_host_win32.c
          snprintf(d->name, sizeof d->name, "%s", h->name);
          wcscpy_s(d->path, MAX_PATH, path);
      }
-@@ -2015,6 +2020,8 @@
+@@ -2015,6 +2019,7 @@
          PadDev* d = dev_alloc();
          if (d) {
              d->kind = DEV_XINPUT; d->xi = s; d->order = ++g_dev_order;
-+            d->actuator = caps.Vibration.wLeftMotorSpeed != 0 || caps.Vibration.wRightMotorSpeed != 0;
 +            d->analog_axes = caps.Gamepad.sThumbLX || caps.Gamepad.sThumbLY || caps.Gamepad.sThumbRX || caps.Gamepad.sThumbRY;
              snprintf(d->name, sizeof d->name, "%s", xi_subtype(caps.SubType));
          }
          ReleaseSRWLockExclusive(&g_dev_lock);
-@@ -2092,6 +2099,18 @@
+@@ -2092,6 +2097,18 @@
                 g_cfg.port[port].stick_dpad ? ", stick -> d-pad" : "");
      }
      for (int i = 0; i < MAX_DEVS; i++) if (g_dev[i].kind && g_dev[i].port == -2) g_dev[i].port = -1;
 +    for (u32 p = 0; p < PADH_MAX_PORTS; ++p) {
-+        int xi = -1, analog = 0;
++        u32 slots = 0; int analog = 0;
 +        for (int i = 0; i < MAX_DEVS; ++i) {
 +            const PadDev* d = &g_dev[i];
 +            if (!d->kind || d->port != (int)p || d->lost) continue;
-+            if (d->kind == DEV_XINPUT && d->actuator) xi = (int)d->xi;
++            if (d->kind == DEV_XINPUT && d->xi < XUSER_MAX_COUNT) slots |= 1u << d->xi;
 +            if (d->analog_axes)
 +                for (int a = 0; a < 4; ++a) if (d->bind.axis[a] >= 0) analog = 1;
 +        }
 +        InterlockedExchange(&g_port_analog[p], analog);
-+        padh_rumble_route(p, xi);
++        padh_rumble_route(p, slots);
 +    }
      fflush(stdout);
  }
  
-@@ -2172,6 +2191,7 @@
+@@ -2172,6 +2189,7 @@
      LARGE_INTEGER f; QueryPerformanceFrequency(&f); g_qpf = f.QuadPart ? f.QuadPart : 1;
      for (int p = 0; p < PADH_MAX_PORTS; p++) InitializeSRWLock(&g_port[p].lock);
      load_config();
@@ -206,7 +204,7 @@ diff --git a/libs/input/pad_host_win32.c b/libs/input/pad_host_win32.c
      printf("[pad] controls: %s\n", g_cfg_path[0] ? g_cfg_path : "built-in defaults (no controls.ini; PS3_CONTROLS=<file> to choose one)");
      if (g_cfg.dinput && g_cfg.devices) {
          HRESULT hr = DirectInput8Create(GetModuleHandleW(NULL), DIRECTINPUT_VERSION, &IID_IDirectInput8W, (void**)&g_di, NULL);
-@@ -2217,8 +2237,13 @@
+@@ -2217,8 +2235,13 @@
  
  void padh_shutdown(void)
  {
@@ -222,7 +220,7 @@ diff --git a/libs/input/pad_host_win32.c b/libs/input/pad_host_win32.c
  
  u32 padh_min_interval_us(void) { padh_init(); return g_cfg.min_interval_us; }
  int padh_log_reads(void) { padh_init(); return g_cfg.log; }
-@@ -2812,23 +2837,4 @@
+@@ -2812,23 +2835,4 @@
      fflush(stdout);
  }
  
@@ -250,7 +248,7 @@ diff --git a/libs/input/pad_rumble_win32.c b/libs/input/pad_rumble_win32.c
 new file mode 100644
 --- /dev/null
 +++ b/libs/input/pad_rumble_win32.c
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,277 @@
 +/* Patch 0130: actuator output. Driver calls belong to this worker, never the
 + * guest/frame, sampler, hotplug or input-lock critical paths. No HID output
 + * or DirectInput effects are used (including PlayStation controllers). */
@@ -266,7 +264,7 @@ new file mode 100644
 +static SRWLOCK request_lock = SRWLOCK_INIT;
 +static RumbleRequest requests[PADH_MAX_PORTS];
 +static volatile LONG port_paused[PADH_MAX_PORTS];
-+static volatile LONG routes[PADH_MAX_PORTS]; /* XInput index+1, 0=no actuator */
++static volatile LONG routes[PADH_MAX_PORTS]; /* bit i = XInput slot i, even if caps report no motors */
 +static volatile LONG paused, quitting, enabled = 1;
 +static volatile LONG shutdown_started, active_slots, emergency_started;
 +static HANDLE wake_event, worker, worker_done;
@@ -337,14 +335,16 @@ new file mode 100644
 +        if (level && enabled && !paused && !quitting) {
 +            for (u32 p = 0; p < PADH_MAX_PORTS; ++p) {
 +                LONG route = InterlockedCompareExchange(&routes[p], 0, 0);
-+                if (route < 1 || route > XUSER_MAX_COUNT || port_paused[p] || requests[p].until <= now) continue;
-+                unsigned slot = (unsigned)(route - 1);
++                if (!route || port_paused[p] || requests[p].until <= now) continue;
 +                WORD l = (WORD)(requests[p].large * 257u);
 +                WORD r = requests[p].small_motor ? 65535 : 0;
 +                if (level == 1) { l /= 2; r /= 2; }
-+                if (l > left[slot]) left[slot] = l;
-+                if (r > right[slot]) right[slot] = r;
-+                ports[slot] = p;
++                for (unsigned slot = 0; slot < XUSER_MAX_COUNT; ++slot) {
++                    if (!(route & (1L << slot))) continue;
++                    if (l > left[slot]) left[slot] = l;
++                    if (r > right[slot]) right[slot] = r;
++                    ports[slot] = p;
++                }
 +            }
 +        }
 +        ReleaseSRWLockExclusive(&request_lock);
@@ -431,7 +431,7 @@ new file mode 100644
 +        const char* mask = getenv("PS3_RUMBLE_TEST_PORTS");
 +        unsigned m = mask ? (unsigned)strtoul(mask, NULL, 0) : 0;
 +        for (u32 p = 0; p < PADH_MAX_PORTS && p < XUSER_MAX_COUNT; ++p)
-+            if (m & (1u << p)) routes[p] = (LONG)p + 1;
++            if (m & (1u << p)) routes[p] = 1L << p;
 +    }
 +    const char* request_path = getenv("PS3_RUMBLE_REQUEST_LOG");
 +    int request_test = request_path && *request_path;
@@ -457,10 +457,10 @@ new file mode 100644
 +}
 +/* Hotplug publishes verified routes without driver calls. A changed mapping
 + * cancels the old port's request; removing a pad stops its former Xbox slot. */
-+void padh_rumble_route(u32 port, int xinput_index)
++void padh_rumble_route(u32 port, u32 slot_mask)
 +{
 +    if (port >= PADH_MAX_PORTS || test_mode) return;
-+    LONG next = xinput_index >= 0 && xinput_index < XUSER_MAX_COUNT ? xinput_index + 1 : 0;
++    LONG next = (LONG)(slot_mask & ((1u << XUSER_MAX_COUNT) - 1));
 +    AcquireSRWLockExclusive(&request_lock);
 +    int changed = routes[port] != next;
 +    if (changed) {

@@ -12,7 +12,7 @@ settings file. Auto follows the game: European Online vibrates at Normal strengt
 the US version and European 01.00 stay off because they make no actuator calls.
 This preserves Xbox vibration already available to European Online players in
 1.2.5. The setting is saved and applies the next time the game starts.
-**Xbox controllers only:** a connected XInput device must report motor support.
+**Xbox controllers only:** the game sends vibration to every XInput slot assigned to the player, even if the driver reports no motors.
 Keyboard, direct HID and DirectInput devices have no vibration output. In
 particular, DualShock and DualSense pads read directly never receive output
 reports, including through DirectInput, so their Bluetooth mode stays unchanged.

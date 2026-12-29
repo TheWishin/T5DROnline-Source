@@ -15,8 +15,8 @@
 #            of CHANGELOG.md.
 #
 # Dry runs build and check everything and publish nothing: "Run workflow" on the
-# Actions tab, or any push to a branch that changes the release tooling (the
-# paths below). Only the repository owner may push release tags or start runs
+# Actions tab, or a push to a non-main branch that changes the release tooling
+# (the paths below). Only the repository owner may push release tags or start runs
 # by hand. See docs/RELEASING.md (also: re-running, yanking a bad release).
 #
 # Code signing (docs/RELEASING.md "Code signing") is built in and OFF until the owner adds the
@@ -33,7 +33,8 @@ on:
   push:
     tags: ["v*"]
     # Path filters apply to branch pushes only; a tag push always runs.
-    branches: ["**"]
+    # A push to main runs CI checks alone, after the required local preflight.
+    branches: ["**", "!main"]
     paths:
       - .github/workflows/release.yml
       - tools/package_release.py

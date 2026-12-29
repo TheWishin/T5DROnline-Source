@@ -10,6 +10,17 @@
 
 namespace rv {
 
+// The live recorder can copy directly into a cold vector. The viewer still
+// needs its first seek anchor and a rolling checkpoint on a small machine.
+struct MemoryPolicy {
+    bool low;
+    static constexpr MemoryPolicy for_available(uint64_t bytes) {
+        return {bytes < (1536ull << 20)};
+    }
+    constexpr bool prepare(bool viewer) const { return viewer || !low; }
+    constexpr size_t entries() const { return low ? 2 : 8; }
+};
+
 struct Viewer {
     bool paused = false;
     double speed = 1.0;

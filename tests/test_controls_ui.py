@@ -868,6 +868,18 @@ class PollerTest(unittest.TestCase):
         self.assertFalse(self.poller.held[pad.key])
         self.assertTrue(cu.Capture(self.clock(), held=self.poller.held[pad.key]).armed)
 
+    def test_first_stick_movement_after_neutral_is_not_a_permanent_rest(self):
+        for direction in ("X+", "Y-"):
+            pad = FakePad()
+            self.rig(pad)
+            self.run_for(0.2)
+            for _ in range(2):
+                pad.held = {direction}
+                self.run_for(0.1)
+                pad.held = set()
+                self.run_for(0.1)
+            self.assertEqual([e.source for e in self.poller.drain()], [direction, direction])
+
     def test_first_report_after_five_seconds_keeps_its_button_but_ignores_rest_axes(self):
         pad = FakePad()
         self.rig(pad)

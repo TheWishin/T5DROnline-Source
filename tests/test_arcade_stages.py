@@ -81,8 +81,20 @@ class RuntimeBoundary(unittest.TestCase):
 
     def test_dll_first_frame_and_executable_boot_both_install_the_feature(self):
         hooks = (Path(ROOT) / "src" / "netplay" / "t5_hooks.cpp").read_text(encoding="utf-8")
-        self.assertIn("t5_arcade_install();", hooks)
+        frame = hooks.split("void on_frame_start(ppu_context* ctx)\n{", 1)[1].split("\n}", 1)[0]
+        self.assertIn("t5_arcade_install();", frame)
         self.assertRegex(self.source, r"AutoInstall\(\)\s*\{\s*t5_arcade_install\(\);")
+
+    def test_dll_without_late_input_installs_arcade_with_or_without_vibration(self):
+        hooks = (Path(ROOT) / "src/netplay/t5_hooks.cpp").read_text(encoding="utf-8")
+        native = hooks.split("void h_cellPadInitNativePads(ppu_context* ctx)", 1)[1].split("\n}", 1)[0]
+        self.assertIn("ctx->gpr[3] = (uint64_t)(int64_t)cellPadInit((uint32_t)ctx->gpr[3]);", native)
+        self.assertRegex(native, r"t5_arcade_install\(\);\s+if \(g_rumble_observe_only\) install_syscall_hooks\(\);")
+        registration = hooks.split("if (li && *li == '0') {", 1)[1].split("g_offline = true;", 1)[0]
+        self.assertIn('if (vibration || getenv("T5_ARCADE_T5_STAGES") || getenv("T5_ARCADE_T5_TRACE"))', registration)
+        self.assertIn("g_rumble_observe_only = vibration;", registration)
+        self.assertRegex(registration, r'ps3_hle_register_ctx\(NID_cellPadInit, "[^"]+", h_cellPadInitNativePads\);\s*}\s*return;')
+        self.assertNotIn("NID_cellPadGetData", registration)
 
     def test_upcoming_opponent_is_read_from_native_selection_before_fighter_loading(self):
         setup = self.source.split("void h_setup(", 1)[1].split("void h_music(", 1)[0]

@@ -230,7 +230,12 @@ class PracticeGateTest(unittest.TestCase):
         self.assertLess(fn.index("practice_parked()"), fn.index("rb::state_capture"))
         # the state functions of rb_state.cpp have these two users: a replay's seek and the practice reset
         self.assertEqual(hooks.count("rb::state_restore("), 2)
-        self.assertEqual(hooks.count("rb::state_capture("), 2)
+        self.assertEqual(hooks.count("rb::state_capture("), 1)
+        self.assertEqual(fn.count("rb::state_capture("), 1)
+        # Replay capture now fills a checkpoint in place or appends a full match start.
+        for name in ("state_capture_at", "state_capture_append"):
+            self.assertEqual(hooks.count("rb::" + name + "("), 1)
+            self.assertNotIn("rb::" + name + "(", fn)
         # practice.cpp: only its boundary asks to keep / put back, behind the gate
         self.assertEqual(len(re.findall(r"t5_practice_state\((?:1|2)\)", self.src)), 2)
         boundary = self.src.split("void t5_practice_boundary(void)")[1].split("\n}\n")[0]

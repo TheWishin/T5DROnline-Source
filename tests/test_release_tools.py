@@ -21,9 +21,12 @@ fetch = load_tool("fetch_llvm")
 
 
 class PackagedRuntimeSources(unittest.TestCase):
-    def test_live_immediate_manifest_is_available_to_the_staged_builder(self):
+    def test_staged_files_include_the_live_immediate_manifest_and_player_guides(self):
         with tempfile.TemporaryDirectory() as stage:
             package.add_our_files(stage)
+            for guide in ("CONTROLS.md", "MACOS_ONLINE_TEST.md"):
+                with self.subTest(guide=guide):
+                    self.assertTrue(os.path.isfile(os.path.join(stage, "docs", guide)))
             manifest = os.path.join(stage, "tools", "eu_mixed_live_immediates.json")
             with open(manifest, "rb") as source:
                 actual = source.read()

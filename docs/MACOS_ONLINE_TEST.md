@@ -1,9 +1,9 @@
 # Mac vs PC online: the owner's test
 
-Online play on macOS is built and prepared but has **never run on a Mac**: everything was written
-and checked on the Windows development PC (`tests/test_macos_port.py` compiles all of `src/` for
-arm64 macOS there, syntax only). It stays a test build, off by default, until a Mac-vs-PC match ends
-with **0 mismatching frames**. This page is the step list for that test: an Apple silicon Mac
+The 1.2.6 Mac package has run a direct fight and connected to a local lobby on Apple silicon.
+A Mac-versus-PC match still needs verification. Use a Windows **source build** for this test.
+The Windows release zip has a different build ID and cannot pair with the Mac package.
+The goal is **0 mismatching frames** on an Apple silicon Mac
 (M5 Pro, macOS 26) and a Windows PC on the same network, two lobby accounts (one per machine: the
 same account cannot be logged in twice). What was ported is in docs/MACOS.md ("Status 1.1.5").
 

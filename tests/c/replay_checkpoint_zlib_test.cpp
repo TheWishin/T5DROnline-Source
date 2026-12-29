@@ -69,5 +69,12 @@ int main()
     packed = rp_zlib_compress_checkpoint_fast(source.data(), int(source.size()), &size, cancellation);
     CHECK(packed && size == int(fast.size()) && !std::memcmp(packed, fast.data(), fast.size()));
     std::free(packed);
+#ifdef T5_REPLAY_INFLATE_LIMIT
+    std::vector<unsigned char> oversized(T5_REPLAY_INFLATE_LIMIT + 1, 0);
+    packed = rp_zlib_compress(oversized.data(), int(oversized.size()), &size);
+    CHECK(packed && size > 0);
+    CHECK(!rp_zlib_decompress(packed, size, &decoded_size));
+    std::free(packed);
+#endif
     std::printf("PASS %u checks\n", checks);
 }

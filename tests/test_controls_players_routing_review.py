@@ -80,6 +80,21 @@ class PlayersRoutingReviewTest(unittest.TestCase):
         self.assertEqual(reopened.pinned(1), "dinput:Hori")
         self.assertIn("; my pin", reopened.doc.render())
 
+    def test_mixed_keeps_both_named_pins_across_saves_swaps_and_keyboard(self):
+        for modes in ((("mixed", 0),), (("mixed", 1), ("mixed", 0)),
+                      (("mixed", 0), ("keyboard", 0), ("mixed", 1))):
+            ed = ControlsEditor("[port1]\ndevice=xinput:0\n[port2]\ndevice=dinput:Hori\nsocd=last\n")
+            for mode, player in modes:
+                ed.apply_players(mode, player)
+                ed = ControlsEditor(ed.doc.render())
+                if mode == "mixed":
+                    self.assertEqual(ed.pinned(1 - player), "xinput:0")
+                    self.assertEqual(ed.pinned(player), "none")
+            ed.apply_players("controllers")
+            self.assertEqual((ed.pinned(0), ed.pinned(1)), ("xinput:0", "dinput:Hori"))
+            self.assertEqual(ed.socd_of(1), "last")
+            self.assertNotIn("launcher controller pins", ed.doc.render())
+
     def test_extra_pin_is_released_and_the_player_is_told(self):
         ed = ControlsEditor("[port3]\ndevice = xinput:0 ; stolen stick\n[port4]\ndevice=dinput:Hori\n")
         ed.apply_players("controllers")

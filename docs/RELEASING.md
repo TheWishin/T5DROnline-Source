@@ -317,12 +317,11 @@ tkinter, and the launcher is a tkinter program.
   version to stamp; default `0.0.0-dryrun.<run number>`. Tick **sign** to sign it too (needs the
   signing secrets, see "Code signing"); pick **stub_compiler** to try the other compiler for
   `T5DR Online.exe` (see "The launcher stub").
-- **Any push to a branch** that changes the release tooling
+- **A push to a branch other than `main`** that changes the release tooling
   (`release.yml`, `tools/package_release.py`, `fetch_llvm.py`,
   `release_notes.py`, `smoke_release.py`, `code_signing.py`, `release-requirements.txt`,
-  `launcher/stub/`) runs the
-  same build -- so merging a tooling change to `main` tests it before the next
-  tag.
+  `launcher/stub/`) runs the same build. A push to `main` runs only the CI
+  `checks` job. The GUI preflight is still required before pushing `main`.
 
 Both stop after the build (an artifact when the storage has room). A missing CHANGELOG section is only a warning.
 

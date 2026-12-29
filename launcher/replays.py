@@ -28,6 +28,8 @@ import zlib
 
 MAGIC = b"T5REPLAY 1\n"
 EXT = ".t5replay"
+MAX_REPLAY_BYTES = 512 << 20   # Same ceiling as the native reader, before and after inflate.
+MAX_FRAMES = 4096 * 4096      # kChunk * kMaxChunks in src/netplay/replay.cpp
 DEFAULT_KEEP = 200              # default for the explicit prune helper; the launcher never prunes automatically
 
 NAMES = ["Paul", "Law", "Lei", "King", "Yoshimitsu", "Nina", "Hwoarang", "Xiaoyu", "Christie", "Jin", "Julia", "Kuma",
@@ -69,7 +71,12 @@ def read_header(path):
 def split(path):
     """(header bytes incl. the two lines, zlib payload bytes)"""
     with open(path, "rb") as f:
-        data = f.read()
+        size = os.fstat(f.fileno()).st_size
+        if size > MAX_REPLAY_BYTES:
+            raise ReplayError("replay too large")
+        data = f.read(size + 1)
+        if len(data) > size:
+            raise ReplayError("replay changed while reading")
     if not data.startswith(MAGIC):
         raise ReplayError("not a T5DR replay")
     nl = data.find(b"\n", len(MAGIC))
@@ -80,6 +87,17 @@ def split(path):
 
 COSTUME_BLOCK = 0x108          # src/directfight/costume_logic.h kBlock (format 3)
 MAX_VERSION = 9               # format 8: throw-break timing compensated by recorded input delay
+
+
+def _inflate(z):
+    try:
+        stream = zlib.decompressobj()
+        data = stream.decompress(z, MAX_REPLAY_BYTES + 1)
+    except zlib.error as e:
+        raise ReplayError("damaged data") from e
+    if len(data) > MAX_REPLAY_BYTES or not stream.eof:
+        raise ReplayError("damaged or oversized replay")
+    return data
 
 
 def _payload_version(b):
@@ -94,6 +112,12 @@ def _payload_version(b):
 class _R:
     def __init__(self, b):
         self.b, self.i = b, 0
+
+    def count(self, limit):
+        count = self.u32()
+        if count > limit:
+            raise ReplayError("oversized replay table")
+        return count
 
     def u32(self):
         v = struct.unpack_from("<I", self.b, self.i)[0]
@@ -122,10 +146,7 @@ def read_payload(path):
     """Everything the game plays back, decoded (dict): flags, matches, sync points, hashes and the
     inputs as two lists of (buttons, lx, ly, rx, ry) per frame. For tools and tests."""
     _, z = split(path)
-    try:
-        b = zlib.decompress(z)
-    except zlib.error as e:
-        raise ReplayError("damaged data") from e
+    b = _inflate(z)
     version = _payload_version(b)
     r = _R(b)
     r.i = 4
@@ -146,7 +167,7 @@ def read_payload(path):
         out["last_frame"] = max(0, frames - dl - 1)
     out["frames"] = frames
     ms = []
-    for _ in range(r.u32()):
+    for _ in range(r.count(10000)):
         m = {"start": r.u32(), "end": r.u32(), "frames": r.u32(), "hash_frame": r.u32(), "desync": r.u32()}
         fl = r.u32()
         m.update(have_result=bool(fl & 1), have_hash=bool(fl & 2), complete=bool(fl & 4))
@@ -169,7 +190,7 @@ def read_payload(path):
         ms.append(m)
     out["matches"] = ms
     bars = []
-    for _ in range(r.u32()):
+    for _ in range(r.count(100000)):
         x = {"kind": r.u32(), "f": r.u32(), "nf": r.u32(), "seed": r.u32(), "state": bool(r.u32() & 1)}
         x["clock"] = r.u64()
         x["c"] = [r.u32(), r.u32(), r.u32()]
@@ -178,7 +199,9 @@ def read_payload(path):
         if m["have_result"] and out["last_frame"] < m["end"] < frames:   # very frame of a result)
             out["last_frame"] = m["end"]
     out["sync_points"] = bars
-    out["hashes"] = [(r.u32(), "%016x" % r.u64()) for _ in range(r.u32())]
+    out["hashes"] = [(r.u32(), "%016x" % r.u64()) for _ in range(r.count(10000000))]
+    if frames > MAX_FRAMES or frames * 12 > len(b) - r.i:
+        raise ReplayError("damaged input table")
     cols = []
     for _c in range(12):
         prev = (0, 0, 128, 128, 128, 128)[_c % 6]
@@ -422,16 +445,13 @@ def strip_names(path, placeholder="<player>"):
     """The bytes of a copy of the replay without any player name: the JSON's names become `placeholder`,
     the HUD names in the binary part are emptied (the playback then shows the game's "Unknown")."""
     head, z = split(path)
-    try:
-        b = bytearray(zlib.decompress(z))
-    except zlib.error as e:
-        raise ReplayError("damaged data") from e
+    b = _inflate(z)
     # walk to the names in the match table and drop them
-    r = _R(bytes(b))
+    r = _R(b)
     version = _payload_version(b)
     # magic, version, flags/slot/delay/rb_delay/seed/match seed, frames, hash every (, last frame)
     r.i = 4 + 4 + 4 * 6 + 4 * 2 + (4 if version >= 2 else 0)
-    nm = r.u32()
+    nm = r.count(10000)
     out = bytearray(b[:r.i])
     for _ in range(nm):
         fixed = 6 * 4 + 12 * 4 + 8

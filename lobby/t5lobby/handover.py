@@ -156,7 +156,8 @@ class MatchTicket:
         else:
             way = t(how[self.path]) if self.path in how else self.path
         return t("{name} -- {how}, ping {ms} ms, input delay {delay}", name=self.opponent.get("name", "?"),
-                 how=way, ms=f"{self.rtt_ms:.0f}", delay=self.delay)
+                 how=way, ms=f"{self.rtt_ms:.0f}",
+                 delay=self.input_delay if self.input_delay is not None else self.delay)
 
 
 def read_result_file(path):

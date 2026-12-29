@@ -1554,6 +1554,8 @@ class MatchDriver:
         return out
 
     STATE_TEXT = {"title": N_("The game is starting..."), "select": N_("Character select..."),
+                  "launcher_select": N_("Character select: the fighters come from the launcher, nothing to pick "
+                                        "in the game..."),
                   "pick": N_("Pick your fighter in the game ({secs} s; Select = random; no pick = the character "
                              "set here)."),
                   "pick_wait": N_("Waiting for your opponent to pick..."),
@@ -1598,8 +1600,9 @@ class MatchDriver:
             self.note("game_state", state=state, match=st.get("match"), chars=keys if all(keys) else None,
                       own_pick=self._own_pick() if state == "fight" else None)
             if state in self.STATE_TEXT and self.ticket is not None:
-                secs = ((self.match_ev or {}).get("fight") or {}).get("pick") or 30
-                self.status(t(self.STATE_TEXT[state], secs=secs))
+                pick = ((self.match_ev or {}).get("fight") or {}).get("pick")
+                text_state = "launcher_select" if state == "select" and not pick else state
+                self.status(t(self.STATE_TEXT[text_state], secs=pick or 30))
 
     def _evidence(self):
         """Desync count since the match started, from the game log."""

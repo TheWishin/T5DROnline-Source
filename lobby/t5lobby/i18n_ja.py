@@ -66,9 +66,11 @@ MESSAGES = {
         "異なるビルドで検索中の他のプレイヤーが{count}人います",
     'T5DR Online {latest} is out. Update the launcher (it offers the update when it starts, or press "Check for updates").':
         'T5DR Online {latest} が公開されました。ランチャーを更新してください（起動時に更新が案内されます。または「アップデートを確認」を押してください）。',
-    "Intel HD Graphics 4400: graphics device lost": "Intel HD Graphics 4400：グラフィックスデバイスが失われました",
-    "Game log: Intel HD Graphics 4400 was selected and the graphics device was lost.":
-        "ゲームログ：Intel HD Graphics 4400 が選択され、グラフィックスデバイスが失われました。",
+    "{gpu}: graphics device lost": "{gpu}：グラフィックスデバイスが失われました",
+    "Game log: {gpu} was selected and the graphics device was lost.":
+        "ゲームログ：{gpu} が選択され、グラフィックスデバイスが失われました。",
+    "{gpu} lost the graphics device (exit code 12). Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
+        "{gpu} でグラフィックスデバイスが失われました（終了コード 12）。PCメーカーが提供する最新のグラフィックスドライバーを試し、GPU負荷の高いプログラムやオーバーレイを閉じ、内部解像度を最低（0.5x）にしてください。別のGPUがある場合は、Windowsのグラフィック設定で t5dr.exe 用に選択してください。これらの手順で解決するとは限りません。引き続き失敗する場合は「問題を報告」をクリックし、レポートを管理者に送ってください。",
     "private messages are unavailable": "プライベートメッセージを利用できません",
     "private messages: slow down": "プライベートメッセージ：少し待ってください",
     "write a private message first": "先にプライベートメッセージを入力してください",
@@ -78,8 +80,6 @@ MESSAGES = {
     "choose between 1 and 5 private message lines": "プライベートメッセージを1〜5行選択してください",
     "these private message lines cannot be verified; reconnect and try new lines":
         "これらのプライベートメッセージ行を検証できません。再接続して新しい行で試してください",
-    "Intel HD Graphics 4400 lost the graphics device (exit code 12). Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
-        "Intel HD Graphics 4400 のグラフィックスデバイスが失われました（終了コード 12）。PC メーカーが提供する最新のグラフィックスドライバーを試し、GPU 負荷の高いプログラムやオーバーレイを閉じ、内部解像度を最低（0.5x）にしてください。別の GPU がある場合は、Windows のグラフィック設定で t5dr.exe 用に選択してください。これらの手順で解決するとは限りません。引き続き失敗する場合は「問題を報告」をクリックし、レポートを管理者に送ってください。",
     # Private chat.
     "Private messages": "プライベートメッセージ",
     "Private messages ({count})": "プライベートメッセージ ({count})",
@@ -922,6 +922,8 @@ MESSAGES = {
     "Running — {elapsed} — {fps}": "実行中 — {elapsed} — {fps}",
     "Click Report a problem.": "「問題を報告...」をクリックしてください。",
     "The game closed.": "ゲームが終了しました。",
+    "A build is running. Wait until it has finished, then start the game.":
+        "ビルド中です。完了してからゲームを起動してください。",
     "A build is running. Stop it and quit?": "ビルドが実行中です。停止して終了しますか？",
     # ---- launcher/updater.py
     "The download timed out or the connection was interrupted. The file is not damaged. "
@@ -1576,6 +1578,8 @@ MESSAGES = {
     "from now on.":
         "ゲームが制御チャンネルに応答しませんでした。今後は対戦相手ごとに再起動します。",
     "Character select...": "キャラクター選択...",
+    "Character select: the fighters come from the launcher, nothing to pick in the game...":
+        "キャラクター選択：ランチャーの設定を使います。ゲーム内での選択はありません...",
     "The game is starting...": "ゲームを起動中...",
     "Fight!": "Fight!",
     "Loading the fight...": "対戦を読み込み中...",
@@ -2318,6 +2322,10 @@ MESSAGES = {
     "a while).":
         "近いランクと良好な接続、厳密：レート差150以内（時間がかかることがあります）。",
     "Similar rank and a good connection.": "近いランクと良好な接続。",
+    "You play {fighter}, costume {n}: chosen here, not in the game.":
+        "使用キャラは {fighter}、コスチューム {n}：ゲーム内ではなく、ここで選びます。",
+    "You play a random fighter: chosen here, not in the game.":
+        "使用キャラはランダム：ゲーム内ではなく、ここで選びます。",
     "The opponent with the lowest ping first.": "Ping が最も低い相手から。",
     "{ranked} in the ranked queue  ·  {quick} in quick match": "Ranked 待ち {ranked} 人  ·  Quick Match {quick} 人",
     "Character select": "キャラクター選択",

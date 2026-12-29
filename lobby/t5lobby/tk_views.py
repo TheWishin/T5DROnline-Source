@@ -27,7 +27,7 @@ import tkinter.font as tkfont
 from tkinter import ttk
 
 from . import (chat, fighter_art, fighters, i18n, proto, ranks, theme, tk_charsel, tk_history, tk_profile_pic,
-               tk_ranked_chars, tk_rules, tk_stats, tk_tour)
+               tk_costume, tk_ranked_chars, tk_rules, tk_stats, tk_tour)
 from .i18n import N_, t
 from .lag import describe_event as describe_lag, lagged
 from .rank_art import ART
@@ -1707,6 +1707,14 @@ class OnlineView:
         if mode == "ranked":
             rules = (t("Similar rank and a good connection, strict: within 150 rating points (this can take a "
                        "while).") if strict else t("Similar rank and a good connection."))
+            if tk_costume.client_takes_it(getattr(tab, "client", None)):
+                key = tab._char_key()
+                if key == fighters.RANDOM:
+                    rules += " " + t("You play a random fighter: chosen here, not in the game.")
+                else:
+                    rules += " " + t("You play {fighter}, costume {n}: chosen here, not in the game.",
+                                     fighter=tab.char_var.get(),
+                                     n=tk_costume.number(key, tk_costume.remembered(tab.cfg, key)))
         else:
             rules = t("The opponent with the lowest ping first.")
         self.search_rules.configure(text=rules)

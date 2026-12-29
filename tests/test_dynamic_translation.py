@@ -32,7 +32,7 @@ class ComputedTranslations(unittest.TestCase):
                 i18n.clear_missing()
                 catalog = i18n.catalog(language)
                 advice = core.explain_exit(12, [], gpu_adapter="Intel HD Graphics 4400")
-                self.assertEqual(advice, catalog[gpu_error.HD4400_ADVICE])
+                self.assertEqual(advice, catalog[gpu_error.HD4400_ADVICE].format(gpu="Intel HD Graphics 4400"))
                 self.assertNotEqual(advice, gpu_error.HD4400_ADVICE)
 
                 shown, saved = [], []

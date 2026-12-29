@@ -241,10 +241,10 @@ def check_game_log(out_dir):
             {"gpu": gpu[0], "tier": gpu[1]}, help="low-frame-rate", kind="hint"))
     if device_lost and gpu_error.is_hd4400(selected_adapter):
         out.append(Finding(
-            "intel_hd4400_device_lost", N_("Intel HD Graphics 4400: graphics device lost"),
+            "intel_hd4400_device_lost", N_("{gpu}: graphics device lost"),
             gpu_error.HD4400_ADVICE,
-            N_("Game log: Intel HD Graphics 4400 was selected and the graphics device was lost."),
-            help="intel-hd-4400-exit-code-12-at-start"))
+            N_("Game log: {gpu} was selected and the graphics device was lost."),
+            {"gpu": selected_adapter}, help="intel-hd-4400-exit-code-12-at-start"))
     return out
 
 

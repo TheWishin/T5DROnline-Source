@@ -67,9 +67,11 @@ MESSAGES = {
         "{count} outros jogadores estão buscando com uma build diferente",
     'T5DR Online {latest} is out. Update the launcher (it offers the update when it starts, or press "Check for updates").':
         'T5DR Online {latest} já está disponível. Atualize o launcher (ele oferece a atualização ao iniciar, ou clique em "Procurar atualizações").',
-    "Intel HD Graphics 4400: graphics device lost": "Intel HD Graphics 4400: dispositivo gráfico perdido",
-    "Game log: Intel HD Graphics 4400 was selected and the graphics device was lost.":
-        "Registro do jogo: a Intel HD Graphics 4400 foi selecionada e o dispositivo gráfico foi perdido.",
+    "{gpu}: graphics device lost": "{gpu}: dispositivo gráfico perdido",
+    "Game log: {gpu} was selected and the graphics device was lost.":
+        "Registro do jogo: {gpu} foi selecionada e o dispositivo gráfico foi perdido.",
+    "{gpu} lost the graphics device (exit code 12). Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
+        "{gpu} perdeu o dispositivo gráfico (código de saída 12). Tente o driver gráfico mais recente oferecido pelo fabricante do PC, feche programas que exigem muito da GPU e sobreposições, e escolha a resolução interna mais baixa (0,5x). Se este PC tiver outra GPU, selecione-a para t5dr.exe nas configurações de gráficos do Windows. Essas medidas podem não resolver o problema. Se a falha continuar, clique em Relatar um problema e envie o relatório ao mantenedor.",
     "private messages are unavailable": "as mensagens privadas não estão disponíveis",
     "private messages: slow down": "mensagens privadas: vá mais devagar",
     "write a private message first": "escreva uma mensagem privada primeiro",
@@ -79,8 +81,6 @@ MESSAGES = {
     "choose between 1 and 5 private message lines": "escolha entre 1 e 5 linhas de mensagens privadas",
     "these private message lines cannot be verified; reconnect and try new lines":
         "não foi possível verificar estas linhas de mensagens privadas; reconecte-se e tente com novas linhas",
-    "Intel HD Graphics 4400 lost the graphics device (exit code 12). Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
-        "A Intel HD Graphics 4400 perdeu o dispositivo gráfico (código de saída 12). Tente o driver gráfico mais recente oferecido pelo fabricante do PC, feche programas que exigem muito da GPU e sobreposições, e escolha a resolução interna mais baixa (0,5x). Se este PC tiver outra GPU, selecione-a para t5dr.exe nas configurações de gráficos do Windows. Essas medidas podem não resolver o problema. Se a falha continuar, clique em Relatar um problema e envie o relatório ao mantenedor.",
     # Private chat.
     "Private messages": "Mensagens privadas",
     "Private messages ({count})": "Mensagens privadas ({count})",
@@ -933,6 +933,8 @@ MESSAGES = {
     "Running — {elapsed} — {fps}": "Rodando — {elapsed} — {fps}",
     "Click Report a problem.": "Clique em “Relatar um problema...”.",
     "The game closed.": "O jogo foi fechado.",
+    "A build is running. Wait until it has finished, then start the game.":
+        "Há uma compilação em andamento. Espere terminar e então inicie o jogo.",
     "A build is running. Stop it and quit?": "Há uma compilação em andamento. Parar e sair?",
     # ---- launcher/updater.py
     "The download timed out or the connection was interrupted. The file is not damaged. "
@@ -1585,6 +1587,8 @@ MESSAGES = {
     "from now on.":
         "O jogo não respondeu no canal de controle; a partir de agora ele é reiniciado para cada oponente.",
     "Character select...": "Seleção de personagem...",
+    "Character select: the fighters come from the launcher, nothing to pick in the game...":
+        "Seleção de personagem: os lutadores vêm do launcher, não há nada para escolher no jogo...",
     "The game is starting...": "O jogo está iniciando...",
     "Fight!": "Fight!",
     "Loading the fight...": "Carregando a luta...",
@@ -2325,6 +2329,10 @@ MESSAGES = {
     "a while).":
         "Rank parecido e boa conexão, estrito: até 150 pontos de diferença (pode demorar).",
     "Similar rank and a good connection.": "Rank parecido e boa conexão.",
+    "You play {fighter}, costume {n}: chosen here, not in the game.":
+        "Você joga com {fighter}, roupa {n}: escolhidos aqui, não no jogo.",
+    "You play a random fighter: chosen here, not in the game.":
+        "Você joga com um lutador aleatório: escolhido aqui, não no jogo.",
     "The opponent with the lowest ping first.": "Primeiro o oponente com o menor ping.",
     "{ranked} in the ranked queue  ·  {quick} in quick match": "{ranked} na fila Ranked  ·  {quick} no Quick Match",
     "Character select": "Seleção de personagem",

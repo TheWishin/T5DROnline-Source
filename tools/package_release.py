@@ -69,6 +69,7 @@ import datetime
 import fnmatch
 import glob
 import hashlib
+import io
 import json
 import os
 import re
@@ -77,6 +78,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -544,7 +546,96 @@ def add_llvm(stage, llvm):
     log(f"  llvm: {mb(dir_size(dst))} (clang resource headers {ver})")
 
 
-def add_prebuilt_host(stage, clang, jobs, version="0.0.0-dev", sse2=True):
+# The runtime of a published release, for the releases after it that change nothing it is built from. A rebuilt
+# t5dr.exe is another file, so it means another build ID: every player has to run BUILD GAME again and cannot play
+# with anyone on the release before (docs/RELEASING.md "Keeping the runtime").
+KEPT_RUNTIME = {
+    "version": "1.2.6",
+    "url": "https://github.com/TheWishin/T5DROnline/releases/download/v1.2.6/T5DR-Online-1.2.6.zip",
+    "inputs": "e1dd42ff6ee020a8eff08157b0265f99b30104090f31388acaa24ea200124ef4",
+    "code_id": "313b028b1615679a",
+    "files": {
+        "runtime/t5dr.exe": "43042af78c847405d08bd9648ad64ab67c589f43e2fc9decc52ab19031f1770e",
+        "runtime/t5dr.lib": "88317aef73637ff674c06e3ccbfd92d75a66345d284c617f7846f53f2311d4d7",
+        "runtime/sse2/t5dr.exe": "ba97f9f565a89d17465ada1df05d83514e6be674f77dc7aaf05dd688bb5bc44a",
+        "runtime/sse2/t5dr.lib": "88317aef73637ff674c06e3ccbfd92d75a66345d284c617f7846f53f2311d4d7",
+    },
+}
+
+
+def runtime_inputs(stage):
+    """A hash of every file the runtime is compiled from, line endings aside: the same for the folder being staged and
+    for an unzipped release. What trim_stage() removes is left out; it cannot change unnoticed, because
+    deps/ps3recomp/.t5dr-vendored.json names the pinned commit and the digest of the patch series."""
+    files = [os.path.join(stage, "CMakeLists.txt")]
+    for top in ("src", os.path.join("deps", "ps3recomp")):
+        for folder, _, names in os.walk(os.path.join(stage, top)):
+            files += [os.path.join(folder, n) for n in names if not n.endswith(".pyc")]
+    h = hashlib.sha256()
+    for rel, path in sorted((os.path.relpath(f, stage).replace(os.sep, "/"), f) for f in files):
+        if trim_reason(rel):
+            continue
+        with open(path, "rb") as f:
+            h.update(f"{rel}\0{hashlib.sha256(f.read().replace(bytes((13, 10)), bytes((10,)))).hexdigest()}\n".encode())
+    return h.hexdigest()
+
+
+class WebFile(io.RawIOBase):
+    """A file on a web server that answers range requests, so that zipfile reads only what it needs."""
+
+    def __init__(self, url, opener=urllib.request.urlopen):
+        self.open, self.pos = opener, 0
+        with self.open(urllib.request.Request(url, headers={"Range": "bytes=0-0"}), timeout=60) as r:
+            self.url, self.size = r.geturl(), int(r.headers["Content-Range"].rsplit("/", 1)[1])
+
+    def seekable(self):
+        return True
+
+    def readable(self):
+        return True
+
+    def tell(self):
+        return self.pos
+
+    def seek(self, offset, whence=0):
+        self.pos = offset + (0, self.pos, self.size)[whence]
+        return self.pos
+
+    def readinto(self, buf):
+        n = min(len(buf), self.size - self.pos)
+        if n <= 0:
+            return 0
+        req = urllib.request.Request(self.url, headers={"Range": f"bytes={self.pos}-{self.pos + n - 1}"})
+        with self.open(req, timeout=120) as r:
+            data = r.read(n)
+        buf[:len(data)] = data
+        self.pos += len(data)
+        return len(data)
+
+
+def keep_runtime(stage, source=None):
+    """Put the runtime of KEPT_RUNTIME["version"] into the stage, read from its published zip (or from `source`, a
+    local copy; environment variable T5DR_RUNTIME_ZIP). Every file must have its pinned SHA-256."""
+    kept, source = KEPT_RUNTIME, source or os.environ.get("T5DR_RUNTIME_ZIP")
+    root = f"T5DR-Online-{kept['version']}/"
+    data = {}
+    try:
+        with zipfile.ZipFile(source or io.BufferedReader(WebFile(kept["url"]), 1 << 20)) as z:
+            for rel in kept["files"]:
+                data[rel] = z.read(root + rel)
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as e:
+        fail(f"cannot read the runtime of {kept['version']} from {source or kept['url']}: {e}")
+    for rel, want in kept["files"].items():
+        if hashlib.sha256(data[rel]).hexdigest() != want:
+            fail(f"{rel} from {source or kept['url']} is not the published file (another SHA-256)")
+        path = os.path.join(stage, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data[rel])
+    log(f"  runtime/: the files of {kept['version']} (nothing they are built from has changed; same build ID)")
+
+
+def add_prebuilt_host(stage, clang, jobs, version="0.0.0-dev", sse2=True, rebuild=False):
     """runtime/t5dr.exe + t5dr.lib: ps3recomp's runtime without any game code (CMake
     -DT5DR_GAME_DLL=ON), built from exactly the sources staged above, static C runtime
     (no Visual C++ redistributable needed). The player's PC then compiles only the
@@ -552,7 +643,11 @@ def add_prebuilt_host(stage, clang, jobs, version="0.0.0-dev", sse2=True):
 
     sse2 (docs/SSE2_BASELINE.md "Shipping it"): also runtime/sse2/t5dr.exe + t5dr.lib, the same runtime built with
     -DT5DR_X86_BASELINE=ON for processors without SSE4.1; BUILD GAME picks it there (build_game.choose_runtime).
-    Same file name: the game DLL imports from "t5dr.exe". The normal runtime is built exactly as without it."""
+    Same file name: the game DLL imports from "t5dr.exe". The normal runtime is built exactly as without it.
+
+    When nothing it is built from has changed since KEPT_RUNTIME's release, that release's files are used instead."""
+    if sse2 and not rebuild and runtime_inputs(stage) == KEPT_RUNTIME["inputs"]:
+        return keep_runtime(stage)
     build_host(stage, clang, jobs, version, baseline=False)
     if sse2:
         build_host(stage, clang, jobs, version, baseline=True)
@@ -686,14 +781,22 @@ def default_stub_compiler():
 
 
 # Launcher stub variants for the antivirus experiments (docs/RELEASING.md "The launcher stub"). The default,
-# 'current', is the build that was sent to VirusTotal; the others change one thing at a time:
-#   plain      current + no PATH fallback + a CodeView debug entry (PDB name only, like ordinary programs)
-#              + an icon whose small sizes are bitmaps (the resource section stops looking packed)
+# 'checked', is not built: it is launcher/stub/T5DR Online.exe, one 'current' build that no scanner on VirusTotal
+# flags. Every release ships that same file, so it stays known and cleared. Any new build is a new, unknown file
+# that a scanner's model may guess wrong about. The others are built from source, for comparing:
+#   current    runs only the Python in its own folder, an icon of uncompressed bitmaps (a PNG icon makes the
+#              resource section look like packed code)
+#   classic    the default up to 1.2.6: a PNG icon, and a pythonw.exe from PATH when the folder has none
+#   plain      current + a CodeView debug entry (PDB name only, like ordinary programs)
 #   dynamic    plain + the dynamic C runtime (imports like pythonw.exe; vcruntime140.dll ships beside the exe)
 #   inprocess  plain + no child process: python312.dll is loaded into the stub and Py_Main is called, as
 #              pythonw.exe does itself (needs the import library of the CPython that is bundled)
 STUB_VARIANTS = {
-    "current": {"icon": "t5dr.ico", "defines": [], "crt": "/MT", "debug": False, "python": False,
+    "checked": {"icon": "t5dr_bmp.ico", "defines": ["T5DR_STUB_NO_PATH_FALLBACK"], "crt": "/MT", "debug": False,
+                "python": False, "vcruntime": False},
+    "current": {"icon": "t5dr_bmp.ico", "defines": ["T5DR_STUB_NO_PATH_FALLBACK"], "crt": "/MT", "debug": False,
+                "python": False, "vcruntime": False},
+    "classic": {"icon": "t5dr.ico", "defines": [], "crt": "/MT", "debug": False, "python": False,
                 "vcruntime": False},
     "plain": {"icon": "t5dr_bmp.ico", "defines": ["T5DR_STUB_NO_PATH_FALLBACK"], "crt": "/MT", "debug": True,
               "python": False, "vcruntime": False},
@@ -705,9 +808,9 @@ STUB_VARIANTS = {
 
 
 def default_stub_variant():
-    """--stub-variant's default: the environment variable T5DR_STUB_VARIANT, else current."""
+    """--stub-variant's default: the environment variable T5DR_STUB_VARIANT, else checked."""
     v = os.environ.get("T5DR_STUB_VARIANT", "").strip().lower()
-    return v if v in STUB_VARIANTS else "current"
+    return v if v in STUB_VARIANTS else "checked"
 
 
 
@@ -732,6 +835,41 @@ def find_msvc_tools(pre):
     return cl, link, rc, ver
 
 
+# The starter in every release: a 'current' build of 2026-12-29 (MSVC 14.44.35207), 0 of 70 scanners on VirusTotal.
+# To change it, see docs/RELEASING.md "The checked starter".
+CHECKED_STUB = os.path.join(ROOT, "launcher", "stub", "T5DR Online.exe")
+CHECKED_STUB_SHA256 = "54ce0701cc146a7610aeb56a1e6752bb725d64cc5dea21637aada61509d7dfda"
+CHECKED_STUB_SOURCE = "d44ab5d10d02f8e5756a457b5e69eef2cad1fc31f8c6c15e1acd146aba33dd8d"      # stub_source() when it was built
+
+
+def stub_source(variant="checked"):
+    """A hash of what the starter is made from: source, manifest, icon, properties and options."""
+    spec, h = STUB_VARIANTS[variant], hashlib.sha256()
+    for name in ("t5dr_stub.c", "t5dr_stub.manifest", spec["icon"]):
+        with open(os.path.join(ROOT, "launcher", "stub", name), "rb") as f:
+            data = f.read()
+        h.update(data if name.endswith(".ico") else data.replace(b"\r\n", b"\n"))
+    h.update((STUB_RC + json.dumps(spec, sort_keys=True)).encode("utf-8"))
+    return h.hexdigest()
+
+
+def checked_stub_problem():
+    """Why launcher/stub/T5DR Online.exe must not be shipped, or None."""
+    if not os.path.isfile(CHECKED_STUB):
+        return f"{CHECKED_STUB} is missing"
+    if sha256_file(CHECKED_STUB) != CHECKED_STUB_SHA256:
+        return f"{CHECKED_STUB} is not the checked file (another SHA-256)"
+    if stub_source() != CHECKED_STUB_SOURCE:
+        return "the starter's source, icon, manifest or properties changed after the checked file was built"
+    return None
+
+
+def stub_facts(stage):
+    """What release.json says about the unsigned starter: its SHA-256, to look it up on VirusTotal."""
+    exe = os.path.join(stage, "T5DR Online.exe")
+    return {"stub_sha256": sha256_file(exe) if os.path.isfile(exe) else None}
+
+
 def build_stub(stage, clang, version="0.0.0", compiler=None, variant=None):
     """T5DR Online.exe from launcher/stub/t5dr_stub.c: an ordinary Windows application (static
     C runtime, version information, icon, manifest).
@@ -749,6 +887,13 @@ def build_stub(stage, clang, version="0.0.0", compiler=None, variant=None):
     spec = STUB_VARIANTS[variant]
     src = os.path.join(ROOT, "launcher", "stub", "t5dr_stub.c")
     out = os.path.join(stage, "T5DR Online.exe")
+    if variant == "checked":
+        problem = checked_stub_problem()
+        if problem:
+            fail(f"T5DR Online.exe: {problem}. See docs/RELEASING.md, \"The checked starter\".")
+        shutil.copyfile(CHECKED_STUB, out)
+        log(f"  T5DR Online.exe: {os.path.getsize(out):,} bytes, the checked file (SHA-256 {CHECKED_STUB_SHA256})")
+        return "the checked file"
     pre = msvc_prefix()
     used = None
     if pre is not None:
@@ -793,7 +938,7 @@ def build_stub(stage, clang, version="0.0.0", compiler=None, variant=None):
                             fail(f"--stub-variant inprocess needs {pylib} (the import library of this Python)")
                         libs = f' /DELAYLOAD:python312.dll delayimp.lib "{pylib}"'
                     dbg = " /DEBUG /PDBALTPATH:t5dr_stub.pdb /OPT:REF /OPT:ICF" if spec["debug"] else ""
-                    cmd = (f'{pre}"{rcexe}" /nologo /fo "{res}" "{rc}" && '
+                    cmd = (f'{pre}"{rcexe}" /nologo /c65001 /l 0x409 /fo "{res}" "{rc}" && '
                            f'"{cl}" /nologo /c /O2 {spec["crt"]} /GS /guard:cf /W3{defs} "{src}" /Fo"{obj}" && '
                            f'"{link}" /nologo /OUT:"{built}" /SUBSYSTEM:WINDOWS /MANIFEST:NO /INCREMENTAL:NO '
                            f'/DYNAMICBASE /NXCOMPAT /GUARD:CF /RELEASE{dbg} "{obj}" "{res}" kernel32.lib user32.lib{libs}')
@@ -1421,6 +1566,9 @@ def main():
     ap.add_argument("--llvm", help="LLVM folder (bin/clang-cl.exe, bin/lld-link.exe, lib/clang/N/include) to ship "
                                    "in toolchain/llvm and to compile the runtime and the stub with "
                                    "(tools/fetch_llvm.py gets the pinned one)")
+    ap.add_argument("--rebuild-runtime", action="store_true",
+                    help="compile the runtime even when an earlier release's can be kept (new build ID: every player "
+                         "has to run BUILD GAME again)")
     ap.add_argument("--prebuilt-host", action="store_true",
                     help="ship the runtime precompiled (runtime/t5dr.exe); players then need no Visual Studio "
                          "(use together with --llvm)")
@@ -1441,9 +1589,9 @@ def main():
                          "with a warning when this PC has no MSVC tools), clang = clang-cl. Default: the "
                          "environment variable T5DR_STUB_COMPILER, else msvc")
     ap.add_argument("--stub-variant", choices=sorted(STUB_VARIANTS), default=default_stub_variant(),
-                    help="antivirus experiments with T5DR Online.exe (see STUB_VARIANTS in this file and "
-                         "docs/RELEASING.md): current (default), plain, dynamic, inprocess. Default: the "
-                         "environment variable T5DR_STUB_VARIANT, else current")
+                    help="T5DR Online.exe (see STUB_VARIANTS in this file and docs/RELEASING.md): checked (default: the "
+                         "file no scanner flags), or built from source for comparing: current, classic, plain, "
+                         "dynamic, inprocess. Default: the environment variable T5DR_STUB_VARIANT, else checked")
     ap.add_argument("--sign-stage", choices=("prepare", "finish"),
                     help="code signing in two halves: 'prepare' builds and stages, runs the checks and copies the "
                          "files to sign to <out>/to-sign/ (no zip); 'finish' (needs --signed-dir) installs the "
@@ -1524,7 +1672,7 @@ def main():
         if a.llvm:
             add_llvm(stage, a.llvm)
         if a.prebuilt_host:
-            add_prebuilt_host(stage, clang, a.jobs, version)
+            add_prebuilt_host(stage, clang, a.jobs, version, rebuild=a.rebuild_runtime)
         if a.macos:
             add_macos_files(stage)                 # hook slots + T5DR Online.command (no Windows starter)
             stub = None
@@ -1542,7 +1690,9 @@ def main():
                 "ps3recomp": build_game.PS3RECOMP_COMMIT, "patches": patches, "game": build_game.GAME_NAME,
                 "commit": source_commit(), "built": build_time(),
                 "llvm": clang[1] if a.llvm else None, "python": py_ver, "prebuilt_host": bool(a.prebuilt_host),
-                "stub_compiler": stub, "stub_variant": a.stub_variant, "signed": []}
+                "stub_compiler": stub, "stub_variant": a.stub_variant, **stub_facts(stage), "signed": []}
+        if info["code_id"] == KEPT_RUNTIME["code_id"]:
+            log(f"  the build ID is the one of {KEPT_RUNTIME['version']}: nobody has to run BUILD GAME again")
         if a.macos:   # build_game.mac_package_online() reads macos_online (the launcher passes no --macos-online)
             info.update(platform="macos", macos_online=not a.macos_no_online, stub_variant=None)
         with open(release_json, "w") as f:

@@ -34,9 +34,11 @@ import package_release as P  # noqa: E402
 import pe_features  # noqa: E402
 
 DIFFERS = {
-    "current": "the default build: static C runtime, PNG icon, no debug entry, falls back to a pythonw.exe on PATH, "
-               "starts python\\pythonw.exe as a child process",
-    "plain": "current + never uses a PATH python + CodeView debug entry (name only) + bitmap icon frames",
+    "checked": "the default: launcher\\stub\\T5DR Online.exe, a 'current' build that VirusTotal has cleared",
+    "current": "built from source now: static C runtime, bitmap icon, no debug entry, starts python\\pythonw.exe as a "
+               "child process and no other Python",
+    "classic": "the default up to 1.2.6: PNG icon, falls back to a pythonw.exe on PATH",
+    "plain": "current + CodeView debug entry (name only)",
     "dynamic": "plain + dynamic C runtime (imports vcruntime140.dll and the Windows UCRT like pythonw.exe; "
                "vcruntime140.dll must sit beside the exe)",
     "inprocess": "plain + no child process: loads python\\python312.dll and calls Py_Main (imports like pythonw.exe)",

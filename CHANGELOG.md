@@ -3,6 +3,25 @@
 All notable changes, newest first. The project is a test release. Short commit hashes are in parentheses. The state of each
 part is in the README's status table.
 
+## v1.2.7 (2026-12-30)
+
+A small release: only the starter changes. The game, online play and the launcher are the same as in 1.2.6. Players on
+1.2.6 and 1.2.7 can play each other, and the game does not need to be built again.
+
+### Fixed from your problem reports
+- **Virus scanners took the starter for something bad.** Google, Ikarus and Microsoft guessed wrong about
+  `T5DR Online.exe` in 1.2.6. The new starter has a plain icon instead of a compressed one and runs only the Python in
+  its own folder. When we checked it on VirusTotal, no scanner flagged it (0 of 70). Later releases keep this same file.
+
+### Launcher
+- **RecompLauncher** starts the T5DR launcher directly, so it still sees when you stop playing.
+
+### Technical
+- The release tool ships the checked starter from `launcher/stub` instead of building a new one, and
+  `release.json` lists its SHA-256 (`stub_sha256`).
+- Nothing the runtime is built from changed since 1.2.6, so the release ships the runtime of 1.2.6, byte for byte. The
+  build ID and CODE_VERSION stay the same.
+
 ## v1.2.6 (2026-12-29)
 
 ### Fixed from your problem reports

@@ -118,7 +118,7 @@ class Protocol(unittest.TestCase):
             folder.mkdir(parents=True)
             self.env[key] = str(folder)
         self.data.mkdir()
-        self.env.update(RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(self.data),
+        self.env.update(OPENRECOMP_TESTING="1", RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(self.data),
                         PATH=os.path.join(os.environ["SystemRoot"], "System32") if os.name == "nt" else "",
                         T5_PAD_NAV="0", T5_COEXIST_CHECK="0", T5_FW_CHECK="0", T5_NOTIFY="0", T5_DISCORD="0",
                         T5_PORTMAP="0", PS3_AUDIO_MUTE="1", PS3_WINDOW_BACKGROUND="1")
@@ -148,6 +148,51 @@ class Protocol(unittest.TestCase):
 
     def expand(self, text):
         return text.replace("{install}", str(self.root)).replace("{data}", str(self.data))
+
+    def start_command(self):
+        start = self.manifest["start"]
+        return [self.root / start["program"][0], *(self.expand(arg) for arg in start["args"])]
+
+    def test_play_tracks_the_launcher_process_and_exit_status(self):
+        self.manifest = read(SOURCE / MANIFEST)
+        exe, *args = self.start_command()
+        self.assertEqual(exe, self.root / "python/pythonw.exe")
+        exe.parent.mkdir(parents=True)
+        # In a source checkout use the test interpreter with a tiny launcher.
+        # The packaged drill below uses the bundled pythonw and the real script.
+        put(self.root / "launcher/t5dr_launcher.pyw", b"""
+import json, os, sys
+from pathlib import Path
+assert os.environ["RECOMPLAUNCHER"] == "1"
+data = Path(os.environ["RECOMPLAUNCHER_DATA"])
+(data / "seen.json").write_text(json.dumps([os.getpid(), sys.argv[1:]]))
+sys.exit(37)
+""")
+        extra = ["--screenshots", str(self.data / "test shots"), ""]
+        # A Windows venv's python.exe is itself a launcher with its own PID.
+        python = getattr(sys, "_base_executable", sys.executable)
+        with subprocess.Popen([python, *args, *extra], env=self.env, cwd=exe.parent) as p:
+            try:
+                self.assertEqual(p.wait(timeout=30), 37)
+            finally:
+                if p.poll() is None:
+                    p.kill()
+            self.assertEqual(read(self.data / "seen.json"), [p.pid, extra])
+        self.assertEqual(self.snapshot(), self.before)
+
+    def test_release_checks_the_managed_entry_point(self):
+        smoke = load_tool("smoke_release")
+        self.root.mkdir()
+        load_tool("package_release").add_recomplauncher(self.root, "9.9.9")
+        with mock.patch.object(smoke, "results", []), mock.patch("builtins.print"):
+            smoke.check_recomplauncher(self.root, "9.9.9")
+            self.assertIn(("RecompLauncher: Play", True), smoke.results)
+            self.assertTrue(all(ok for _, ok in smoke.results), smoke.results)
+            manifest = read(self.root / MANIFEST)
+            manifest["start"] = {"program": ["T5DR Online.exe"], "opens": "launcher"}
+            put(self.root / MANIFEST, json.dumps(manifest).encode())
+            smoke.check_recomplauncher(self.root, "9.9.9")
+            self.assertIn(("RecompLauncher: Play", False), smoke.results)
 
     def start_prepare(self, cancel=False, retained=False):
         step = self.manifest["prepare"]
@@ -413,10 +458,10 @@ else:
             self.assertEqual(self.prepare(retained=True), "progress 1 Already built")
 
     def check_start(self):
-        exe = self.root / self.manifest["start"]["program"][0]
+        cmd = self.start_command()
         shots = self.data / "shots"
         for args in (["--update"], ["--screenshots", shots]):
-            p = subprocess.run([exe, *args], env=self.env, cwd=exe.parent, timeout=180)
+            p = subprocess.run([*cmd, *args], env=self.env, cwd=cmd[0].parent, timeout=180)
             self.assertEqual(p.returncode, 0)
         self.assertIn("play", read(shots / "tabs.json")["tabs"])
         self.assertTrue((shots / "launcher_play.png").is_file())

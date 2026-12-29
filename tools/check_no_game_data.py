@@ -57,6 +57,9 @@ ALLOW = {
     # The same pictures with the small sizes as bitmaps instead of PNG (tools/make_stub_icon.py), for the
     # stub variants: a PNG is compressed data and makes the resource section look packed.
     "launcher/stub/t5dr_bmp.ico",
+    # Our own starter, built from t5dr_stub.c beside it: the one file every release ships, because a new build is
+    # unknown to virus scanners. tools/package_release.py and tests/test_av_tools.py pin its SHA-256.
+    "launcher/stub/T5DR Online.exe",
 }
 
 # Exact old file versions (git blob ids) exempt from the binary check, for --history: our own sources

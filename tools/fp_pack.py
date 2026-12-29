@@ -63,7 +63,7 @@ Release:     {release}
 Source:      https://github.com/TheWishin/T5DROnline-Source  (MIT license)
 
 What it is: T5DR Online is an open source Windows port of a PlayStation 3 fighting game, with online play.
-"T5DR Online.exe" is a small starter (about 120 KB, built with Microsoft Visual C++ from
+"T5DR Online.exe" is a small starter (about 200 KB, built with Microsoft Visual C++ from
 launcher/stub/t5dr_stub.c). It has one job: start python\\pythonw.exe with launcher\\t5dr_launcher.pyw from its
 own folder. The starter itself makes no network connection, writes no file and changes no setting. The zip
 holds the launcher (Python and tkinter, with a private copy of CPython {python}), the game runtime

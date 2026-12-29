@@ -222,7 +222,7 @@ LLVM 23.1.3, or use `tools/fetch_llvm.py` to get exactly that.)
 | zip / unpacked | 16.3 MB / 46.7 MB | 90.0 MB / 250.0 MB |
 | BUILD GAME on this PC | 120 s (below-normal priority, other agents busy; before main's 0002-0007) | 90 s |
 
-Contents (recommended layout): `T5DR Online.exe` (124 KB starter, our C, built with
+Contents (recommended layout): `T5DR Online.exe` (208 KB starter, our C, built with
 MSVC or clang-cl, kernel32/user32 only; icon, version info, manifest), `launcher/`, `tools/`, `patches/`,
 `CMakeLists.txt`, `deps/ps3recomp/` (MIT; pinned commit + our patches; only
 `include libs runtime third_party`, of its top-level `tools/` only the 15

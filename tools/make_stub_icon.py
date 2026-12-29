@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Make launcher/stub/t5dr_bmp.ico from launcher/stub/t5dr.ico: the usual icon layout of a Windows
-program -- small sizes as uncompressed bitmaps, the 256x256 image as PNG.
+"""Make launcher/stub/t5dr_bmp.ico from launcher/stub/t5dr.ico: every size as an uncompressed bitmap.
 
     python tools/make_stub_icon.py            (needs Pillow; run once, the result is committed)
 
 t5dr.ico holds seven PNG images. A PNG is compressed data, so the resource section of the stub
 (T5DR Online.exe) measures an entropy of 7.7 of 8, which looks like packed code to a scanner's model.
-The bitmap frames bring it down to the range of ordinary programs. Same pictures, no resampling.
+The bitmap frames bring it down to the range of ordinary programs (3.0, like the starter of Tekken 4
+Online, which no scanner flags). Same pictures, no resampling. The 256x256 image is left out: as a bitmap
+it would be 270 KB, more than the whole starter, and as PNG it is compressed data again.
 """
 import io
 import os
@@ -14,7 +15,7 @@ import struct
 import sys
 
 HERE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "launcher", "stub")
-KEEP_BMP = (16, 24, 32, 48, 64)      # 128 is left out: Windows scales the 256 image for it
+KEEP_BMP = (16, 24, 32, 48, 64, 128)
 
 
 def dib(img):
@@ -41,9 +42,7 @@ def main():
         w, h, _, _, _, _, size, off = struct.unpack_from("<BBBBHHII", src, 6 + 16 * i)
         w, h = w or 256, h or 256
         blob = src[off:off + size]
-        if w == 256:
-            frames.append((w, h, blob))                  # the PNG as it is
-        elif w in KEEP_BMP:
+        if w in KEEP_BMP:
             frames.append((w, h, dib(Image.open(io.BytesIO(blob)))))
     frames.sort(key=lambda f: f[0])
     out = struct.pack("<HHH", 0, 1, len(frames))

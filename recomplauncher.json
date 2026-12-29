@@ -1,4 +1,5 @@
 {
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "T5DR Online",
   "repo": "TheWishin/T5DROnline",
@@ -34,7 +35,8 @@
     ]
   },
   "start": {
-    "program": ["T5DR Online.exe"],
+    "program": ["python/pythonw.exe"],
+    "args": ["-B", "-X", "utf8", "{install}/launcher/t5dr_launcher.pyw"],
     "opens": "launcher"
   },
   "saves": [

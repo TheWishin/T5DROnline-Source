@@ -6,8 +6,8 @@ launcher's own lobby.
 
 <!-- RELEASE LINE: the version and date in the next two lines change with every release, when it is tagged
 (docs/RELEASING.md "Cutting a release", step 2); the same lines are in docs/README.de.md. -->
-**Release 1.2.6 (2026-12-29).** Windows
-`T5DR-Online-1.2.6.zip`. [Published releases](https://github.com/TheWishin/T5DROnline/releases)
+**Release 1.2.7 (2026-12-30).** Windows
+`T5DR-Online-1.2.7.zip`. [Published releases](https://github.com/TheWishin/T5DROnline/releases)
 
 **Community Discord:** https://discord.gg/4DwDHAkk2x -- questions, matches, feedback.
 
@@ -50,7 +50,7 @@ page. The T5DR launcher keeps working, and both can use the same T5DR install.
 Be online in one launcher at a time. Community for both:
 the OpenRecomp-FGC Discord.
 
-## Status (1.2.6)
+## Status (1.2.7)
 
 Set up [two players on one PC](#two-players-on-one-pc), choose Xbox vibration
 or turn on classic Tekken 5 stages for offline Arcade. The replay viewer

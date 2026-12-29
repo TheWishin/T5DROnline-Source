@@ -364,54 +364,85 @@ Both stop after the build (an artifact when the storage has room). A missing CHA
 
 ## The launcher stub: MSVC or clang-cl
 
-`T5DR Online.exe` (123 KB) is built by `tools/package_release.py`. Two compilers can build it:
+A release ships a finished starter (next section). For a new one, `tools/package_release.py --stub-variant current`
+builds `T5DR Online.exe` (208 KB). Two compilers can build it:
 
 - **MSVC** (the default): `cl.exe` and `link.exe` with `/O2 /MT /GS /guard:cf` and
   `/DYNAMICBASE /NXCOMPAT /GUARD:CF /RELEASE`, the same icon, version info and manifest.
   This is the file Microsoft's own tools make. Some machine-learning scanners like it better.
-- **clang-cl**: the build of 1.0.0.
+- **clang-cl**: the build of 1.0.0. Do not use it for a release: 12 of 70 scanners flag it.
 
-The two give different files, so the scanners can judge them differently. Pick by the VirusTotal result
-of the zip:
+`--stub-compiler clang` (or the environment variable, the repository variable or the workflow input of that name)
+switches the compiler of a built variant. It does nothing to the checked file. The zip's `release.json` says what was
+used (`stub_compiler`). If MSVC is not found, the build warns and uses clang-cl.
 
-| VirusTotal result for the MSVC stub | What to do |
+### The checked starter
+
+Since 1.2.7 a release does not build the starter. It ships `launcher/stub/T5DR Online.exe`, one build that no
+scanner on VirusTotal flags, and every release ships that same file. A new build is a new, unknown file each time,
+and Microsoft's model guesses wrong about many of them, even about an empty program:
+
+| Uploaded on 2026-12-29 | VirusTotal |
 |---|---|
-| Clean | Nothing. MSVC is the default. |
-| Still flagged by ML engines | Try clang-cl (below), upload that zip, keep whichever is cleaner. Then report the rest (see "Reporting false positives"). |
+| Starter of 1.2.5 (PNG icon, runs a Python from PATH) | 2 of 67: Google, Ikarus "Krypt" (looks packed) |
+| Starter of 1.2.6 (the same, and it waits under RecompLauncher) | 3 of 69: also Microsoft "Wacatac.C!ml" |
+| **The checked file: icon of bitmaps, only its own Python, nothing to wait for** | **0 of 70** |
+| The same with `/Brepro` and version 1.0.0 | 1 of 70: Microsoft |
+| `dynamic` | 1 of 69: Microsoft |
+| `inprocess` | 2 of 69: Microsoft, Malwarebytes |
+| Built with clang-cl | 12 of 70 |
+| A program that only shows the message "Hello." | 1 of 70: Microsoft |
 
-How to switch:
+`package_release.py` compares the file with its pinned SHA-256 and compares the source, icon, manifest and
+properties with the ones it was built from. When one of them changes, the release build stops. `release.json` in the
+zip has the file's SHA-256 (`stub_sha256`): `https://www.virustotal.com/gui/file/<stub_sha256>` shows today's result.
 
-- **Release workflow:** GitHub -> T5DROnline-Dev -> Settings -> Secrets and variables -> Actions ->
-  **Variables** -> **New repository variable**: name `T5DR_STUB_COMPILER`, value `clang` (or `msvc`).
-  Set it before you push the tag. Delete the variable to go back to the default.
-- **Dry run:** Actions -> Release -> Run workflow -> **stub_compiler** = `clang` or `msvc`.
-- **On this PC:** `python tools/package_release.py ... --stub-compiler clang`, or set the
-  environment variable `T5DR_STUB_COMPILER`.
+To replace the file (only when the starter itself has to change):
 
-The zip's `release.json` says which compiler was used (`stub_compiler`). If MSVC is not found,
-the build warns and uses clang-cl. On the runner MSVC is always there.
+1. Change the source, then `python tools/stub_variants.py --out DIR --release-folder <a built release folder>
+   --version <this release> --variants current`.
+2. Upload `DIR/v0-current.exe` to VirusTotal. Flagged by one model? Report it as a false positive (below), or build
+   once more: the build time is part of the file, and the models' guesses change with it.
+3. Copy the clean file to `launcher/stub/T5DR Online.exe`, and set `CHECKED_STUB_SHA256` and `CHECKED_STUB_SOURCE`
+   (`stub_source()`) in `tools/package_release.py`. `tests/test_av_tools.py` checks all three.
+
+`recomplauncher.json` starts `python/pythonw.exe` with the launcher itself, so RecompLauncher still sees when the
+player stops playing.
+
+### Keeping the runtime
+
+The build ID contains a hash of `runtime/t5dr.exe` and `runtime/sse2/t5dr.exe`. Compiled again, even from the same
+sources, they are other files: every player would have to run BUILD GAME again and could not play anyone on the release
+before. So `package_release.py` compares everything the runtime is compiled from (`CMakeLists.txt`, `src/`, ps3recomp
+with our patches) with `KEPT_RUNTIME["inputs"]`. When it is the same, the release gets the four runtime files of the
+published release named there, read from its zip on GitHub and checked against their pinned SHA-256. When anything
+differs, both runtimes are built as before and the release has a new build ID.
+
+- A local copy of that zip instead of the download: `T5DR_RUNTIME_ZIP=<path>`.
+- Build them although nothing changed: `--rebuild-runtime` (a new build ID).
+- After a release with a new runtime is published, set `KEPT_RUNTIME` to it: `version`, `url`, `code_id` (its
+  `release.json`), the SHA-256 of the four files, and `inputs` =
+  `python -c "import sys; sys.path.insert(0, 'tools'); import package_release as p; print(p.runtime_inputs(sys.argv[1]))" <the unzipped release>`.
 
 ### Variants of the starter for the antivirus tests
 
-Two machine-learning scanners (Trapmine, Webroot) guessed wrong about the 1.0.0 starter. The default
-build stays as it is until the VirusTotal result of the MSVC build is in. Meanwhile there are three
-variants, each one changes a small thing. `python tools/stub_variants.py --out DIR --release-folder <a
-built release folder>` builds all four, tests each, and writes `DIR/v0-current.exe` ... `DIR/v3-inprocess.exe`
-and `DIR/variants.md` (size, SHA-256, what differs, test results). Upload them to VirusTotal one by one
-and compare.
+`python tools/stub_variants.py --out DIR --release-folder <a built release folder>` builds all variants, tests each,
+and writes `DIR/v0-current.exe` ... and `DIR/variants.md` (size, SHA-256, what differs, test results). Upload them to
+VirusTotal one by one and compare.
 
 | Variant | What differs from the one above it | Size | What it costs to adopt |
 |---|---|---|---|
-| `current` (default) | MSVC, static C runtime, PNG icon, no debug entry, starts `python\pythonw.exe` as a child process, falls back to a `pythonw.exe` on PATH | 124 KB | nothing |
-| `plain` | never runs a PATH python, a CodeView debug entry (a PDB name only), the small icon sizes as bitmaps | 143 KB | nothing (the bitmap icon is `launcher/stub/t5dr_bmp.ico`, made by `tools/make_stub_icon.py`) |
+| `classic` (the default up to 1.2.6) | MSVC, static C runtime, PNG icon, no debug entry, starts `python\pythonw.exe` as a child process, falls back to a `pythonw.exe` on PATH | 124 KB | it is flagged |
+| `current` (the checked file is one) | never runs a PATH python, an icon of bitmaps (`launcher/stub/t5dr_bmp.ico`, made by `tools/make_stub_icon.py`) | 208 KB | nothing |
+| `plain` | a CodeView debug entry (a PDB name only) | 208 KB | nothing |
 | `dynamic` | plain + the dynamic C runtime: it imports `vcruntime140.dll` and the Windows UCRT, like `pythonw.exe` does | 52 KB | `vcruntime140.dll` (Microsoft's, signed) beside the exe in the zip; the smoke test must allow it |
 | `inprocess` | plain + no child process: the starter loads `python\python312.dll` and calls `Py_Main`, as `pythonw.exe` does itself. It is then the launcher's process | 147 KB | the launcher process is `T5DR Online.exe`, not `pythonw.exe`: the update busy-check in `launcher/updater.py` and `launcher_processes()` in `tools/smoke_release.py` must look for the starter too; the build needs the import library of the bundled Python (`libs\python312.lib`) |
 
-Use a variant in a release: repository variable `T5DR_STUB_VARIANT` (`plain`, `dynamic`, `inprocess`,
-or delete it for `current`), the **stub_variant** input of a manual run, or `--stub-variant`.
+Use a variant in a release: repository variable `T5DR_STUB_VARIANT` (`current`, `classic`, `plain`, `dynamic`, `inprocess`,
+or delete it for `checked`), the **stub_variant** input of a manual run, or `--stub-variant`.
 `release.json` records it (`stub_variant`).
 
-What the tests show (Windows 11, all four variants): the launcher gets the same Python as under
+What the tests show (Windows 11, all variants): the launcher gets the same Python as under
 `pythonw.exe` (`sys.executable` is `python\pythonw.exe`, `sys.prefix` and `sys.path` stay inside
 `python\`, a child process and `multiprocessing` start with it, tkinter works); the real launcher renders
 all its tabs; a folder with a name like `Tekken Früh Ł東京` and a 200-character folder work. An install
@@ -426,7 +457,7 @@ versions.
 changes nothing). The first column is the 1.0.0 starter (clang-cl). `pythonw.exe` is CPython 3.12.10's
 own, which is signed.
 
-| Feature | 1.0.0 (clang-cl) | Default (MSVC) | `pythonw.exe` |
+| Feature | 1.0.0 (clang-cl) | 1.2.6 (MSVC, `classic`) | `pythonw.exe` |
 |---|---|---|---|
 | Rich header (the MSVC tools that made it) | none | yes | yes |
 | Header checksum correct (`/RELEASE`) | no | yes | yes |
@@ -441,27 +472,28 @@ own, which is signed.
 | Imports | kernel32 (77) + user32 `MessageBoxW` | the same | `python312.dll!Py_Main`, vcruntime, UCRT |
 | Signature | none | none | Python Software Foundation |
 
-What cannot be fixed on this PC: the file is new with every release (no download history), and it has
-no signature. Both are things ML models weigh, and both change with time and with code signing.
+The starter since 1.2.7 differs from the middle column in one line: the entropy of `.rsrc` is 4.5.
 
-What the starter does: it finds its own folder, checks that `python\pythonw.exe` exists (the default
-build otherwise takes a `pythonw.exe` from PATH), and starts `pythonw.exe launcher\t5dr_launcher.pyw` as a
+What cannot be fixed on this PC: it has no signature, and up to 1.2.6 the file was new with every release (no
+download history). Both are things ML models weigh. Since 1.2.7 the file stays the same, so its history can grow.
+
+What the starter does: it finds its own folder, checks that `python\pythonw.exe` exists (`classic`
+otherwise took a `pythonw.exe` from PATH), and starts `pythonw.exe launcher\t5dr_launcher.pyw` as a
 child process with the folder as working directory. It hides nothing (no hidden window flag, `pythonw.exe`
 is a normal windowed program), makes no network connection, writes no file and changes no setting.
-Two things in it look like a "dropper" to a model: it starts an interpreter with a script path, and it
-has a PATH fallback. Options weighed:
+One thing in it looks like a "dropper" to a model: it starts an interpreter with a script path. Up to 1.2.6 it
+also had a PATH fallback. Options weighed:
 
 | Option | For | Against |
 |---|---|---|
 | Child process (default) | Simple. `pythonw.exe` stays the launcher's process, as every tool in the repository expects | The classic chain starter -> interpreter -> script in a behavior log |
-| No PATH fallback (`plain`) | A release folder always has its own Python. Removes the one path an outside program could take | none |
+| No PATH fallback (the default since 1.2.7) | A release folder always has its own Python. Removes the one path an outside program could take | none |
 | Dynamic C runtime (`dynamic`) | Imports and size like `pythonw.exe` | One more file in the zip |
 | In the same process (`inprocess`) | No `CreateProcess`. The imports are those of `pythonw.exe` | The process in Task Manager is `T5DR Online.exe`; two small code changes; ties the starter to Python 3.12 |
 | `ShellExecute` instead of `CreateProcess` | none | It is the API droppers use. Not built |
 | Python script inside the exe | none | A big blob in the exe raises the entropy. Not built |
 
-Order to try, after the VirusTotal result for `current`: `plain` first (it costs nothing), then
-`dynamic`, then `inprocess`.
+If the checked file is flagged one day: report it as a false positive first (below).
 
 ### Scanning with the local Windows Defender
 

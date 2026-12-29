@@ -274,8 +274,12 @@ def check_recomplauncher(root, version):
               and manifest["name"] == f"T5DR Online {version}", manifest["name"])
         check("RecompLauncher: Easy Setup", prepare["program"] == ["python/python.exe"]
               and {"{install}/tools/recomp_prepare.py", "--game={input:game}", "--rap={input:rap}",
-                   "--out={install}/native"}.issubset(prepare["args"])
-              and manifest["start"]["program"] == ["T5DR Online.exe"] and manifest["start"]["opens"] == "launcher")
+                   "--out={install}/native"}.issubset(prepare["args"]))
+        # Play must own the launcher's process and exit code. The desktop starter exits immediately.
+        start = manifest["start"]
+        check("RecompLauncher: Play", start["program"] == ["python/pythonw.exe"]
+              and start["args"] == ["-B", "-X", "utf8", "{install}/launcher/t5dr_launcher.pyw"]
+              and start["opens"] == "launcher")
         paths = manifest["saves"] + prepare["done"] + [p["path"] for cfg in manifest["config"] for p in cfg["file"]]
         shipped = [p for p in paths if os.path.exists(p.format(install=root, data=os.path.join(root, "recompdata")))]
         check("RecompLauncher: no player files in zip", not shipped, ", ".join(shipped))

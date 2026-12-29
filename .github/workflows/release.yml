@@ -63,11 +63,11 @@ on:
         type: choice
         options: [default, msvc, clang]
       stub_variant:
-        description: "Antivirus experiment with T5DR Online.exe (docs/RELEASING.md): default = the variable T5DR_STUB_VARIANT, else current."
+        description: "Antivirus experiment with T5DR Online.exe (docs/RELEASING.md): default = the variable T5DR_STUB_VARIANT, else checked."
         required: false
         default: default
         type: choice
-        options: [default, current, plain, dynamic, inprocess]
+        options: [default, checked, current, classic, plain, dynamic, inprocess]
 
 permissions:
   contents: read

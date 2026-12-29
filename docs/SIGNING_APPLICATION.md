@@ -66,7 +66,7 @@ project with a short history may be asked questions. Answer them from sections 2
 > Users: people who own the game and want to play it on Windows, also online against friends.
 > The project is developed in the open. Releases are made only by the maintainer.
 >
-> The signed programs are: `T5DR Online.exe` (a 124 KB starter that opens the launcher) and
+> The signed programs are: `T5DR Online.exe` (a 208 KB starter that opens the launcher) and
 > `runtime/t5dr.exe` (the game runtime). Both are built from the repository by the GitHub Actions
 > workflow described below.
 

@@ -12,8 +12,9 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PROBE_TIMEOUT = 45
-PROBE_STACK_DELAY = 40
+# Only against a hang: a probe takes 5-15 s, on a busy PC with games and compilers beside it more than 45 s.
+PROBE_TIMEOUT = 120
+PROBE_STACK_DELAY = 110
 # Keep the focused entry points useful on their own, but run their normal-font
 # configurations only once during discovery. The matrix covers the remainder.
 NAMED_LAYOUTS = {

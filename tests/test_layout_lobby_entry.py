@@ -13,9 +13,9 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# Only against a hang: a probe takes 5-15 s, on a busy PC with games and compilers beside it more than 45 s.
-PROBE_TIMEOUT = 120
-PROBE_STACK_DELAY = 110
+# Only against a hang: a probe takes 5-20 s, on a busy PC with games and compilers beside it more than 120 s.
+PROBE_TIMEOUT = 600
+PROBE_STACK_DELAY = 590
 # Probes of one test at the same time: 1 unless the caller has processors to spare (parallel_unittest.py).
 LAYOUT_JOBS = max(1, int(os.environ.get("T5_LAYOUT_JOBS") or 1))
 # Keep the focused entry points useful on their own, but run their normal-font

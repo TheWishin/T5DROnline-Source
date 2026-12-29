@@ -492,10 +492,12 @@ the newest game log. A mention of the card alone does not trigger this advice.
 
 Things for the affected player to try (**untested on these Haswell GPUs**):
 
-- Install the latest graphics driver offered for this PC by its maker.
 - Close programs and overlays that use the GPU.
 - In launcher Settings, set **Internal resolution** to **Lowest (0.5x)**.
 - If the PC has another GPU, select it for `t5dr.exe` in Windows Graphics settings.
+
+A newer Intel driver does not help. From 15.40.44.5107 (2021) on, Intel's drivers
+switch DirectX 12 off on these chips (a security fix).
 
 These steps may not resolve the failure. No renderer fix is claimed. The player
 and maintainer still need a startup run on the affected GPU to verify the

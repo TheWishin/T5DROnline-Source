@@ -8,9 +8,10 @@ def N_(text):
 
 HD4400_ADVICE = N_(
     "{gpu} lost the graphics device (exit code 12). "
-    "Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, "
-    "and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe "
-    "in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem "
+    "Close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. "
+    "If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. "
+    "A newer Intel driver does not help: since 2021 Intel's drivers switch DirectX 12 off for this chip. "
+    "These steps may not fix it. If it still fails, click Report a problem "
     "and send the report to the maintainer.")
 
 # Use the selected adapter's own diagnostic, never a stray mention of a model in a crash or dialog.

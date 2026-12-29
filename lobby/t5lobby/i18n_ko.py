@@ -71,8 +71,8 @@ MESSAGES = {
     "{gpu}: graphics device lost": "{gpu}: 그래픽 장치 연결 끊김",
     "Game log: {gpu} was selected and the graphics device was lost.":
         "게임 로그: {gpu}이(가) 선택되었고 그래픽 장치 연결이 끊겼습니다.",
-    "{gpu} lost the graphics device (exit code 12). Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
-        "{gpu}의 그래픽 장치 연결이 끊겼습니다(종료 코드 12). PC 제조사에서 제공하는 최신 그래픽 드라이버를 시도하고, GPU 사용량이 많은 프로그램과 오버레이를 닫은 뒤 내부 해상도를 최저(0.5x)로 선택하세요. 다른 GPU가 있다면 Windows 그래픽 설정에서 t5dr.exe에 사용하도록 선택하세요. 이 방법으로 해결되지 않을 수도 있습니다. 계속 실패하면 문제 신고를 눌러 관리자에게 보고서를 보내세요.",
+    "{gpu} lost the graphics device (exit code 12). Close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. A newer Intel driver does not help: since 2021 Intel's drivers switch DirectX 12 off for this chip. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
+        "{gpu}의 그래픽 장치 연결이 끊겼습니다(종료 코드 12). GPU 사용량이 많은 프로그램과 오버레이를 닫고 내부 해상도를 최저(0.5x)로 선택하세요. 다른 GPU가 있다면 Windows 그래픽 설정에서 t5dr.exe에 사용하도록 선택하세요. 더 새로운 Intel 드라이버는 도움이 되지 않습니다. 2021년 이후의 Intel 드라이버는 이 칩의 DirectX 12를 끕니다. 이 방법으로 해결되지 않을 수도 있습니다. 계속 실패하면 문제 신고를 눌러 관리자에게 보고서를 보내세요.",
     "private messages are unavailable": "개인 메시지를 사용할 수 없습니다",
     "private messages: slow down": "개인 메시지: 잠시 기다려 주세요",
     "write a private message first": "먼저 개인 메시지를 입력하세요",

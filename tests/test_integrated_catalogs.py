@@ -35,12 +35,12 @@ FEATURE_TEXTS = (
     "graphics card, select it in Windows Graphics settings. Continue building?",
     "Launcher button bindings and macros take priority over the game's Controller Setup. "
     "Set them in Settings > Set up controllers… in the launcher.",
-    "Intel HD Graphics 4400: graphics device lost",
-    "Game log: Intel HD Graphics 4400 was selected and the graphics device was lost.",
-    "Intel HD Graphics 4400 lost the graphics device (exit code 12). Try the latest graphics driver offered "
-    "by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. "
-    "If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. "
-    "If it still fails, click Report a problem and send the report to the maintainer.",
+    "{gpu}: graphics device lost",
+    "Game log: {gpu} was selected and the graphics device was lost.",
+    "{gpu} lost the graphics device (exit code 12). Close GPU-heavy programs and overlays, and choose Lowest (0.5x) "
+    "Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. "
+    "A newer Intel driver does not help: since 2021 Intel's drivers switch DirectX 12 off for this chip. "
+    "These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.",
     "Private messages",
     "Private messages ({count})",
     "Message player",

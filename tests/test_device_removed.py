@@ -38,7 +38,7 @@ class DeviceRemoved(unittest.TestCase):
     def test_exit12_names_only_the_selected_hd4400_and_offers_attempts(self):
         why = core.explain_exit(12, [adapter(), LOST])
         self.assertIn("Intel(R) HD Graphics 4400", why)
-        self.assertIn("PC maker", why)
+        self.assertIn("newer Intel driver does not help", why)
         self.assertIn("Lowest (0.5x)", why)
         self.assertIn("another GPU", why)
         self.assertIn("may not fix", why)
@@ -63,7 +63,7 @@ class DeviceRemoved(unittest.TestCase):
                      "Intel Iris Graphics 5200", "Intel Iris Pro Graphics 5100"):
             with self.subTest(name=name):
                 self.assertFalse(gpu_error.is_hd4400(name))
-                self.assertNotIn("PC maker", core.explain_exit(12, [adapter(name), LOST]))
+                self.assertNotIn("newer Intel driver", core.explain_exit(12, [adapter(name), LOST]))
 
     def test_online_window_close_is_normal_but_crashes_and_other_exit7_are_not(self):
         closed = "[netplay] the game window was closed: this player leaves the session (quit)"

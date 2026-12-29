@@ -71,8 +71,8 @@ MESSAGES = {
     "{gpu}: graphics device lost": "{gpu}：グラフィックスデバイスが失われました",
     "Game log: {gpu} was selected and the graphics device was lost.":
         "ゲームログ：{gpu} が選択され、グラフィックスデバイスが失われました。",
-    "{gpu} lost the graphics device (exit code 12). Try the latest graphics driver offered by your PC maker, close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
-        "{gpu} でグラフィックスデバイスが失われました（終了コード 12）。PCメーカーが提供する最新のグラフィックスドライバーを試し、GPU負荷の高いプログラムやオーバーレイを閉じ、内部解像度を最低（0.5x）にしてください。別のGPUがある場合は、Windowsのグラフィック設定で t5dr.exe 用に選択してください。これらの手順で解決するとは限りません。引き続き失敗する場合は「問題を報告」をクリックし、レポートを管理者に送ってください。",
+    "{gpu} lost the graphics device (exit code 12). Close GPU-heavy programs and overlays, and choose Lowest (0.5x) Internal resolution. If this PC has another GPU, select it for t5dr.exe in Windows Graphics settings. A newer Intel driver does not help: since 2021 Intel's drivers switch DirectX 12 off for this chip. These steps may not fix it. If it still fails, click Report a problem and send the report to the maintainer.":
+        "{gpu} でグラフィックスデバイスが失われました（終了コード 12）。GPU負荷の高いプログラムやオーバーレイを閉じ、内部解像度を最低（0.5x）にしてください。別のGPUがある場合は、Windowsのグラフィック設定で t5dr.exe 用に選択してください。新しいIntelドライバーにしても改善しません。2021年以降のIntelドライバーは、このチップのDirectX 12を無効にします。これらの手順で解決するとは限りません。引き続き失敗する場合は「問題を報告」をクリックし、レポートを管理者に送ってください。",
     "private messages are unavailable": "プライベートメッセージを利用できません",
     "private messages: slow down": "プライベートメッセージ：少し待ってください",
     "write a private message first": "先にプライベートメッセージを入力してください",

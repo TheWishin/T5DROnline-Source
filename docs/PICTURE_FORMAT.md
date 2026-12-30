@@ -17,7 +17,10 @@ could not pick a window size of their own. Two launcher settings now cover that:
 | Fill the screen | `fill` | no bars, the shape kept, the picture enlarged until it covers the window: on 16:10 5 % of the width is cut on each side, on 3:2 7.8 %, on 4:3 12.5 % (the outer ends of the life bars and names too) |
 | Stretch to the screen | `stretch` | no bars, the whole picture pulled to the window's shape: on 16:10 everything is 11 % wider than it should be, on 3:2 19 % |
 | 4:3 | `4:3` | the middle 960 x 720 of the picture in a 4:3 frame, bars left and right on a wide screen; on a 4:3 screen it fills the screen |
-| True 4:3 (offline only) | `PS3_VIDEO_ASPECT=4:3` | the game draws for a 4:3 TV: its own 4:3 3D view and HUD, shown as 4:3 with bars left and right on a wide screen. A game started for online play (or a replay) gets the `4:3` choice instead (below) |
+| Arcade 4:3 (1.2.8) | `arcade` | a 4:3 picture like the arcade machine's: the life bars, timer, round marks, names and ranks at the edges of the 4:3 picture and larger, every other text and menu fitted into it; offline, online, in replays and when watching (below). It took the place of "True 4:3" |
+
+Beside a 4:3 picture (`4:3` and `arcade`) a wider screen shows a dark, blurred copy of the picture or black:
+**Settings -> Sides of the screen** (`PS3_PICTURE_SIDES=blur|black`, below).
 
 Fill and Stretch are honest names for what a final-picture change can do: the game draws 16:9 or 4:3 only, so a
 16:10 or 3:2 screen either gets bars, cuts the sides or widens everything. A real 16:10 / 3:2 picture with more of
@@ -29,7 +32,7 @@ is laid out in the 16:9 rectangle that fits inside what is visible, so it is nev
 
 ## Host pixels only
 
-Both settings (every picture format but True 4:3, below) change only where the present (`libs/video/rsx_live_draw.c` `ld_present_copy`) and the overlay
+Both settings change only where the present (`libs/video/rsx_live_draw.c` `ld_present_copy`) and the overlay
 (`libs/video/rsx_overlay.c` `ovl_viewport`) put the finished picture in the window. One pure function decides the
 rectangles for both, `rsx_picture_rect()` in `libs/video/rsx_picture_rect.h`: the viewport the whole picture is
 drawn into (it may reach past the window for Fill and past the visible part for 4:3; the scissor keeps the
@@ -47,7 +50,176 @@ showed the whole 16:9 picture. The game log says once which format is used:
 
 Windows only: the macOS (Metal) present keeps its own letterbox.
 
-## True 4:3
+## Arcade 4:3 (1.2.8, ps3recomp patches 0133 and 0134)
+
+`PS3_PICTURE=arcade` shows the middle 4:3 of the game's 16:9 picture, as `4:3` does, and lays the game's 2D out
+for that 4:3 picture. The game keeps simulating and drawing its 16:9 screen: no guest byte, no command and no
+timing changes, so it plays online against every other picture format, records and plays replays and works for
+spectators like any other format. Three parts make the arcade picture:
+
+1. the 3D view: the game's own 4:3 camera, enlarged by 1.084 (patch 0133, `src/netplay/arcade43.cpp`; its own
+   section below).
+2. the HUD and every other 2D draw, placed for the 4:3 picture (patch 0134, `libs/video/rsx_hud43.h`, the layout alone,
+   plain C; `ld_h43_*` in `rsx_live_draw.c`).
+3. the sides of a wider screen (patch 0134, `ld_sides_*`).
+
+### How the 2D is placed
+
+The renderer already knows which draws are screen-space quads (the "Always left" patch 0086 gave them a
+per-draw viewport transform). In Arcade 4:3 every such quad gets an affine map in canvas pixels of the
+1280 x 720 screen, `X = sx * x + tx`, `Y = sy * y + ty`, composed into that transform; the scissor of the draw
+is mapped the same way. The quad is told apart by the size of the texture it shows and by where it is. A
+right-hand quad gets the left-hand rule mirrored about x = 640. First match wins:
+
+| What | Known by | Where it goes (left side) |
+|---|---|---|
+| a quad over the screen's whole width: backgrounds, the copy of the 3D picture, fades, movies, the soft focus and every other full-screen effect | x from <= 2 to >= 1278 | left as it is. The 4:3 cut shows its middle: in shape, not stretched, no gap. Its outer 160 px on each side are not shown |
+| life bar: frame, fill, the dark lost part, the drain edge, the flashing low-life piece | texture 820 x 64, >= 300 px wide, y 25..105, and what is drawn over it | `sx 0.7721, tx 127.89, sy 1.1836, ty -19.70`: the bar's frame starts 10 px from the picture's edge, 18 % taller |
+| timer digits, the sign for no time limit | texture 152 x 88 in the middle (or the timer's zone in a fight) | `sx 1.0460, tx -29.58, sy 1.0530, ty -18.21` (never mirrored) |
+| round marks, lit or not (1 to 5 rounds) | texture 268 x 80 under the bar | `sx 0.9256, tx 43.10, ty -2.70` |
+| name band | texture 636 x 60 | `sx 0.8889, tx 82.99, ty -7.00`: starts at the picture's edge |
+| letters on the name band (lobby names, any script: they are one font texture) | a small quad on a name band of this or the last frame | `sx 0.8889, tx 124.04, ty -1.60` |
+| rank plate | texture 192 x 96 | `sx 0.8889, tx 127.49, ty -9.70` |
+| texts above the bars (STAGE and time, FREE PLAY, PRESS START, PRACTICE, CHAMPION / CHALLENGER) | bottom edge <= y 46 while bars are up | `sx 0.8889, tx 136.00, ty -11.90` |
+| PLAYER DATA panel and its text (wins, losses, rate) | texture 868 x 108 below y 500; text on it | `sx 0.8889, tx 130.40`: where the game's own 4:3 mode puts it |
+| WIN: n and its number | texture 200 x 60 at y 585..650, and small quads beside it | `sx 0.8889, tx 178.50`: where the game's own 4:3 mode puts it |
+| everything else: ROUND n, READY, FIGHT, K.O., DOUBLE K.O., TIME UP, PERFECT, GREAT, YOU WIN / LOSE, combo and counter texts, damage and command displays of Practice, the pause menu, continue and game over, the versus screen's texts, the character select, the main menu and every sub-menu, the item shop and customisation, save messages, PRESS START over a movie | no rule above | scaled in x about the middle by the screen's factor ("fit"), y untouched |
+
+On the versus screen the name band, rank plate and letters move in x only (`ty 0`).
+
+**The fit.** A fight's 2D across the middle is drawn at 8/9 of its width, the width the game's own 4:3 mode
+gives its 2D (ROUND 1 is 237 px wide in place of 267). What stands on one side of a fight (a Practice name
+tag, a CPU fighter's name plate at the screen's edge) starts at 8/9 and is squeezed further when it would
+otherwise be cut, down to 3/4, where the 16:9 screen's edge lands exactly on the picture's edge. The character
+select starts at 0.82 (grid, cursors and the stage picture fit; 7 % narrower than the game's own 4:3 mode
+would draw it). Any other screen starts at 1: a screen whose 2D lies inside the 4:3 picture (the title, the
+main menu, the options) is not touched at all. From its start the factor only falls, and only as far as the
+screen's 2D needs: when a quad stood still past it for 3 frames, or reached past it for 20 frames in a row
+(then to what the least demanding of them asked for, so a text that slides in from the side does not squeeze
+the screen). Not counted: sparks (64 x 64), what is mostly off the 16:9 screen, and big art (full height, or
+wider than the picture): big art is scaled with its screen but may reach past the picture's edges, as it does
+in the game's own 4:3 mode (the two fighters of the versus screen lose about 90 px at their outer edge). A
+fade (two frames with nothing to fit) starts a screen again. A layout never pumps.
+
+**Which screen is up.** The renderer tells it from the draws: a life bar or a PLAYER DATA panel says "fight"
+(held for 600 frames after the HUD was last seen: intros, replays, win poses), the first cell of the character
+grid (texture 144 x 144 at grid size in the lower half) says "select" before it is placed. That works in
+every mode: Arcade, Practice, the attract demo, a replay. Where the game's mode manager is known (direct
+fight: every online match, replays, watching) the game adds a hint for the screens without either
+(`src/netplay/hud43.cpp` reads the mode number, nothing else, outside re-simulated frames and tells
+`rsx_live_draw_set_hud43_scene`): the versus screen and the intros are then a fight from their first frame.
+
+**Our own overlay** (training display, ping, replay controls, spectator texts) is not the game's 2D: it keeps
+its own 16:9 canvas inside the visible part (patch 0107), whole and never stretched, at 3/4 of its 16:9 size.
+
+Log: `[hud43] Arcade 4:3: ...` once, `[hud43] frame N: screen 1 (fight), 2D at 0.89 of its width` at every
+screen change, a line when the fit falls (with the quad that asked for it), every 3,600 frames the draws
+placed per rule and how many quads were cut at the picture's edge, the first cut of each kind by name.
+`PS3_HUD43=0` shows the 4:3 cut without the layout; `RSX_HUD43_TRACE=gate:1` (with
+`RSX_ALWAYS_LEFT_TRACE`) lists every placed quad of the frames a picture is taken of.
+
+With "Always left" (patch 0086) the side swap comes first, in 16:9 places, and the arcade places are applied
+to its result (`ld_al_resolve` keeps a copy of the layout state for the deferred draws).
+
+### Sides of the screen
+
+Beside a 4:3 picture a wider window used to be black. Now (`4:3` and `arcade`, default; launcher Settings ->
+Sides of the screen: "Blurred picture" / "Black", `PS3_PICTURE_SIDES=blur|black`) the present fills what the
+picture leaves free with a dark, strongly blurred, enlarged copy of the picture itself. Once per shown
+picture, inside the present (`ld_sides_draw`, after the clear and before the picture):
+
+1. the shown part of the picture is shrunk to 128 x 96 (4 x 4 taps) and to 32 x 24;
+2. that is blurred 3 x 3 and mixed into a 32 x 24 half-float history, an eighth per picture: a hit flash or a
+   cut does not flicker at the sides (a history older than a quarter of a second starts again);
+3. the history is drawn enlarged so that it covers the window ("cover": the shape kept, cut where it is
+   too wide), at 0.40 of its brightness with a dither of one level, only into the rectangles beside the
+   picture: left and right on a wide screen, above and below on a 5:4 one. One texture read per pixel.
+
+Nothing is drawn when the picture fills the window (a 4:3 screen), with `black`, or for the other formats.
+Windows, borderless fullscreen and scaled Windows displays need nothing of their own: the rectangles come
+from `rsx_picture_rect()` in window pixels. Each pass has its own small pixel shader (`PASS` 0 / 1 / 2).
+Log: `[display] sides of the screen: blurred picture (PS3_PICTURE_SIDES)` and, at the first picture,
+`[display] sides: blurred picture beside 240..1680 x 0..1080 in a 1920x1080 window`.
+
+### Launcher
+
+Settings -> Picture format offers "Arcade 4:3" where "True 4:3 (offline only)" was; a saved `true43` becomes
+`arcade` by itself (`Settings.validate`). The help line under the formats is one sentence. "Sides of the
+screen" sits next to it and is active only with `4:3` and Arcade 4:3. `PS3_PICTURE` and `PS3_PICTURE_SIDES`
+go to every game the launcher starts: offline, online, replays, watching. The launcher no longer sends
+`PS3_VIDEO_ASPECT`. Texts in all six catalogs.
+
+### Results (2026-12-30, this PC, RTX 3090 and the 7950X's Radeon; other agents' games were running)
+
+- **Places**: the life bars, timer, round marks, PLAYER DATA and ROUND 1 lie on the reference picture of the arcade
+  layout with 0 to 1 px of shift at 960 x 720 (same stage, same moment).
+- **Looked at**: title, main menu, options, the intro movie, character select, "Get ready", Practice with its pause
+  menu, Arcade with throws, a KO, its replay, Continue and the score lists, at 1920 x 1080.
+- **Graphics card** (Radeon of the 7950X, Native, 1920 x 1080): present 0.35-0.43 ms before; 0.22-0.23 ms for the
+  picture and 0.15-0.16 ms for the sides after (the 4:3 picture covers less of the window and nothing is cleared).
+  3440 x 1440: 0.63-0.67 ms before, 0.40-0.43 + 0.33-0.37 ms after.
+
+## Arcade 4:3: the 3D view
+
+The game's 4:3 mode does not cut its 16:9 picture: its camera stands elsewhere (closer: minimum distance 4200 in
+place of 5000 / 5400, other limits), so the background moves against the fighters. The arcade picture is that camera's,
+enlarged by 1.084. The simulation reads the camera (the fighters' screen x decides who counts as left), so the
+game's own camera must stay the 16:9 one on every PC. With `PS3_PICTURE=arcade` there are therefore two cameras:
+
+- **The game's**, untouched: camera logic `0x81D34` and apply `0x8220C` (the body of `0x821E8`).
+- **A private one** (`src/netplay/arcade43.cpp`). After each of the two functions ran for the game, the hook runs it
+  a second time: it puts the private camera's memory in place (`kRanges`: every byte the two functions write), with
+  what the 4:3 mode has differently (minimum distance, aspect 4/3, the screen's shape factor) and the random
+  generator as the game's pass found it, keeps the result, and puts back byte for byte what the game's own pass had
+  left -- the ranges, the stack and the registers. Both functions only read and write guest memory (no system call,
+  no call through a pointer). A word the fight wrote since the last pass (a cut, a new scene) takes the game's value, so
+  a cut is a cut for the private camera too and has no old smoothing.
+- **Rollback**: the private memory is kept per frame counter; a re-simulated frame goes on from the frame before it,
+  never from one that was thrown away, and hands nothing to the renderer.
+
+The renderer (patch 0133) gets one matrix per shown frame, `inverse(P169) * inverse(V169) * V43 * P43 * placement`, and
+multiplies the clip position of every draw into the 3D target (the colour target larger than the screen) with it: exact
+for every point of the world, whatever the vertex program does. Not touched: positions with `w == 1` (filters, fades,
+glow put back), the shadow map, the glow buffers. The 3D copy is cut to the middle 4:3. The 3D target keeps its
+resolution, so the picture is sharp at every internal resolution. A frame in which the fight's camera did not run
+(menus, select screen, movies) gets the plain 4:3 scale.
+
+**What differs from the game's own 4:3 mode.** What the game places with its camera outside these two functions
+follows the 16:9 camera: the far background ring of the open stages (distant hills and sky) stands a little to the side,
+and flat effects (sparks, dust, blood-red hit flashes) are turned to the 16:9 camera (the two directions differ by less
+than a degree). Objects the game leaves out because its 16:9 camera does not see them stay out; the 4:3 view lies inside
+the 16:9 one except above and below in some close shots; no gap was seen in the pictures looked at. The private camera
+is for the US program (`t5game::us_only`): the European copy shows the 16:9 camera's picture scaled into the 4:3 frame,
+with the same HUD and sides.
+
+Developer switches: `T5_ARCADE43_CHECK=1` (after every private pass compare TLS, stack, data and bss with what the
+game's pass left), `T5_ARCADE43_HASHLOG=file` (a hash of every 4 KB per frame, to compare two runs),
+`T5_ARCADE43_CAMLOG=file`, `T5_ARCADE43_TRACE=1`, `T5_ARCADE43_CAMERA=0` (without the private camera),
+`RSX_ARCADE43_TRACE=1`.
+
+**Results** (2026-12-30, this PC, other games running beside):
+
+- *Against the game's own 4:3 mode* at the same frame of the same replay (three fights, 60 pictures, intro to win pose):
+  scale 1.0838..1.0844 in x and y in 59 of them (one fit slipped on a flat picture), shift up to 0.13 px of
+  960 x 720. The error of the fit is 0.002-0.02 where the fighters fill the picture or the stage is closed, and 0.03-0.09
+  on the open stages (the far ring and the effects, above).
+- *Memory*: one three-fight replay played in 16:9 (twice) and in Arcade 4:3 (twice), a hash of every 4 KB of TLS, stack, data and
+  bss per frame, 17,770 fight frames. The first Arcade run and a 16:9 run have the same fighter and camera pages
+  (0x1008E000..0x100A5000) in every frame, but for two that also differ between the two 16:9 runs (0x1008F000 in 223
+  frames, the disk reader's 0x1009F000 in about 30). The second Arcade run also differed in 0x10090000 / 0x10091000,
+  where the pool pointers lie that differ between any two PCs (docs/ROLLBACK.md section 20). All four playbacks:
+  297 recorded state hashes compared, 0 different, the same results.
+- *Put back*: `T5_ARCADE43_CHECK=1` over a whole fight: 11,835 private passes, 91 GB compared, 0 bytes left behind.
+- *Online*, 16:9 against Arcade 4:3, mashing, 3 % loss, two matches each: rollback RTT 60 ms (9,600
+  frames, 906 / 1,236 rollbacks), rollback RTT 150 ms the other way round (7,200 frames, 2,095 / 2,116 rollbacks),
+  lockstep RTT 60 ms (12,000 frames): 0 mismatching frames, the same result hashes on both PCs.
+- *Time*: 25-33 us per private pass, two per frame (about 0.06 ms on the game thread); a re-simulated frame 3.83 ms with
+  and 3.79 ms without in the same match.
+
+## The game's own 4:3 mode ("True 4:3" until 1.2.7)
+
+Until 1.2.7 the launcher offered this as "True 4:3 (offline only)". Arcade 4:3 took its place in 1.2.8; the
+switches below still exist for research (Extra settings), and what was found stays here.
 
 The game does have a 4:3 mode. At boot it asks the system for the display mode (`cellVideoOutGetState`) and keeps
 "wide = aspect is not 4:3" in its display object (code at 0x25A34C: `+0x69 = (aspect ^ 1) != 0`). The display
@@ -81,11 +253,12 @@ Lowest keeps 480-line display buffers with a smaller 3D pass; the log and the wi
 1080p in 1024 x 768, 1440 x 1080 and 1920 x 1080 windows.
 
 **Offline only.** The 4:3 TV changes what the game simulates, so a 4:3 PC and a 16:9 PC cannot play each other
-with it. The launcher therefore sends `PS3_VIDEO_ASPECT` only to offline games; a game started for online play,
-a replay or a spectator's game gets the picture-only `4:3` choice instead and loses any `PS3_VIDEO_ASPECT` /
-`PS3_VIDEO_RESOLUTION` (`core.online_picture_env`, also out of an inherited Windows environment). Every other
-picture format (Whole picture, Fill, Stretch, 4:3, own window size, 3:2 and 16:10 screens) is host pixels only
-and plays online with any mix of settings (pairs above).
+with it. The launcher does not send `PS3_VIDEO_ASPECT` any more (1.2.8); a game started for online play, a
+replay or a spectator's game that finds it in the Extra settings or in an inherited Windows environment gets
+the picture-only `4:3` choice instead and loses `PS3_VIDEO_ASPECT` / `PS3_VIDEO_RESOLUTION`
+(`core.online_picture_env`). Every picture format the launcher offers (Whole picture, Fill, Stretch, 4:3,
+Arcade 4:3, own window size, 3:2 and 16:10 screens) is host pixels only and plays online with any mix of
+settings.
 
 ### True 4:3 online: what is in the way
 
@@ -111,13 +284,20 @@ both PCs (`T5_NET_DESYNC_DUMP`; `build/w120/picout/scripts/dsall.py` lists the w
    0x56B30, 0x56CCC, 0x9C09C, 0x10941C, 0x13265C, 0x24FBF4, 0x24FCA8) and the side flags follow at ~3,100.
    Not shippable.
 
-So for 1.2.0: True 4:3 offline; online the 4:3 choice (the middle of the 16:9 picture, bars left and right, the
+So for 1.2.0 to 1.2.7: True 4:3 offline; online the 4:3 choice (the middle of the 16:9 picture, bars left and right, the
 outer ends of the life bars and names cut) is the safe option and works against every other setting. Two PCs
 that are both on True 4:3 should simulate the same thing (not tested), but the setting is fixed when the game starts and the
 persistent online game starts before an opponent is known, so it cannot be switched per match.
 
 ## Tests
 
+- `tests/test_arcade_43.py`: builds and runs `tests/c/hud43_test.c` against the header inside the patch (the
+  fight HUD's boxes against the arcade places within 4 px, the mirror, fills and overlays on a bar, the versus
+  screen, panel text, the fit rules, which screen is up with and without the game's hint, the clip form, the
+  scissor, the sides' cover rectangle, the rectangle of the format); the patch's files and switches, that it
+  touches the presentation only; the game side (reads the mode, writes nothing, not in re-simulated frames, the
+  state hash does not know it); the launcher (offered in place of True 4:3, the migration, the environment of
+  offline, online and replay games, the settings window, the texts in every catalog).
 - `tests/test_picture_format.py`: builds and runs `tests/c/picture_rect_test.c` (every format on 26 window
   shapes, fit = the old present, the overlay always 16:9 inside the visible part); the launcher's size parser
   and fit, the settings refusing junk, `PS3_PICTURE` reaching the game only for a non-default format, Extra

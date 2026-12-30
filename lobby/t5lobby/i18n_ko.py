@@ -490,8 +490,18 @@ MESSAGES = {
         '화면에 맞게 늘이기 (검은 띠 없음; 캐릭터가 넓어 보임)',
     '4:3 (the middle of the picture, bars left and right)':
         '4:3 (화면 가운데, 왼쪽과 오른쪽에 검은 띠)',
-    'True 4:3 (the game draws for a 4:3 screen; offline only, online the middle of the picture)':
-        '진짜 4:3 (게임이 4:3 화면에 맞게 그림, 오프라인 전용, 온라인에서는 화면 가운데)',
+    'Arcade 4:3 (like the arcade machine: a 4:3 picture, life bars at its edges)':
+        '아케이드 4:3 (오락실 기기처럼: 4:3 화면, 체력 게이지는 화면 가장자리)',
+    'Arcade 4:3 shows the game like the arcade machine did: a 4:3 picture with larger life bars at its edges, offline and online.':
+        '아케이드 4:3은 오락실 기기처럼 게임을 보여 줍니다: 4:3 화면에 더 큰 체력 게이지가 가장자리에 놓이며, 오프라인과 온라인 모두에서 쓸 수 있습니다.',
+    'Sides of the screen':
+        '화면 양옆',
+    'Blurred picture':
+        '흐린 화면',
+    'Black':
+        '검정',
+    'What is shown beside a 4:3 picture on a wider screen.':
+        '넓은 화면에서 4:3 화면 옆에 보이는 것.',
     'For screens that are not 16:9, such as 16:10 and 3:2 laptops. The game draws 16:9, so Fill cuts a little off the sides and Stretch widens everything. Only your picture changes: online, both players can choose differently.':
         '16:10이나 3:2 노트북처럼 16:9가 아닌 화면용입니다. 게임은 16:9로 그리므로 채우기는 양옆이 조금 잘리고 늘이기는 모든 것이 넓어집니다. 내 화면만 바뀌므로 온라인에서 두 플레이어가 서로 다르게 고를 수 있습니다.',
     # ---- launcher/online.py

@@ -518,8 +518,18 @@ MESSAGES = {
         'Auf den Bildschirm ziehen (keine Balken; Kämpfer wirken breiter)',
     '4:3 (the middle of the picture, bars left and right)':
         '4:3 (die Mitte des Bildes, Balken links und rechts)',
-    'True 4:3 (the game draws for a 4:3 screen; offline only, online the middle of the picture)':
-        'Echtes 4:3 (das Spiel zeichnet für einen 4:3-Bildschirm; nur offline, online die Mitte des Bildes)',
+    'Arcade 4:3 (like the arcade machine: a 4:3 picture, life bars at its edges)':
+        'Arcade 4:3 (wie am Spielautomaten: 4:3-Bild, Lebensbalken an den Rändern)',
+    'Arcade 4:3 shows the game like the arcade machine did: a 4:3 picture with larger life bars at its edges, offline and online.':
+        'Arcade 4:3 zeigt das Spiel wie am Spielautomaten: ein 4:3-Bild mit größeren Lebensbalken an den Rändern, offline und online.',
+    'Sides of the screen':
+        'Seiten des Bildschirms',
+    'Blurred picture':
+        'Unscharfes Bild',
+    'Black':
+        'Schwarz',
+    'What is shown beside a 4:3 picture on a wider screen.':
+        'Was ein breiterer Bildschirm neben einem 4:3-Bild zeigt.',
     'For screens that are not 16:9, such as 16:10 and 3:2 laptops. The game draws 16:9, so Fill cuts a little off the sides and Stretch widens everything. Only your picture changes: online, both players can choose differently.':
         'Für Bildschirme, die nicht 16:9 sind, etwa 16:10- und 3:2-Laptops. Das Spiel zeichnet 16:9, darum schneidet Füllen an den Seiten etwas ab und Ziehen macht alles breiter. Nur dein Bild ändert sich: Online können beide Spieler verschieden wählen.',
     # ---- launcher/online.py

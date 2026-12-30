@@ -492,8 +492,18 @@ MESSAGES = {
         '画面に合わせて引き伸ばす（黒帯なし・キャラが横に広がる）',
     '4:3 (the middle of the picture, bars left and right)':
         '4:3（画面の中央、左右に黒帯）',
-    'True 4:3 (the game draws for a 4:3 screen; offline only, online the middle of the picture)':
-        '本来の4:3（ゲームが4:3画面向けに描画。オフラインのみ、オンラインでは画面の中央）',
+    'Arcade 4:3 (like the arcade machine: a 4:3 picture, life bars at its edges)':
+        'アーケード 4:3（アーケード筐体と同じ：4:3 の画面、体力ゲージは画面の端）',
+    'Arcade 4:3 shows the game like the arcade machine did: a 4:3 picture with larger life bars at its edges, offline and online.':
+        'アーケード 4:3 は、アーケード筐体と同じ見た目でゲームを表示します：4:3 の画面で、大きめの体力ゲージが画面の端に置かれます。オフラインでもオンラインでも使えます。',
+    'Sides of the screen':
+        '画面の左右',
+    'Blurred picture':
+        'ぼかした映像',
+    'Black':
+        '黒',
+    'What is shown beside a 4:3 picture on a wider screen.':
+        '横長の画面で 4:3 の映像の左右に表示するもの。',
     'For screens that are not 16:9, such as 16:10 and 3:2 laptops. The game draws 16:9, so Fill cuts a little off the sides and Stretch widens everything. Only your picture changes: online, both players can choose differently.':
         '16:10 や 3:2 のノートPCなど、16:9 ではない画面向けです。ゲームは 16:9 で描画するので、「画面いっぱい」は左右が少し切れ、「引き伸ばす」は全体が横に広がります。変わるのは自分の画面だけなので、オンラインでは2人が別々に選べます。',
     # ---- launcher/online.py

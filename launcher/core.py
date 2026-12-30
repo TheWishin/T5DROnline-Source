@@ -151,7 +151,8 @@ DEFAULTS = {
     "display": "window",       # window | window1080 | window1440 | maximized | borderless | custom
     "window_w": 1920,          # display "custom": the window's inside (client area), physical pixels (WINDOW_SIZE)
     "window_h": 1200,
-    "picture": "fit",          # picture format: fit | fill | stretch | 4:3, PS3_PICTURE (PICTURE_FORMATS)
+    "picture": "fit",          # picture format: fit | fill | stretch | 4:3 | arcade, PS3_PICTURE (PICTURE_FORMATS)
+    "picture_sides": "blur",   # beside a 4:3 picture: blur | black, PS3_PICTURE_SIDES (PICTURE_SIDES)
     "internal_res": "native",  # internal resolution: lowest | lower | native | 1080p | 1440p | 4k | auto, PS3_INTERNAL_RES
     "internal_res_set": False, # ... picked by the player; until then Auto on integrated graphics (internal_res_choice)
     "clock_hint_shown": False, # the Play tab's "Your processor ran at X GHz" (clock_hint) was shown: once
@@ -425,8 +426,12 @@ class Settings(dict):
             self["notify_challenge_sound"] = "announcer"
         if not isinstance(self["notify_challenge_sound_name"], str):
             self["notify_challenge_sound_name"] = ""
+        if self["picture"] == TRUE_43:
+            self["picture"] = ARCADE_43      # 1.2.8: "True 4:3" (offline only) became "Arcade 4:3" (everywhere)
         if not isinstance(self["picture"], str) or self["picture"] not in PICTURE_FORMATS:
             self["picture"] = "fit"
+        if not isinstance(self["picture_sides"], str) or self["picture_sides"] not in PICTURE_SIDES:
+            self["picture_sides"] = "blur"
         if not isinstance(self["display"], str) or self["display"] not in dict(DISPLAY_MODES):
             self["display"] = "window"
         size = window_size(self["window_w"], self["window_h"])
@@ -593,12 +598,12 @@ class Settings(dict):
         env["PS3_LAPTOP"] = {"on": "1", "off": "0"}.get(self["power_saving"], "auto")
         if self["stage_blur"] == "off":
             env["PS3_STAGE_BLUR"] = "0"
-        if self["picture"] == TRUE_43:
-            # the game's own 4:3 (it is told it has a 4:3 TV): offline only -- GameRun turns it into the
-            # middle-of-the-picture 4:3 for a game started for online play (TRUE_43_ONLINE)
-            env["PS3_VIDEO_ASPECT"] = "4:3"
-        elif self["picture"] in PICTURE_FORMATS and self["picture"] != "fit":
+        if self["picture"] in PICTURE_FORMATS and self["picture"] != "fit":
             env["PS3_PICTURE"] = self["picture"]
+        if self["picture"] in PICTURE_43:
+            # what fills a wider screen beside the 4:3 picture; always sent with a 4:3 format, so that a
+            # PS3_PICTURE_SIDES left in Windows' environment does not overrule the choice made here
+            env["PS3_PICTURE_SIDES"] = self["picture_sides"] if self["picture_sides"] in PICTURE_SIDES else "blur"
         for key, (_name, var, _modes, _default) in GRAPHICS.items():
             if self[key] == "off":
                 env[var] = "0"
@@ -1606,9 +1611,11 @@ def is_online_env(env):
 
 
 def online_picture_env(env):
-    """For a game started for online play (or a replay): True 4:3 changes what the game sets up (its display
-    mode, ps3recomp patch 0107), so it is offline only -- online the picture is the middle of the 16:9 one
-    (picture only), like the "4:3" choice. None also takes the switches out of an inherited Windows
+    """For a game started for online play (or a replay): the game's own 4:3 mode (PS3_VIDEO_ASPECT=4:3, which
+    only Extra settings or Windows' environment can ask for since 1.2.8) changes what the game sets up (its
+    display mode, ps3recomp patch 0107), so it is offline only -- online the picture is the middle of the 16:9
+    one (picture only), like the "4:3" choice. The launcher's own formats, "Arcade 4:3" included, are picture
+    only and go to an online game unchanged. None also takes the switches out of an inherited Windows
     environment (run_game drops None values). Changes env in place."""
     asked = env.get("PS3_VIDEO_ASPECT")
     env["PS3_VIDEO_ASPECT"] = env["PS3_VIDEO_RESOLUTION"] = None
@@ -2437,7 +2444,7 @@ def slow_frame_lines(path, limit=64 * 1024 * 1024):
 
 # Settings a line of Extra settings overrides (env_overrides applies them last).
 SETTING_ENV = {"power_saving": "PS3_LAPTOP", "internal_res": "PS3_INTERNAL_RES", "vsync": "PS3_VSYNC",
-               "stage_blur": "PS3_STAGE_BLUR", "picture": "PS3_PICTURE", **{key: spec[1] for key, spec in GRAPHICS.items()}}
+               "stage_blur": "PS3_STAGE_BLUR", "picture": "PS3_PICTURE", "picture_sides": "PS3_PICTURE_SIDES", **{key: spec[1] for key, spec in GRAPHICS.items()}}
 
 
 def extra_env_override(settings, key):
@@ -2541,17 +2548,27 @@ def window_size(w, h):
 # and 4:3 (the middle of the picture in a 4:3 frame, like a 4:3 TV in "zoom"). These change only the picture, so
 # the two players of an online match may choose differently. The training overlay is always placed whole inside
 # what is visible.
-# True 4:3 (TRUE_43): the game is told it has a 4:3 TV (PS3_VIDEO_ASPECT=4:3, an SD mode) and draws its own 4:3
-# picture -- 3D view and HUD laid out for 4:3. That changes what the game itself sets up, so it is offline only:
-# a game started for online play (or a replay) gets the middle-of-the-picture 4:3 instead (TRUE_43_ONLINE).
-TRUE_43 = "true43"
+# Arcade 4:3 (ARCADE_43, ps3recomp patch 0134, PS3_PICTURE=arcade): the middle 4:3 of the picture with the game's
+# 2D laid out for it -- the fight's life bars, timer, names and rank plates where the arcade machine's 4:3 screen
+# has them, menus fitted. Picture only like the others: offline, online, replays and spectating, against any
+# other format. It took the place of "True 4:3" (TRUE_43, the game's own 4:3 mode, offline only) in 1.2.8; a
+# saved "true43" becomes "arcade" (Settings.validate). The game's own mode is still there for Extra settings
+# (PS3_VIDEO_ASPECT=4:3); online_picture_env turns that into the middle-of-the-picture 4:3 (TRUE_43_ONLINE).
+ARCADE_43 = "arcade"
+TRUE_43 = "true43"        # the saved value before 1.2.8
 TRUE_43_ONLINE = "4:3"
 PICTURE_FORMATS = {      # English; t(label) where it is shown
     "fit": N_("Whole picture (16:9, black bars on other screens; default)"),
     "fill": N_("Fill the screen (no bars; cuts the left and right edges)"),
     "stretch": N_("Stretch to the screen (no bars; fighters look wider)"),
     "4:3": N_("4:3 (the middle of the picture, bars left and right)"),
-    TRUE_43: N_("True 4:3 (the game draws for a 4:3 screen; offline only, online the middle of the picture)"),
+    ARCADE_43: N_("Arcade 4:3 (like the arcade machine: a 4:3 picture, life bars at its edges)"),
+}
+PICTURE_43 = ("4:3", ARCADE_43)       # the formats that leave the sides of a wider screen free
+# What fills those sides (PS3_PICTURE_SIDES): a dark, blurred, enlarged copy of the picture, or black.
+PICTURE_SIDES = {
+    "blur": N_("Blurred picture"),
+    "black": N_("Black"),
 }
 
 

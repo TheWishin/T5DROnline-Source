@@ -3,10 +3,29 @@
 All notable changes, newest first. The project is a test release. Short commit hashes are in parentheses. The state of each
 part is in the README's status table.
 
-## v1.2.8
+## v1.2.8 (2026-12-30)
 
-<!-- At the merge: add the release date to the heading, a short summary here, and the lines of the two big parts
-     (rollback draw skips, Arcade 4:3). The release check refuses this comment and a heading without a date. -->
+Smoother online matches and a new picture format that looks like the arcade machine.
+
+**After the update press BUILD GAME once** (about 2 minutes). Your unpacked game, your saves and your replays stay. Both
+players need 1.2.8: it cannot play online with 1.2.7 and older.
+
+### Online
+- **Online matches run smoother when the connection makes the game jump back.** To correct a late button press the game
+  goes back a few frames and plays them again. On our test PC that now takes about half the time or less: 1.7 ms
+  instead of 2.9 for one frame, 4.3 instead of 9.1 for four, 7.7 instead of 17.9 for eight. Slower PCs gain the most.
+- Part of this was meant to be in the game since 1.2.1, but it did not work. Thanks to the developer of another rollback
+  project who measured it and told us.
+- Only drawing work that nobody sees is left out. Matches and replays stay exactly the same.
+
+### Picture
+- **New picture format "Arcade 4:3".** The game looks like on the arcade machine: a 4:3 picture with the 4:3 camera and
+  larger life bars at its edges. You find it in Settings -> Picture format.
+- It works everywhere: offline, online, in replays and when you watch a match. Your opponent can use any other format.
+- It takes the place of "True 4:3", which worked offline only. If you had chosen that, the launcher switches you over.
+- **New setting "Sides of the screen".** Beside a 4:3 picture you now see a dark, blurred copy of the picture instead of
+  black bars. You can switch back to black.
+- With the European copy, Arcade 4:3 has the same life bars and texts, but the view of the fight stays the 16:9 camera's.
 
 ### Good to know
 - **Screen side: a mirrored picture also swaps arms and legs.** With "Always left" or "Always right" a casual match
@@ -20,6 +39,19 @@ part is in the README's status table.
   sidesteps into the background as fast as from standing (4 frames). Into the foreground there is no direct way: let
   go of down, tap down, and the fighter stands up first (14 frames). This is the original game, nothing changed; the
   screen side setting does not change it either. The measured frames are in docs/NETPLAY.md "Sidestep from crouch".
+- **Old replays still play.** Replays from 1.2.6 and 1.2.7 play back in 1.2.8 as before.
+
+### Technical
+- The two draw-skip lists of a rollback were empty in 1.2.1 to 1.2.7, because their addresses were filled in after they
+  were read. Addresses are constants now, the log says FAULT when a list is not installed, and tests catch the old
+  kind. Four functions that draw random numbers or move an effect on are never skipped (docs/ROLLBACK.md, section 36).
+- Arcade 4:3: ps3recomp patches 0133 (a private 4:3 camera beside the game's own; the game itself stays in 16:9) and 0134
+  (life bars, texts and the sides). docs/PICTURE_FORMAT.md explains both.
+- **Cleaner game programs.** Both runtime files have a correct checksum and a real build date, and the one for processors
+  without SSE4.1 says so in its file details. An unused recording tool is gone, so the game program no longer contains
+  code that starts other programs. The release tool checks this on the finished files (patch 0135, tools/runtime_pe.py).
+- The release ships a new runtime, so the build ID changes. CODE_VERSION stays 13: what the game computes is the same,
+  and test matches between 1.2.6 and 1.2.8 stayed in sync.
 
 ## v1.2.7 (2026-12-30)
 

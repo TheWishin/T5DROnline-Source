@@ -535,6 +535,9 @@ CODE_VERSION = 13  # 13: EU Online live instruction immediates for negotiated mi
                    # both peers must rebuild and use the same reset policy (src/netplay/no_pause.h).
                    # 12: online throw-break windows end input-delay frames later (src/netplay/throw_break.h);
                    # both peers and new replay recordings use the same deterministic timing rule.
+                   # 1.2.8 stays at 13: the lifted code and what a match computes are those of 1.2.6 (the rollback
+                   # skips leave out drawing only, "Arcade 4:3" is a picture; 1.2.6 against 1.2.8: 0 mismatching
+                   # frames, docs/ROLLBACK.md 36). Its new runtime gives the build a new code_id() by itself.
 
 # Guest functions src/ detours: a macOS online build lifts them with hook slots (step_lift).
 HOOK_SLOTS = os.path.join(ROOT, "src", "rollback", "hook_slots.txt")

@@ -91,10 +91,19 @@ class Layout(unittest.TestCase):
         cls.addClassCleanup(cls.tmp.cleanup)
         inc = os.path.join(cls.tmp.name, "inc")
         os.makedirs(inc)
-        with open(os.path.join(inc, "rsx_hud43.h"), "w", encoding="utf-8", newline="\n") as f:
+        header = os.path.join(inc, "libs", "video", "rsx_hud43.h")
+        os.makedirs(os.path.dirname(header))
+        with open(header, "w", encoding="utf-8", newline="\n") as f:
             f.write(new_file_from_patch(text("patches", "ps3recomp", "0134-arcade-43-hud.patch"),
                                         "libs/video/rsx_hud43.h"))
-        flags = f'/I "{inc}"'
+        # the later patch that changes the header (0138: one factor for the letters of a line)
+        r = subprocess.run(["git", "apply", "-p1", "--include=libs/video/rsx_hud43.h",
+                            os.path.join(ROOT, "patches", "ps3recomp", "0138-arcade43-letters.patch")], cwd=inc,
+                           env=dict(os.environ, GIT_CEILING_DIRECTORIES=cls.tmp.name),
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            raise AssertionError("0138 does not apply to the header of 0134: " + r.stderr[-500:])
+        flags = f'/I "{os.path.dirname(header)}"'
         tree = tree_with_patch()
         cls.with_rect = bool(tree)
         if tree:

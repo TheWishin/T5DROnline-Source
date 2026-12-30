@@ -16,7 +16,7 @@ could not pick a window size of their own. Two launcher settings now cover that:
 | Whole picture (default) | `fit` (unset) | the whole 16:9 picture, black bars where the window has another shape -- the present before 0107, to the pixel |
 | Fill the screen | `fill` | no bars, the shape kept, the picture enlarged until it covers the window: on 16:10 5 % of the width is cut on each side, on 3:2 7.8 %, on 4:3 12.5 % (the outer ends of the life bars and names too) |
 | Stretch to the screen | `stretch` | no bars, the whole picture pulled to the window's shape: on 16:10 everything is 11 % wider than it should be, on 3:2 19 % |
-| 4:3 | `4:3` | the middle 960 x 720 of the picture in a 4:3 frame, bars left and right on a wide screen; on a 4:3 screen it fills the screen |
+| 4:3 | `4:3` | the middle 960 x 720 of the picture in a 4:3 frame: the sides of the 16:9 picture are cut off (a wide screen shows black there); on a 4:3 screen it fills the screen |
 | Arcade 4:3 (1.2.8) | `arcade` | a 4:3 picture like the arcade machine's: the life bars, timer, round marks, names and ranks at the edges of the 4:3 picture and larger, every other text and menu fitted into it; offline, online, in replays and when watching (below). It took the place of "True 4:3" |
 
 Beside a 4:3 picture (`4:3` and `arcade`) a wider screen shows a dark, blurred copy of the picture or black:
@@ -50,7 +50,7 @@ showed the whole 16:9 picture. The game log says once which format is used:
 
 Windows only: the macOS (Metal) present keeps its own letterbox.
 
-## Arcade 4:3 (1.2.8, ps3recomp patches 0133, 0134 and 0136)
+## Arcade 4:3 (1.2.8, ps3recomp patches 0133, 0134 and 0136 to 0138)
 
 `PS3_PICTURE=arcade` shows the middle 4:3 of the game's 16:9 picture, as `4:3` does, and lays the game's 2D out
 for that 4:3 picture. The game keeps simulating and drawing its 16:9 screen: no guest byte, no command and no
@@ -183,6 +183,15 @@ for every point of the world, whatever the vertex program does. Not touched: pos
 glow put back), the shadow map, the glow buffers. The 3D copy is cut to the middle 4:3. The 3D target keeps its
 resolution, so the picture is sharp at every internal resolution. A frame in which the fight's camera did not run
 (menus, select screen, movies) gets the plain 4:3 scale.
+
+**The 3D picture's copy** (patch 0137). The game draws the 3D picture enlarged and copies it to the screen; that draw is
+kept to the middle 4:3. Stages 1, 33 and 37 leave the 3D picture bound on a unit the HUD does not read, and every HUD
+draw was taken for the copy and cut there. Now only a draw whose fragment program reads that unit is the copy.
+
+**Lines of letters across the middle** (patch 0138). The letters of one line keep one factor, so the letters at the
+middle of the pause menu's help line no longer lie on each other.
+
+**The connection line** of an online match stands below "WIN: n" in the two 4:3 formats.
 
 **Texts at a hit** (patch 0136). Practice writes HIGH / MID / LOW on the hit. The game draws that quad 1000 units in front of
 its 16:9 camera, on the ray through the hit, so that it always has the same size and nothing hides it. The private camera

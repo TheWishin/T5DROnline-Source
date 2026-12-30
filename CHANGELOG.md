@@ -40,7 +40,7 @@ players need 1.2.8: it cannot play online with 1.2.7 and older.
   sidesteps into the background as fast as from standing (4 frames). Into the foreground there is no direct way: let
   go of down, tap down, and the fighter stands up first (14 frames). This is the original game, nothing changed; the
   screen side setting does not change it either. The measured frames are in docs/NETPLAY.md "Sidestep from crouch".
-- **Old replays still play.** The launcher notes "Recorded with another version of the game" when you pick one. Replays
+- **Old replays still play.** The launcher notes "Recorded with another version of the game" when you watch one. Replays
   from 1.2.6 played back exactly the same in our test.
 
 ### Technical
@@ -48,7 +48,9 @@ players need 1.2.8: it cannot play online with 1.2.7 and older.
   were read. Addresses are constants now, the log says FAULT when a list is not installed, and tests catch the old
   kind. Four functions that draw random numbers or move an effect on are never skipped (docs/ROLLBACK.md, section 36).
 - Arcade 4:3: ps3recomp patches 0133 (a private 4:3 camera beside the game's own; the game itself stays in 16:9), 0134
-  (life bars, texts and the sides) and 0136 (HIGH / MID / LOW at the hit in Practice, and the training display).
+  (life bars, texts and the sides), 0136 (HIGH / MID / LOW at the hit in Practice, and the training display), 0137
+  (stages 1, 33 and 37: the life bars are no longer cut at the sides) and 0138 (the letters of a line across the middle
+  keep one width).
   Windows only, like the other picture formats. docs/PICTURE_FORMAT.md explains them.
 - **Cleaner game programs.** Both runtime files have a correct checksum and a real build date, and the one for processors
   without SSE4.1 says so in its file details. An unused recording tool is gone, so the game program no longer contains

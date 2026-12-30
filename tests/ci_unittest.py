@@ -150,6 +150,7 @@ class TimedResult(unittest.TextTestResult):
         super().__init__(*args, **kw)
         self.module_secs = {}
         self.module_tests = {}
+        self.skipped_whole = []     # classes and modules whose setUpClass / setUpModule skipped them
         self.progress = os.environ.get(PROGRESS_ENV)
         self.gha = os.environ.get("GITHUB_ACTIONS") == "true"
         self.annotated = 0
@@ -200,6 +201,12 @@ class TimedResult(unittest.TextTestResult):
     def addError(self, test, err):
         super().addError(test, err)
         self._report_problem("ERROR", test, self.errors[-1][1])
+
+    def addSkip(self, test, reason):
+        super().addSkip(test, reason)
+        fixture = re.match(r"setUp(?:Class|Module) \((.+)\)$", getattr(test, "description", None) or "")
+        if fixture:
+            self.skipped_whole.append(fixture.group(1))
 
     def addSubTest(self, test, subtest, err):
         super().addSubTest(test, subtest, err)
@@ -404,6 +411,9 @@ def main(argv=None):
         print("\n== why tests were skipped (a runner without something a test needs says so here)")
         for line in skips:
             print(line)
+    if result.skipped_whole:
+        # Their tests never start, so "Ran N tests" leaves them out (tests/parallel_unittest.py counts them).
+        print("\n== skipped as a whole: " + ", ".join(result.skipped_whole))
     bad = [("FAIL", t, tb) for t, tb in result.failures] + [("ERROR", t, tb) for t, tb in result.errors] \
         + [("UNEXPECTED SUCCESS", t, "") for t in result.unexpectedSuccesses]
     if bad:

@@ -75,14 +75,14 @@ def discover(start):
 
 
 def make_parts(modules):
-    """[(module, number of tests)] for the modules that are not skipped as a whole, the slowest first."""
+    """[(module, ids of its tests)] for the modules that are not skipped as a whole, the slowest first."""
     order = {mod: i for i, mod in enumerate(WINDOWS + SLOW)}
-    return sorted(((mod, len(m["ids"])) for mod, m in modules.items() if m.get("skipped") is None),
+    return sorted(((mod, m["ids"]) for mod, m in modules.items() if m.get("skipped") is None),
                   key=lambda p: order.get(p[0], len(order)))
 
 
 def run_part(part, start, timeout, logs):
-    mod, expected = part
+    mod, ids = part
     log = os.path.join(logs, mod + ".log")
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
     env["PYTHONPATH"] = os.pathsep.join([start] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
@@ -94,12 +94,17 @@ def run_part(part, start, timeout, logs):
         text = f.read()
     ran = re.findall(r"^Ran (\d+) tests? in ", text, re.M)
     ran = int(ran[-1]) if ran else 0
+    whole = [name + "." for line in re.findall(r"^== skipped as a whole: (.+)$", text, re.M)
+             for name in line.split(", ")]
+    off = sum(i.startswith(tuple(whole)) for i in ids) if whole else 0      # setUpClass skipped their class
+    skips = re.search(r"^== why tests were skipped.*\n((?: +\d+ x .+\n?)+)", text, re.M)
     why = ""
     if rc:
         why = "deadline" if rc == 124 else f"exit {rc}"
-    elif ran != expected:
-        why = f"{ran} tests ran, {expected} are in it"
-    return {"title": mod, "ran": ran, "why": why, "secs": time.monotonic() - t0, "log": log, "text": text}
+    elif ran + off != len(ids):
+        why = f"{ran} tests ran and {off} were skipped with their class, {len(ids)} are in it"
+    return {"title": mod, "ran": ran, "off": off, "skips": skips.group(1).splitlines() if skips else [],
+            "why": why, "secs": time.monotonic() - t0, "log": log, "text": text}
 
 
 def main(argv=None):
@@ -135,13 +140,21 @@ def main(argv=None):
                 r = f.result()
                 done.append(r)
                 print(f"[{len(done):3d}/{len(parts)}] {'FAIL' if r['why'] else 'ok  '} {r['title']}: "
-                      f"{r['ran']} tests, {r['secs']:.0f} s{' -- ' + r['why'] if r['why'] else ''}", flush=True)
+                      f"{r['ran']} tests{', %d skipped with their class' % r['off'] if r['off'] else ''}, "
+                      f"{r['secs']:.0f} s{' -- ' + r['why'] if r['why'] else ''}", flush=True)
+    if any(r["skips"] for r in done):
+        print("\n== why tests were skipped")
+        for r in sorted(done, key=lambda r: r["title"]):
+            for line in r["skips"]:
+                print(line)
     bad = sorted((r for r in done if r["why"]), key=lambda r: r["title"])
     for r in bad:
         print(f"\n== {r['title']}: {r['why']}\n" + "\n".join(r["text"].rstrip().splitlines()[-TAIL:]), flush=True)
-    ran = sum(r["ran"] for r in done) + len(skipped)
+    off = sum(r["off"] for r in done) + len(skipped)
+    ran = sum(r["ran"] for r in done) + off
     slow = ", ".join(f"{r['title']} {r['secs']:.0f} s" for r in sorted(done, key=lambda r: -r["secs"])[:6])
-    print(f"\nRan {ran} of {found['whole']} tests in {time.monotonic() - t0:.0f} s; slowest: {slow}")
+    print(f"\nRan {ran} of {found['whole']} tests in {time.monotonic() - t0:.0f} s"
+          f"{', %d of them skipped with their class or module' % off if off else ''}; slowest: {slow}")
     if ran != found["whole"]:
         print("FAILED: not every test ran")
         return 1

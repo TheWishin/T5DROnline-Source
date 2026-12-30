@@ -3,6 +3,23 @@
 All notable changes, newest first. The project is a test release. Short commit hashes are in parentheses. The state of each
 part is in the README's status table.
 
+## v1.2.8
+
+<!-- At the merge: add the release date to the heading, a short summary here, and the lines of the two big parts
+     (rollback draw skips, Arcade 4:3). The release check refuses this comment and a heading without a date. -->
+
+### Good to know
+- **Screen side: a mirrored picture also swaps arms and legs.** With "Always left" or "Always right" a casual match
+  can be shown mirrored. Then a throw with the left arm (break with 1) looks like a throw with the right arm (break
+  with 2). The game does not change, so you still break it with 1. We had never told you this. The hint next to the
+  setting says it now, in all seven languages, and so does the troubleshooting page ("A throw shows the other arm").
+- The same hint no longer says that offline Versus shows the chosen side. Offline fights have not been mirrored since
+  1.2.3.
+- **Sidestep from crouch: the game has it, and our notes were wrong.** Tap up while you crouch and the fighter
+  sidesteps into the background as fast as from standing (4 frames). Into the foreground there is no direct way: let
+  go of down, tap down, and the fighter stands up first (14 frames). This is the original game, nothing changed; the
+  screen side setting does not change it either. The measured frames are in docs/NETPLAY.md "Sidestep from crouch".
+
 ## v1.2.7 (2026-12-30)
 
 A small release: only the starter changes. The game, online play and the launcher are the same as in 1.2.6. Players on

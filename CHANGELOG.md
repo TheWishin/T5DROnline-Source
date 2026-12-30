@@ -47,7 +47,7 @@ players need 1.2.8: it cannot play online with 1.2.7 and older.
   were read. Addresses are constants now, the log says FAULT when a list is not installed, and tests catch the old
   kind. Four functions that draw random numbers or move an effect on are never skipped (docs/ROLLBACK.md, section 36).
 - Arcade 4:3: ps3recomp patches 0133 (a private 4:3 camera beside the game's own; the game itself stays in 16:9) and 0134
-  (life bars, texts and the sides). docs/PICTURE_FORMAT.md explains both.
+  (life bars, texts and the sides). Windows only, like the other picture formats. docs/PICTURE_FORMAT.md explains both.
 - **Cleaner game programs.** Both runtime files have a correct checksum and a real build date, and the one for processors
   without SSE4.1 says so in its file details. An unused recording tool is gone, so the game program no longer contains
   code that starts other programs. The release tool checks this on the finished files (patch 0135, tools/runtime_pe.py).

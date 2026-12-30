@@ -25,6 +25,7 @@ players need 1.2.8: it cannot play online with 1.2.7 and older.
 - It takes the place of "True 4:3", which worked offline only. If you had chosen that, the launcher switches you over.
 - **New setting "Sides of the screen".** Beside a 4:3 picture you now see a dark, blurred copy of the picture instead of
   black bars. You can switch back to black.
+- The training display stays readable in a small 4:3 window. Its lines ran into each other there.
 - With the European copy, Arcade 4:3 has the same life bars and texts, but the view of the fight stays the 16:9 camera's.
 
 ### Good to know
@@ -46,8 +47,9 @@ players need 1.2.8: it cannot play online with 1.2.7 and older.
 - The two draw-skip lists of a rollback were empty in 1.2.1 to 1.2.7, because their addresses were filled in after they
   were read. Addresses are constants now, the log says FAULT when a list is not installed, and tests catch the old
   kind. Four functions that draw random numbers or move an effect on are never skipped (docs/ROLLBACK.md, section 36).
-- Arcade 4:3: ps3recomp patches 0133 (a private 4:3 camera beside the game's own; the game itself stays in 16:9) and 0134
-  (life bars, texts and the sides). Windows only, like the other picture formats. docs/PICTURE_FORMAT.md explains both.
+- Arcade 4:3: ps3recomp patches 0133 (a private 4:3 camera beside the game's own; the game itself stays in 16:9), 0134
+  (life bars, texts and the sides) and 0136 (HIGH / MID / LOW at the hit in Practice, and the training display).
+  Windows only, like the other picture formats. docs/PICTURE_FORMAT.md explains them.
 - **Cleaner game programs.** Both runtime files have a correct checksum and a real build date, and the one for processors
   without SSE4.1 says so in its file details. An unused recording tool is gone, so the game program no longer contains
   code that starts other programs. The release tool checks this on the finished files (patch 0135, tools/runtime_pe.py).

@@ -1149,6 +1149,15 @@ static void test_layout()
     n = rsx_overlay_layout(1920, 1200, 1280, 720, q, 256);
     CHECK_EQ(n, 3);
     if (n == 3) { CHECK_EQ(q[0].x0, 150); CHECK_EQ(q[0].y0, 360); }
+    /* a 4:3 picture in a 1280x720 window (Arcade 4:3 in the default window): 1.5 window pixels per font pixel. Two
+     * would draw the letters a third too large: lines 18 units apart ran into each other, so did the parts of a line */
+    n = rsx_overlay_layout(1280, 720, 960, 720, q, 256);
+    CHECK_EQ(n, 3);
+    if (n == 3) {
+        CHECK_EQ(q[0].x1 - q[0].x0, 7.5f); CHECK_EQ(q[0].y1 - q[0].y0, 10.5f); CHECK_EQ(q[1].x0 - q[0].x0, 9);
+        CHECK(q[0].y1 - q[0].y0 < 18.0f * 0.75f);                  /* a row of the training display */
+        CHECK(q[2].x1 - q[0].x0 <= rsx_overlay_text_width("i10", 2) * 0.75f);
+    }
     /* odd sizes: everything on whole pixels, glyphs a whole number of pixels per font pixel */
     const uint32_t sizes[][2] = { { 1366, 768 }, { 1600, 900 }, { 2560, 1440 }, { 3440, 1440 }, { 3840, 2160 }, { 800, 600 } };
     for (auto& sz : sizes) {

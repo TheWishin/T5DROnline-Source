@@ -92,6 +92,7 @@ const uint32_t kCam = T5_US(0x10099730u);            /* the camera object: +0x00
 const uint32_t kMinDist = T5_US(0x100537F8u);        /* minimum camera distance (16:9: 5000 / 5400, 4:3: 4200) */
 const uint32_t kProjDirty = T5_US(0x10099720u);      /* 0x100996E0 + 0x40: the projection set-up must be made again */
 const uint32_t kFrameCounter = T5_US(0x1008EB9Cu);
+const uint32_t kFighter[2] = { T5_US(0x10090030u), T5_US(0x10090900u) };     /* P1 / P2: +0x10 / +0x14 / +0x18 the place (x, y, z) */
 const uint32_t kScreenPos[2] = { T5_US(0x10090708u), T5_US(0x10090FD8u) };   /* P1 / P2: +0x6C8 (x), +0x6CC (y) */
 
 enum : uint8_t { kMerge = 0, kGame = 1 };
@@ -168,8 +169,8 @@ uint32_t g_step = 0;          /* camera passes so far in this frame */
 bool g_fresh = false;         /* this frame's private camera started again from the game's */
 bool g_resim = false;
 
-/* the matrix for the renderer */
-float g_matrix[16];
+/* the matrix for the renderer, and the row for the texts at a hit (a43::text_row) */
+float g_matrix[20];
 bool g_matrix_set = false;    /* a camera pass of this frame has made one */
 
 /* statistics */
@@ -360,6 +361,13 @@ void dump_words(const char* who, uint32_t frame, int apply, const std::vector<ui
         }
 }
 
+/* no private camera: the plain scale */
+void plain_matrix()
+{
+    a43::scale_matrix(a43::kScale, g_matrix);
+    memset(g_matrix + 16, 0, 4 * sizeof(float));
+}
+
 /* cam16 / cam43: the camera object after the game's and after the private camera's apply; f16 / f43: the
  * title's angle factor (0x100537D0) each of them left. */
 void make_matrix(const uint8_t* cam16, const uint8_t* cam43, float f16, float f43)
@@ -374,8 +382,12 @@ void make_matrix(const uint8_t* cam16, const uint8_t* cam43, float f16, float f4
         const a43::M4 p16 = a43::projection(a43::fov_angle16(rdf(cam16 + 0x124), f16), rdf(cam16 + 0x1E4), rdf(cam16 + 0x12C), rdf(cam16 + 0x130));
         const a43::M4 p43 = a43::projection(a43::fov_angle16(rdf(cam43 + 0x124), f43), rdf(cam43 + 0x1E4), rdf(cam43 + 0x12C), rdf(cam43 + 0x130));
         ok = a43::clip_matrix(v16, p16, v43, p43, a43::kZoom, g_matrix);
+        double mid[3];
+        for (int i = 0; i < 3; i++)
+            mid[i] = 0.5 * ((double)rdf(vm_base + kFighter[0] + 0x10u + i * 4u) + (double)rdf(vm_base + kFighter[1] + 0x10u + i * 4u));
+        a43::text_row(v16, p16, mid, g_matrix + 16);
     }
-    if (!ok) { a43::scale_matrix(a43::kScale, g_matrix); g_st.bad_matrix++; }
+    if (!ok) { plain_matrix(); g_st.bad_matrix++; }
     g_matrix_set = true;
 }
 
@@ -619,7 +631,7 @@ void install()
     const bool want = g_format || (camlog && *camlog) || (hashlog && *hashlog) || (sx_rec && *sx_rec) || (sx_play && *sx_play);
     if (!want) return;
     if (g_format) {   /* until a frame says otherwise: the plain scale */
-        a43::scale_matrix(a43::kScale, g_matrix);
+        plain_matrix();
 #if defined(_WIN32)
         rsx_live_draw_set_arcade43(1, g_matrix);
 #endif
@@ -689,7 +701,7 @@ void t5_arcade43_boundary(ppu_context* ctx, int main_thread)
     g_step = 0;
     g_matrix_set = false;
     if (!resim) {
-        a43::scale_matrix(a43::kScale, g_matrix);
+        plain_matrix();
 #if defined(_WIN32)
         rsx_live_draw_set_arcade43(1, g_matrix);
 #endif

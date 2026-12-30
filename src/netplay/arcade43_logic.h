@@ -149,6 +149,20 @@ inline bool clip_matrix(const M4& v16, const M4& p16, const M4& v43, const M4& p
     for (int i = 0; i < 16; i++) out[i] = (float)c.m[i];
     return ok;
 }
+/* The fifth row for the renderer (patch 0136): how deep the fighters stand in the 16:9 camera's picture (w, the
+ * distance along the view), that over kTextDepth, and z there. The game puts the texts at a hit (Practice's HIGH / MID /
+ * LOW) kTextDepth in front of its camera on the ray through the hit; the renderer moves them along that ray to the
+ * fighters' depth before the matrix. All 0: not known (or no private camera: the plain scale does not need it). */
+constexpr double kTextDepth = 1000.0;
+inline void text_row(const M4& v16, const M4& p16, const double mid[3], float* out)
+{
+    const double w = -(mid[0] * v16.m[2] + mid[1] * v16.m[6] + mid[2] * v16.m[10] + v16.m[14]);
+    const bool ok = std::isfinite(w) && w > kTextDepth && w < 100000.0;
+    out[0] = ok ? (float)w : 0.0f;
+    out[1] = ok ? (float)(w / kTextDepth) : 0.0f;
+    out[2] = ok ? (float)(-p16.m[10] * w + p16.m[14]) : 0.0f;
+    out[3] = 0.0f;
+}
 inline void scale_matrix(double k, float* out)
 {
     for (int i = 0; i < 16; i++) out[i] = 0.0f;

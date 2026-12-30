@@ -122,6 +122,22 @@ class Patch(unittest.TestCase):
         self.assertIn("if (_p.w != 1.0) _p = _p.x * vp_a43[0] + _p.y * vp_a43[1] + _p.z * vp_a43[2] + _p.w * vp_a43[3];",
                       self.added)
 
+    def test_texts_at_a_hit(self):
+        """Patch 0136: Practice's HIGH / MID / LOW are drawn 1000 in front of the 16:9 camera; only such quads move."""
+        with open(os.path.join(ROOT, "patches", "ps3recomp", "0136-arcade43-texts.patch"), "rb") as f:
+            raw = f.read()
+        self.assertNotIn(b"\r", raw)
+        added = "\n".join(l[1:] for l in raw.decode("utf-8").splitlines() if l.startswith("+") and not l.startswith("+++"))
+        self.assertIn("vp_a43[4].x > 0.0 && abs(_p.w - 1000.0) < 0.01", added)
+        self.assertIn("a43_n <= 16u && (rsx_dsp_reg(&g.rsx, M_BLEND_ENABLE) & 1u)", added)
+        self.assertIn("if (!g_a43.text) memset(cbdst + 518 * 16, 0, 16);", added)
+        self.assertIn("s_cb_a43_text == g_a43.text", added)     # no other draw's row in a reused constant block
+        self.assertIn('"A432"', added)                          # another shader text is another pipeline
+        src = text("src", "netplay", "arcade43.cpp")
+        self.assertIn("float g_matrix[20];", src)
+        self.assertEqual(src.count("plain_matrix();"), 3)       # no private camera: no row
+        self.assertIn("kTextDepth = 1000.0;", text("src", "netplay", "arcade43_logic.h"))
+
     def test_line_endings_and_series(self):
         with open(PATCH, "rb") as f:
             self.assertNotIn(b"\r", f.read())

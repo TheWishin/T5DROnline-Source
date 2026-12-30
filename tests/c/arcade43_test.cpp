@@ -116,7 +116,7 @@ int main()
 
     /* the matrix: a world point drawn by the 16:9 camera, moved by the matrix, lands where the 4:3 camera with the
      * 4:3 projection puts it, enlarged, in the middle 4:3 of the 16:9 frame */
-    double worst = 0;
+    double worst = 0, worst_text = 0, worst_raw = 0;
     for (int n = 0; n < 2000; n++) {
         const double at[3] = { rnd() * 400 - 200, 900 + rnd() * 300, rnd() * 400 - 200 };
         const double ang = rnd() * 6.28318, el = rnd() * 0.5 - 0.1;
@@ -151,9 +151,26 @@ int main()
             CHECK(e < 0.05);                                            /* float matrix, positions of thousands */
             CHECK(NEAR(got.v[3], want.v[3], fabs(want.v[3]) * 2e-4 + 0.05));   /* the depth the 4:3 camera sees */
             CHECK(NEAR(got.v[2] / got.v[3], want.v[2] / want.v[3], 2e-4));
+            /* a text at a hit there (patch 0136): the game draws it 1000 in front of its camera on the same ray. Moved
+             * along the ray to the fighters' depth it lands on the hit; taken as it is it lands far away */
+            float row[4];
+            const double mid[3] = { w.v[0], w.v[1], w.v[2] };
+            a43::text_row(r16, p16, mid, row);
+            if (clip16.v[3] <= a43::kTextDepth) { CHECK(row[0] == 0.0f && row[1] == 0.0f); continue; }
+            CHECK(NEAR(row[0], clip16.v[3], 0.05) && NEAR(row[2], clip16.v[2], 0.05) && row[3] == 0.0f);
+            const double k1 = a43::kTextDepth / clip16.v[3];
+            V4 text = { { clip16.v[0] * k1, clip16.v[1] * k1, -p16.m[10] * a43::kTextDepth + p16.m[14], a43::kTextDepth } };
+            const V4 moved = { { text.v[0] * row[1], text.v[1] * row[1], row[2], row[0] } };
+            const V4 put = xform_f(moved, c), raw = xform_f(text, c);
+            const double et = fmax(fabs(640.0 + 640.0 * put.v[0] / put.v[3] - wx), fabs(360.0 - 360.0 * put.v[1] / put.v[3] - wy));
+            const double er = fmax(fabs(640.0 + 640.0 * raw.v[0] / raw.v[3] - wx), fabs(360.0 - 360.0 * raw.v[1] / raw.v[3] - wy));
+            if (et > worst_text) worst_text = et;
+            if (er > worst_raw) worst_raw = er;
         }
     }
-    printf("worst pixel error of the matrix: %.4f\n", worst);
+    printf("worst pixel error of the matrix: %.4f, of a text at a hit %.4f (without the row %.0f)\n", worst, worst_text, worst_raw);
+    CHECK(worst_text < 0.1);
+    CHECK(worst_raw > 50.0);
 
     /* both cameras the same: a plain scale */
     {

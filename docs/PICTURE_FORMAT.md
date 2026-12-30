@@ -50,7 +50,7 @@ showed the whole 16:9 picture. The game log says once which format is used:
 
 Windows only: the macOS (Metal) present keeps its own letterbox.
 
-## Arcade 4:3 (1.2.8, ps3recomp patches 0133 and 0134)
+## Arcade 4:3 (1.2.8, ps3recomp patches 0133, 0134 and 0136)
 
 `PS3_PICTURE=arcade` shows the middle 4:3 of the game's 16:9 picture, as `4:3` does, and lays the game's 2D out
 for that 4:3 picture. The game keeps simulating and drawing its 16:9 screen: no guest byte, no command and no
@@ -183,6 +183,12 @@ for every point of the world, whatever the vertex program does. Not touched: pos
 glow put back), the shadow map, the glow buffers. The 3D copy is cut to the middle 4:3. The 3D target keeps its
 resolution, so the picture is sharp at every internal resolution. A frame in which the fight's camera did not run
 (menus, select screen, movies) gets the plain 4:3 scale.
+
+**Texts at a hit** (patch 0136). Practice writes HIGH / MID / LOW on the hit. The game draws that quad 1000 units in front of
+its 16:9 camera, on the ray through the hit, so that it always has the same size and nothing hides it. The private camera
+stands much nearer to that spot than to the fighters, so the matrix alone made the text far too large and put it at the
+top edge. A vertex exactly 1000 deep, in a blended draw of at most 16 vertices, therefore goes along its ray to the depth
+of the fighters' middle first (`a43::text_row`, the fifth row behind the matrix) and keeps its own depth value.
 
 **What differs from the game's own 4:3 mode.** What the game places with its camera outside these two functions
 follows the 16:9 camera: the far background ring of the open stages (distant hills and sky) stands a little to the side,

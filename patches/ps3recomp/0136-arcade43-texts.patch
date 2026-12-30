@@ -1,0 +1,140 @@
+diff --git a/libs/video/rsx_live_draw.c b/libs/video/rsx_live_draw.c
+--- a/libs/video/rsx_live_draw.c
++++ b/libs/video/rsx_live_draw.c
+@@ -307,7 +307,7 @@
+  * tables share entries, so this is 128 unique tables between GPU flushes. */
+ #define SMP_RING_TABLES  128
+ 
+-#define CB_BLOCK_BYTES   ((512 + 2 + 4) * 16)   /* patch 0133: + the Arcade 4:3 matrix (vp_a43) */
++#define CB_BLOCK_BYTES   ((512 + 2 + 5) * 16)   /* patch 0133: + the Arcade 4:3 matrix (vp_a43), 0136: + a row */
+ #define CB_BLOCK_ALIGNED ((CB_BLOCK_BYTES + 255) & ~255u)
+ #define CB_RING_BYTES    (CB_BLOCK_ALIGNED * SRV_RING_TABLES)
+ #define PS_CB_RING_BYTES CB_RING_BYTES
+@@ -7899,7 +7899,7 @@
+         key = fnv1a(&single_mask, sizeof(single_mask), key);
+     }
+     if (g_a43_draw) {   /* patch 0133: baked into the vertex shader (ld_a43_apply_vs), so PSO identity */
+-        static const u32 a43_tag = 0x31333441u; /* "A431" */
++        static const u32 a43_tag = 0x32333441u; /* "A432" (0133: "A431") */
+         key = fnv1a(&a43_tag, sizeof(a43_tag), key);
+     }
+     if (masked_layout) {
+@@ -11509,6 +11509,11 @@
+  *                    program's position through M before the viewport transform -- except a position with
+  *                    w == 1: that is a picture drawn straight in clip space (a filter kernel, a fade, a glow
+  *                    put back), not something seen by the camera; perspective geometry never has w == 1.
++ *   texts at a hit   (patch 0136) HIGH / MID / LOW and the like in Practice: the game puts such a quad 1000 units in
++ *                    front of its 16:9 camera, on the ray through the hit, so that it always has the same size and
++ *                    nothing hides it. The 4:3 camera stands much nearer to that spot than to the fighters: the text
++ *                    came out too large and at the top edge. Such a vertex (w == 1000, in a blended draw of at most
++ *                    16 vertices) goes along its ray to where the fighters stand, through M, and keeps its depth.
+  *   the copy         the 3D picture's copy onto the screen is cut to the middle 4:3 (ld_is_3d_copy), so what
+  *                    the wider target shows left and right of the 4:3 picture never reaches the screen.
+  *
+@@ -11521,15 +11526,17 @@
+     SRWLOCK lock;
+     int on;
+     u32 serial;
+-    float m[16];
++    float m[20];
+ } g_a43_req = { SRWLOCK_INIT };
+ static volatile LONG g_a43_want;              /* the game's request is on (any thread) */
+ static struct {
+     int on;                                   /* this renderer frame's draws use m */
+     u32 frame;                                /* g_ld_frames + 1 of the frame the request was taken for */
+     u32 serial;                               /* of m: a constant block holds the matrix of one serial (0: none) */
+-    float m[16];
+-    u64 frames, draws, flat, copies, shaders;
++    float m[20];                              /* the matrix; how deep the fighters stand (w; 0: not known), that over
++                                               * 1000, z there, 0 (patch 0136) */
++    int text;                                 /* the draw being recorded may hold texts at a hit */
++    u64 frames, draws, flat, copies, shaders, texts;
+ } g_a43;
+ 
+ void rsx_live_draw_set_arcade43(int on, const float* m)
+@@ -11600,10 +11607,16 @@
+ static int ld_a43_apply_vs(char* hlsl, size_t cap)
+ {
+     static const char decl[] = "    float4 vp_posoffset;\n";
+-    static const char decl_add[] = "    float4 vp_a43[4];\n";
++    static const char decl_add[] = "    float4 vp_a43[5];\n";
+     static const char pos[] = "    float4 _p = o[0];\n";
+     static const char pos_add[] =
+-        "    if (_p.w != 1.0) _p = _p.x * vp_a43[0] + _p.y * vp_a43[1] + _p.z * vp_a43[2] + _p.w * vp_a43[3];\n";
++        "    float _t = 0.0;\n"
++        "    if (vp_a43[4].x > 0.0 && abs(_p.w - 1000.0) < 0.01) {\n"
++        "        _t = _p.z / _p.w;\n"
++        "        _p = float4(_p.xy * vp_a43[4].y, vp_a43[4].z, vp_a43[4].x);\n"
++        "    }\n"
++        "    if (_p.w != 1.0) _p = _p.x * vp_a43[0] + _p.y * vp_a43[1] + _p.z * vp_a43[2] + _p.w * vp_a43[3];\n"
++        "    if (_t != 0.0) _p.z = _t * _p.w;\n";
+     const size_t used = strlen(hlsl);
+     if (used + sizeof(decl_add) + sizeof(pos_add) >= cap) return -1;
+     char* d = strstr(hlsl, decl);
+@@ -12889,6 +12902,12 @@
+     static u64 s_cb_mask[8] = { ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull };   /* patch 0123 */
+     static float s_cb_xf[8];
+     static u32 s_cb_a43;                  /* patch 0133: the serial of the matrix in that block (0: none) */
++    static int s_cb_a43_text;             /* patch 0136: ... and whether its fifth row is set */
++    if (g_a43_draw) {
++        const u32 a43_n = dc.n_source_refs ? dc.n_source_refs : dc.n_verts;
++        g_a43.text = g_a43.m[16] > 0.0f && a43_n <= 16u && (rsx_dsp_reg(&g.rsx, M_BLEND_ENABLE) & 1u);
++        g_a43.texts += (u64)g_a43.text;
++    }
+     static const u64 k_all[8] = { ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull };
+     const u64* need = k_all;
+     if (ld_vp_const_range_on()) {
+@@ -12901,7 +12920,7 @@
+     const int cb_reuse = !al_defer && s_cb_after != 0 && g.cb_used == s_cb_after &&
+                          g.rsx.constants_gen == s_cb_gen && !missing &&
+                          memcmp(xf, s_cb_xf, sizeof(xf)) == 0 &&
+-                         (!g_a43_draw || s_cb_a43 == g_a43.serial);
++                         (!g_a43_draw || (s_cb_a43 == g_a43.serial && s_cb_a43_text == g_a43.text));
+     if (cb_reuse) {
+         cb_offset = s_cb_offset;
+     } else {
+@@ -12926,6 +12945,7 @@
+         g_ld_cb_bytes += bytes + (u32)sizeof(xf);
+         if (g_a43_draw) {                 /* patch 0133: vp_a43 */
+             memcpy(cbdst + 514 * 16, g_a43.m, sizeof(g_a43.m));
++            if (!g_a43.text) memset(cbdst + 518 * 16, 0, 16);
+             g_ld_cb_bytes += (u32)sizeof(g_a43.m);
+         }
+     }
+@@ -12980,6 +13000,7 @@
+         memcpy(s_cb_mask, need, sizeof(s_cb_mask));
+         memcpy(s_cb_xf, xf, sizeof(xf));
+         s_cb_a43 = g_a43_draw ? g_a43.serial : 0;
++        s_cb_a43_text = g_a43_draw && g_a43.text;
+     }
+     if (g_a43_draw) {
+         g_a43.draws++;
+diff --git a/libs/video/rsx_live_draw.h b/libs/video/rsx_live_draw.h
+--- a/libs/video/rsx_live_draw.h
++++ b/libs/video/rsx_live_draw.h
+@@ -67,7 +67,8 @@
+ void rsx_live_draw_set_always_left(int on);
+ 
+ /* Patch 0133 (T5DR "Arcade 4:3", the 3D view): on = the draws into the 3D target of the frames from now on
+- * get their clip-space position multiplied by m (16 floats, row i = m[i*4 .. i*4+3], position as a row vector)
++ * get their clip-space position multiplied by m (20 floats: the matrix, row i = m[i*4 .. i*4+3], position as a row
++ * vector; then how deep the fighters stand (w; 0: not known), that over 1000, z there and 0: patch 0136)
+  * and the copy of the 3D target onto the screen keeps to the frame's middle 4:3. The game sends the matrix of
+  * each displayed frame before the frame's flush (T5DR src/netplay/arcade43.cpp). Presentation only. */
+ void rsx_live_draw_set_arcade43(int on, const float* m);
+diff --git a/libs/video/rsx_overlay.c b/libs/video/rsx_overlay.c
+--- a/libs/video/rsx_overlay.c
++++ b/libs/video/rsx_overlay.c
+@@ -607,7 +607,11 @@
+             continue;
+         }
+         const char* s = L->text + it->text;
+-        float fp = ovl_round(it->px * sy);       /* window pixels per font pixel */
++        const float want = it->px * sy;
++        float fp = ovl_round(want);              /* window pixels per font pixel: whole ones look best */
++        /* ... but not when that makes the letters a quarter larger than their place (patch 0136): a 4:3 picture in a
++         * 1280x720 window has 1.5, and with 2 the lines of the training display ran into each other */
++        if (want > 1.0f && fp > want * 1.25f) fp = want;
+         if (fp < 1.0f) fp = 1.0f;
+         const int codes = ovl_count_codes(s);
+         if (!codes) continue;

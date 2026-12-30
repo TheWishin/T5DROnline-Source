@@ -154,6 +154,22 @@ static void fight_hud(void)
     CHECK(near(px(&a, 437.4f), 299.9f, 0.5f) && near(px(&a, 704.0f), 536.9f, 0.5f) && a.sy == 1.0f && a.ty == 0.0f,
           "ROUND x %.1f..%.1f", px(&a, 437.4f), px(&a, 704.0f));
 
+    /* a help line of letters across the middle (patch 0138): one factor, also when the fit has fallen below the screen's own */
+    {
+        h43_state t = s;
+        t.fit = 0.80f;
+        float last = -1e9f;
+        for (int i = 0; i < 24; i++) {
+            q = Q(400.0f + 20.0f * i, 620.0f, 420.0f + 20.0f * i, 643.0f, 512, 544);
+            CHECK(h43_place(&t, &q, &a) == H43_FIT && near(a.sx, 0.80f, 1e-6f), "letter %d of a line: factor %f", i, a.sx);
+            CHECK(i == 0 || near(px(&a, q.x0), last, 0.01f), "letter %d starts at %.1f, the one before ends at %.1f", i,
+                  px(&a, q.x0), last);
+            last = px(&a, q.x1);
+        }
+        q = Q(437.4f, 246.8f, 704.0f, 305.4f, 400, 88);
+        CHECK(h43_place(&t, &q, &a) == H43_FIT && near(a.sx, 8.0f / 9.0f, 1e-6f), "ROUND keeps the screen's own factor");
+    }
+
     /* sparks never change a fight's fit */
     q = Q(10.0f, 300.0f, 70.0f, 360.0f, 64, 64);
     h43_place(&s, &q, &a);

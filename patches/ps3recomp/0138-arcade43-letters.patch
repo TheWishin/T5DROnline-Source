@@ -1,0 +1,36 @@
+diff --git a/libs/video/rsx_hud43.h b/libs/video/rsx_hud43.h
+--- a/libs/video/rsx_hud43.h
++++ b/libs/video/rsx_hud43.h
+@@ -15,7 +15,8 @@
+  *     about the middle. The PLAYER DATA panels go where the game's own 4:3 mode puts them.
+  *   - everything else is scaled in x about the middle by one factor per screen ("fit"), y untouched. A fight's
+  *     2D across the middle (ROUND, FIGHT, K.O., menus) gets 8/9, the width the game's own 4:3 mode gives its
+- *     2D; what stands on one side of a fight (a fighter's name tag, a combo text) starts there too. The
++ *     2D; what stands on one side of a fight (a fighter's name tag, a combo text) and every single letter
++ *     starts there too. The
+  *     character select starts at 0.82 (the grid, its cursors and the stage picture fit), any other screen at
+  *     1 -- a screen that fits the 4:3 picture is not touched. From there the factor falls only as far as the
+  *     screen's 2D needs to fit (never below 3/4), and only falls while a screen lasts: a layout never pumps.
+@@ -204,8 +205,8 @@ static inline int h43_place(h43_state* s, const h43_quad* q, h43_aff* a)
+     float ty = 1e9f;                                                      /* a place's own y move, when it has one */
+     const int side = q->x1 <= 610.0f || q->x0 >= 670.0f;                  /* wholly on one side */
+     const int fight = s->scene == H43_SCENE_FIGHT;
++    const int letter = w <= 44.0f && h <= 44.0f;                           /* a letter */
+     {
+-        const int letter = w <= 44.0f && h <= 44.0f;                       /* a letter */
+         /* the top HUD and the PLAYER DATA panels are known by their textures on any screen: they say that
+          * this is a fight (practice, arcade, a replay, the attract demo: whatever the game calls it) */
+         if (q->tw == 820 && q->th == 64 && side && w >= 300.0f && q->y0 >= 25.0f && q->y1 <= 105.0f) {
+@@ -284,8 +285,10 @@ static inline int h43_place(h43_state* s, const h43_quad* q, h43_aff* a)
+         const float l = H43_MID - (q->x0 > 0.0f ? q->x0 : 0.0f), r = (q->x1 < H43_W ? q->x1 : H43_W) - H43_MID;
+         const float e = l > r ? l : r;
+         const int counts = h < 700.0f && w < 2.0f * H43_HALF && on >= w * 0.5f && !(q->tw == 64 && q->th == 64);
+-        /* ... unless that would cut it (a menu's heading that starts far out on one side) */
+-        const int fitted = !fight || side || (counts && e * s->cap > H43_HALF);
++        /* ... unless that would cut it (a menu's heading that starts far out on one side), and not a letter: the
++         * game draws a menu's help line letter by letter, and where the line crosses the middle its letters must
++         * have the factor of those beside them (patch 0138; two factors put them on top of each other) */
++        const int fitted = !fight || side || letter || (counts && e * s->cap > H43_HALF);
+         if (fitted && counts) {
+             if (e > s->ext) {
+                 s->ext = e; s->ext_x0 = q->x0; s->ext_x1 = q->x1; s->ext_tw = q->tw; s->ext_th = q->th;

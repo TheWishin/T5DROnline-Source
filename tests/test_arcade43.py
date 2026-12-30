@@ -138,6 +138,15 @@ class Patch(unittest.TestCase):
         self.assertEqual(src.count("plain_matrix();"), 3)       # no private camera: no row
         self.assertIn("kTextDepth = 1000.0;", text("src", "netplay", "arcade43_logic.h"))
 
+    def test_only_the_draw_that_reads_the_picture_is_its_copy(self):
+        """Patch 0137: the 3D picture left bound to a unit no program reads does not cut the HUD (stages 1, 33, 37)."""
+        with open(os.path.join(ROOT, "patches", "ps3recomp", "0137-arcade43-copy-reads.patch"), "rb") as f:
+            raw = f.read()
+        self.assertNotIn(b"\r", raw)
+        added = "\n".join(l[1:] for l in raw.decode("utf-8").splitlines() if l.startswith("+") and not l.startswith("+++"))
+        self.assertIn("return (big_units & fp_reads) != 0 && ld_al_is_screen(target, W, H);", added)
+        self.assertEqual(added.count("ld_is_3d_copy(target, big_units, post_reads, W, H)"), 2)
+
     def test_line_endings_and_series(self):
         with open(PATCH, "rb") as f:
             self.assertNotIn(b"\r", f.read())

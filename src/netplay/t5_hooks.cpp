@@ -134,6 +134,7 @@ extern "C" void t5_training_frame(ppu_context* ctx);   /* src/training/training.
 extern "C" void t5_rumble_frame(void);                /* US-only host feedback from live fight observations */
 void t5_net_line_frame();   /* net_line.cpp: the connection line (T5_NET_LINE / F3), read only */
 extern "C" void t5_always_left_frame(void);              /* always_left.cpp: "Always left" (T5_ALWAYS_LEFT) */
+extern "C" void t5_hud43_frame(void);                    /* hud43.cpp: "Arcade 4:3", which screen is up */
 extern "C" void t5_always_left_pad_read(ppu_context* ctx);   /* always_left.cpp: offline port 2, mirrored */
 bool t5_always_left_enabled();
 bool t5_always_left_df_pads();
@@ -2525,6 +2526,7 @@ void on_frame_start(ppu_context* ctx)
     if (!rb::net::bypass()) t5_training_frame(ctx);   /* src/training: reads the frame that just ran (read only) */
     if (!rb::net::bypass() && ctx->thread_id == (g_main_tid != ~0ull ? g_main_tid : 1)) t5_net_line_frame();
     if (!rb::net::bypass()) t5_always_left_frame();   /* "Always left": this PC's picture and pad only */
+    if (!rb::net::bypass()) t5_hud43_frame();         /* "Arcade 4:3": tells the renderer the screen (read only) */
     if (ctx->thread_id == (g_main_tid != ~0ull ? g_main_tid : 1)) np::mixed_timing::update();
     rb::rand_install();   /* the game-DLL build: once the lifted table is out (no-op after the first time) */
     t5_unlock_install();  /* likewise */

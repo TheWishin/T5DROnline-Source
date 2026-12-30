@@ -566,17 +566,16 @@ def add_llvm(stage, llvm):
 # t5dr.exe is another file, so it means another build ID: every player has to run BUILD GAME again and cannot play
 # with anyone on the release before (docs/RELEASING.md "Keeping the runtime").
 KEPT_RUNTIME = {
-    "version": "1.2.6",
-    "url": "https://github.com/TheWishin/T5DROnline/releases/download/v1.2.6/T5DR-Online-1.2.6.zip",
-    "inputs": "e1dd42ff6ee020a8eff08157b0265f99b30104090f31388acaa24ea200124ef4",
-    "code_id": "313b028b1615679a",
-    # False: these files were built before the header rules of 1.2.8 (tools/runtime_pe.py; their checksum is 0, for
-    # one) and are shipped as published. Set it to True when this names a release from 1.2.8 on.
-    "header_rules": False,
+    "version": "1.2.8",
+    "url": "https://github.com/TheWishin/T5DROnline/releases/download/v1.2.8/T5DR-Online-1.2.8.zip",
+    "inputs": "25990b6f814665495c79d6a013fa95eaeec35024903bd65e08c9d7a368477dad",
+    "code_id": "9fd3d28e3605beaf",
+    # True: built with the header rules of 1.2.8, so the kept files must pass tools/runtime_pe.py too.
+    "header_rules": True,
     "files": {
-        "runtime/t5dr.exe": "43042af78c847405d08bd9648ad64ab67c589f43e2fc9decc52ab19031f1770e",
+        "runtime/t5dr.exe": "7af6bc52bc011171b15f1f4d4876818a7be852873e348a27cb960e6135880bb9",
         "runtime/t5dr.lib": "88317aef73637ff674c06e3ccbfd92d75a66345d284c617f7846f53f2311d4d7",
-        "runtime/sse2/t5dr.exe": "ba97f9f565a89d17465ada1df05d83514e6be674f77dc7aaf05dd688bb5bc44a",
+        "runtime/sse2/t5dr.exe": "92653c1c75871854d44b71336bd818f6f59c34ee67a0fba1a66e9a8b0e16bc49",
         "runtime/sse2/t5dr.lib": "88317aef73637ff674c06e3ccbfd92d75a66345d284c617f7846f53f2311d4d7",
     },
 }

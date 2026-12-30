@@ -2739,9 +2739,9 @@ Jin against Kazuya), the last 4 re-simulated frames whole, so that what a frame 
 
 * Pictures at the same 103 frames of a whole fight on stage 30 (three rounds, knock-outs and round changes among
   them), seven runs: two without rollbacks, two with a forced 4-frame and one with a forced 8-frame rollback every 30
-  frames, two with 4-frame rollbacks and the skips off. Fighters, stage, shadows, bars and hit sparks are the same in
-  all of them; what differs (19 of the 103 pictures) is the crack in the floor after a fall: some runs draw it at a
-  frame and others do not. **Open, and not from the skips:** the two runs without rollbacks differ in it, and the
+  frames, two with 4-frame rollbacks and the skips off. 84 of the 103 pictures are the same in all of them (within 10
+  of 255). In the others that were looked at, the only difference is the crack in the floor after a fall: some runs
+  draw it at a frame and others do not. **Open, and not from the skips:** the two runs without rollbacks differ in it, and the
   4-frame runs with the skips on and off miss the same crack for 230 frames.
 * Health bars (`tools/hp_bar_check.py`'s measurement, a pair at RTT 120 +-20 ms against one at RTT 0): 0 of 1,182
   frames differ.

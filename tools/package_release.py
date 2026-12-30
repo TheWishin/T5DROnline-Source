@@ -85,6 +85,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import build_game  # noqa: E402
 import check_binaries  # noqa: E402
+import runtime_pe  # noqa: E402 -- what the two runtime programs must look like (header, resources, imports)
 import profile_check  # noqa: E402
 import code_signing  # noqa: E402
 import prereqs     # noqa: E402
@@ -280,6 +281,20 @@ def build_time():
     t = (datetime.datetime.fromtimestamp(int(sde), datetime.timezone.utc) if sde
          else datetime.datetime.now(datetime.timezone.utc))
     return t.isoformat(timespec="seconds")
+
+
+def link_epoch():
+    """The build time the runtime's header gets (CMake T5DR_BUILD_EPOCH, seconds since 1970): SOURCE_DATE_EPOCH when
+    set, else the time of the commit that is built -- a real date, and the same for every build of that commit, so
+    two builds of one commit are the same file and carry the same build ID. None when this is no git checkout: the
+    linker then writes the time of the link, as it did up to 1.2.7."""
+    sde = os.environ.get("SOURCE_DATE_EPOCH")
+    if sde and sde.isdigit():
+        return int(sde)
+    try:
+        return int(git("log", "-1", "--format=%ct", cwd=ROOT).stdout.strip())
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        return None
 
 
 def windows_only_env():
@@ -554,6 +569,9 @@ KEPT_RUNTIME = {
     "url": "https://github.com/TheWishin/T5DROnline/releases/download/v1.2.6/T5DR-Online-1.2.6.zip",
     "inputs": "e1dd42ff6ee020a8eff08157b0265f99b30104090f31388acaa24ea200124ef4",
     "code_id": "313b028b1615679a",
+    # False: these files were built before the header rules of 1.2.8 (tools/runtime_pe.py; their checksum is 0, for
+    # one) and are shipped as published. Set it to True when this names a release from 1.2.8 on.
+    "header_rules": False,
     "files": {
         "runtime/t5dr.exe": "43042af78c847405d08bd9648ad64ab67c589f43e2fc9decc52ab19031f1770e",
         "runtime/t5dr.lib": "88317aef73637ff674c06e3ccbfd92d75a66345d284c617f7846f53f2311d4d7",
@@ -635,6 +653,13 @@ def keep_runtime(stage, source=None):
     log(f"  runtime/: the files of {kept['version']} (nothing they are built from has changed; same build ID)")
 
 
+# Control Flow Guard in the runtime programs (CMake T5DR_GUARD_CF): off. With it the C library's longjmp refuses the
+# jump buffer of the SPU halt jump that skips the unwind (ps3recomp patch 0064), so every SPURS job -- about 400 a fight
+# frame -- pays the unwind again; and the normal runtime of 1.2.6, built without it, is clean at every scanner
+# (docs/RELEASING.md "The runtime programs"). The build is asked for exactly this and the finished files are checked.
+RUNTIME_GUARD_CF = False
+
+
 def add_prebuilt_host(stage, clang, jobs, version="0.0.0-dev", sse2=True, rebuild=False):
     """runtime/t5dr.exe + t5dr.lib: ps3recomp's runtime without any game code (CMake
     -DT5DR_GAME_DLL=ON), built from exactly the sources staged above, static C runtime
@@ -648,12 +673,21 @@ def add_prebuilt_host(stage, clang, jobs, version="0.0.0-dev", sse2=True, rebuil
     When nothing it is built from has changed since KEPT_RUNTIME's release, that release's files are used instead."""
     if sse2 and not rebuild and runtime_inputs(stage) == KEPT_RUNTIME["inputs"]:
         return keep_runtime(stage)
-    build_host(stage, clang, jobs, version, baseline=False)
+    epoch = link_epoch()
+    if epoch is None:
+        warn("no commit time for the runtime's build time (no git checkout, no SOURCE_DATE_EPOCH): the linker writes "
+             "the time of the link, so this build is a file of its own with its own build ID")
+    facts = [build_host(stage, clang, jobs, version, baseline=False, epoch=epoch)]
     if sse2:
-        build_host(stage, clang, jobs, version, baseline=True)
+        facts.append(build_host(stage, clang, jobs, version, baseline=True, epoch=epoch))
+        bad = runtime_pe.pair_problems(*facts)
+        if bad:
+            fail("the two runtimes do not belong together (tools/runtime_pe.py):\n  " + "\n  ".join(bad))
 
 
-def build_host(stage, clang, jobs, version, baseline):
+def build_host(stage, clang, jobs, version, baseline, epoch=None):
+    """Builds one runtime into the stage and returns runtime_pe.facts() of the finished program, which must pass
+    runtime_pe.problems() (header, version information, manifest, imports: docs/RELEASING.md "The runtime programs")."""
     pre = msvc_prefix()
     cm, nj = prereqs.cmake_ninja()
     if pre is None or not (clang[0] and cm and nj):
@@ -669,6 +703,9 @@ def build_host(stage, clang, jobs, version, baseline):
                 f'-DCMAKE_C_COMPILER="{clang[0]}"', f'-DCMAKE_CXX_COMPILER="{clang[0]}"']
         if baseline:
             args.append("-DT5DR_X86_BASELINE=ON")
+        if epoch is not None:
+            args.append(f"-DT5DR_BUILD_EPOCH={int(epoch)}")
+        args.append(f"-DT5DR_GUARD_CF={'ON' if RUNTIME_GUARD_CF else 'OFF'}")
         build = f'"{cm}" --build "{tmp}"' + (f" -j {jobs}" if jobs else "")
         cmd = f'{pre}{" ".join(args)} && {build}'
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")   # no __pycache__ in the staged tools
@@ -682,6 +719,11 @@ def build_host(stage, clang, jobs, version, baseline):
         for n in ("t5dr.exe", "t5dr.lib"):
             copy(os.path.join(tmp, n), os.path.join(dst, n))
         log(f"  {rel}: {os.path.getsize(os.path.join(dst, 't5dr.exe')):,} bytes, built in {time.time() - t0:.0f} s")
+        facts = runtime_pe.facts(os.path.join(dst, "t5dr.exe"))
+        bad = runtime_pe.problems(facts, baseline, version, epoch, guard_cf=RUNTIME_GUARD_CF)
+        if bad:
+            fail(f"{rel} is not the program a release ships (tools/runtime_pe.py):\n  " + "\n  ".join(bad))
+        log(f"  {rel}: {runtime_pe.summary(facts)}")
         objdump = os.path.join(os.path.dirname(clang[0]), "llvm-objdump.exe")
         mapf = os.path.join(tmp, "t5dr.map")
         if not (os.path.exists(objdump) and os.path.exists(mapf)):
@@ -705,8 +747,27 @@ def build_host(stage, clang, jobs, version, baseline):
                 fail("runtime/t5dr.exe uses instructions beyond SSE4.1 outside the C library (it would crash on "
                      "older CPUs):\n" + "\n".join(f"  {dict(c)} in {w}" for w, c in sorted(bad.items())[:20]))
             log("  runtime/t5dr.exe: nothing beyond SSE4.1 outside the C library's CPUID dispatch")
+        return facts
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def runtime_header_problems(stage):
+    """tools/runtime_pe.py on the runtime programs in the staged folder, whoever put them there (built just now,
+    installed after signing, or kept from an earlier release). The kept files of a release from before these rules
+    (KEPT_RUNTIME["header_rules"] False) are shipped as they were published and only named."""
+    normal = os.path.join(stage, "runtime", "t5dr.exe")
+    sse2 = os.path.join(stage, "runtime", "sse2", "t5dr.exe")
+    if not os.path.exists(normal):
+        return []
+    if not KEPT_RUNTIME.get("header_rules") and sha256_file(normal) == KEPT_RUNTIME["files"]["runtime/t5dr.exe"]:
+        log(f"  runtime/: the files of {KEPT_RUNTIME['version']}, built before the header rules "
+            "(tools/runtime_pe.py): not checked")
+        return []
+    bad, facts = runtime_pe.check_files(normal, sse2 if os.path.exists(sse2) else None, guard_cf=RUNTIME_GUARD_CF)
+    for which, f in facts.items():
+        log(f"  runtime ({which}): {runtime_pe.summary(f)}")
+    return bad
 
 
 def staged_crossplay_group(stage):
@@ -1537,6 +1598,9 @@ def check_stage(stage, clang, release, key_pats, game_index, upstream, rules=TRI
             fail("binaries that would not run on every Windows 10/11 PC:\n  " + "\n  ".join(problems))
     else:
         log("  (no llvm-readobj next to clang-cl: import check skipped)")
+    bad = runtime_header_problems(stage)
+    if bad:
+        fail("the runtime programs are not what a release ships (tools/runtime_pe.py):\n  " + "\n  ".join(bad))
 
     # Script files in a game download are what virus scanners flag first: 0.1.8/0.1.9-preview got
     # "Generic.BAT.Downloader" from 8 of 62-65 scanners. The zip carries none.

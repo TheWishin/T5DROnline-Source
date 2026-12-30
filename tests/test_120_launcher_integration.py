@@ -41,7 +41,8 @@ class LauncherIntegration(unittest.TestCase):
         tables = {"DEFAULTS", "SETTINGS_VERSION", "INTERNAL_RES", "OLD_RENDER_SCALES",
                   "SCREEN_SIDES", "VSYNC_MODES", "POWER_SAVING", "STAGE_BLUR_MODES", "VIBRATION_MODES",
                   "ON_OFF_MODES", "GRAPHICS", "TRAINING_MODES", "TRAINING_POS", "PRACTICE_DUMMY", "PRACTICE_WAKEUP",
-                  "DISPLAY_MODES", "TRUE_43", "TRUE_43_ONLINE", "PICTURE_FORMATS", "WINDOW_SIZE_MIN", "WINDOW_SIZE_MAX",
+                  "DISPLAY_MODES", "ARCADE_43", "TRUE_43", "TRUE_43_ONLINE", "PICTURE_FORMATS", "PICTURE_43", "PICTURE_SIDES",
+                  "WINDOW_SIZE_MIN", "WINDOW_SIZE_MAX",
                   "MATCH_SOUNDS", "ONLINE_FEELS", "CHALLENGE_SOUNDS"}
         namespace = {"N_": lambda text: text, "SETTINGS_FILE": "unused", "json": json,
                      "recomp_data": lambda: None}

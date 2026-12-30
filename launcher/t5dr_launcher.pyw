@@ -683,11 +683,31 @@ class App(tk.Tk):
                                         core.PICTURE_FORMATS else "fit")
         for key, label in core.PICTURE_FORMATS.items():
             ttk.Radiobutton(pf, text=t(label), value=key, variable=self.picture_var, style=self.wrap_style(
-                "TRadiobutton", 400), command=self.save_settings).pack(anchor="w", pady=1)
+                "TRadiobutton", 400), command=self.picture_changed).pack(anchor="w", pady=1)
         ttk.Label(pf, style="Muted.TLabel", wraplength=300, justify="left", text=t(
             "For screens that are not 16:9, such as 16:10 and 3:2 laptops. The game draws 16:9, so Fill "
             "cuts a little off the sides and Stretch widens everything. Only your picture changes: online, "
             "both players can choose differently.")).pack(anchor="w", pady=(4, 0))
+        ttk.Label(pf, style="Muted.TLabel", wraplength=300, justify="left", text=t(
+            "Arcade 4:3 shows the game like the arcade machine did: a 4:3 picture with larger life bars at "
+            "its edges, offline and online.")).pack(anchor="w", pady=(4, 0))
+        # Sides of the screen (PS3_PICTURE_SIDES, core.PICTURE_SIDES, ps3recomp patch 0134): what a wider
+        # screen shows beside a 4:3 picture. Only the two 4:3 formats leave sides, so only then it can be set.
+        sides = ttk.Frame(pf)
+        sides.pack(anchor="w", fill="x", pady=(6, 0))
+        ttk.Label(sides, text=t("Sides of the screen")).pack(side="left")
+        self.picture_sides_var = tk.StringVar(value=self.settings["picture_sides"] if self.settings[
+            "picture_sides"] in core.PICTURE_SIDES else "blur")
+        self.picture_sides_buttons = []
+        for key, label in core.PICTURE_SIDES.items():
+            b = ttk.Radiobutton(sides, text=t(label), value=key, variable=self.picture_sides_var,
+                                command=self.save_settings)
+            b.pack(side="left", padx=(10, 0))
+            self.picture_sides_buttons.append(b)
+        self.picture_sides_note = ttk.Label(pf, style="Muted.TLabel", wraplength=300, justify="left", text=t(
+            "What is shown beside a 4:3 picture on a wider screen."))
+        self.picture_sides_note.pack(anchor="w", pady=(2, 0))
+        self.picture_sides_state()
 
         # VSync (PS3_VSYNC=0 when off, core.VSYNC_MODES): only how pictures reach the screen. No frame
         # rate choice: the game's simulation is tied to 60 fps like on the PS3, with VSync on or off.
@@ -1966,6 +1986,16 @@ class App(tk.Tk):
             self.costume_slot_failed(error)
         self.refresh_costume_slots()
 
+    def picture_sides_state(self):
+        """Sides of the screen can be set only with a format that leaves sides (4:3, Arcade 4:3)."""
+        state = "normal" if self.picture_var.get() in core.PICTURE_43 else "disabled"
+        for b in self.picture_sides_buttons:
+            b.configure(state=state)
+
+    def picture_changed(self):
+        self.picture_sides_state()
+        self.save_settings()
+
     def save_settings(self):
         if self.readonly:
             return
@@ -1976,6 +2006,7 @@ class App(tk.Tk):
                 self.settings["window_w"], self.settings["window_h"] = size
         if hasattr(self, "picture_var"):
             self.settings["picture"] = self.picture_var.get()
+            self.settings["picture_sides"] = self.picture_sides_var.get()
         if hasattr(self, "power_var"):
             self.settings["power_saving"] = self.power_var.get()
         if hasattr(self, "clips_var"):
@@ -2232,7 +2263,7 @@ class App(tk.Tk):
         replay_dir = self.settings.replay_dir
         package_path = self.pkg_var.get().strip().strip('"')
         labels = {"display": dict(core.DISPLAY_MODES), "internal_res": core.INTERNAL_RES_LABELS,
-                  "picture": core.PICTURE_FORMATS, "vsync": core.VSYNC_MODES, "stage_blur": core.STAGE_BLUR_MODES,
+                  "picture": core.PICTURE_FORMATS, "picture_sides": core.PICTURE_SIDES, "vsync": core.VSYNC_MODES, "stage_blur": core.STAGE_BLUR_MODES,
                   "input_delay": core.INPUT_DELAYS, "power_saving": core.POWER_SAVING,
                   "controller_vibration": core.VIBRATION_MODES,
                   **{key: spec[2] for key, spec in core.GRAPHICS.items()}}

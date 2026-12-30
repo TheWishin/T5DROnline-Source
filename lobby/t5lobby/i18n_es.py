@@ -500,8 +500,18 @@ MESSAGES = {
         'Estirar a la pantalla (sin barras; los luchadores se ven más anchos)',
     '4:3 (the middle of the picture, bars left and right)':
         '4:3 (el centro de la imagen, barras a izquierda y derecha)',
-    'True 4:3 (the game draws for a 4:3 screen; offline only, online the middle of the picture)':
-        '4:3 real (el juego dibuja para una pantalla 4:3; solo sin conexión, en línea el centro de la imagen)',
+    'Arcade 4:3 (like the arcade machine: a 4:3 picture, life bars at its edges)':
+        'Arcade 4:3 (como la máquina recreativa: imagen 4:3, barras de vida en los bordes)',
+    'Arcade 4:3 shows the game like the arcade machine did: a 4:3 picture with larger life bars at its edges, offline and online.':
+        'Arcade 4:3 muestra el juego como la máquina recreativa: una imagen 4:3 con barras de vida más grandes en los bordes, sin conexión y en línea.',
+    'Sides of the screen':
+        'Lados de la pantalla',
+    'Blurred picture':
+        'Imagen desenfocada',
+    'Black':
+        'Negro',
+    'What is shown beside a 4:3 picture on a wider screen.':
+        'Lo que se ve junto a una imagen 4:3 en una pantalla más ancha.',
     'For screens that are not 16:9, such as 16:10 and 3:2 laptops. The game draws 16:9, so Fill cuts a little off the sides and Stretch widens everything. Only your picture changes: online, both players can choose differently.':
         'Para pantallas que no son 16:9, como portátiles 16:10 y 3:2. El juego dibuja en 16:9, así que Llenar recorta un poco los lados y Estirar ensancha todo. Solo cambia tu imagen: en línea, cada jugador puede elegir algo distinto.',
     # ---- launcher/online.py

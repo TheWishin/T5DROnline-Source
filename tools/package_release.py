@@ -286,8 +286,9 @@ def build_time():
 def link_epoch():
     """The build time the runtime's header gets (CMake T5DR_BUILD_EPOCH, seconds since 1970): SOURCE_DATE_EPOCH when
     set, else the time of the commit that is built -- a real date, and the same for every build of that commit, so
-    two builds of one commit are the same file and carry the same build ID. None when this is no git checkout: the
-    linker then writes the time of the link, as it did up to 1.2.7."""
+    two builds of one commit, staged in the same folder (docs/RELEASING.md "The runtime programs": the source
+    files' paths reach the file), are the same file and carry the same build ID. None when this is no git checkout:
+    the linker then writes the time of the link, as it did up to 1.2.7."""
     sde = os.environ.get("SOURCE_DATE_EPOCH")
     if sde and sde.isdigit():
         return int(sde)

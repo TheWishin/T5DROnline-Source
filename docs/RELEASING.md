@@ -491,10 +491,14 @@ What these points cannot do: the verdict in question is a machine-learning rule 
 which bytes it weighs, and the local Defender does not show it (it finds nothing in the 1.2.6 files either). Only a
 scan of the published file tells. A signature would help more than any of this (section "Code signing").
 
-Reproducible: with the same commit, compiler and Windows SDK, two builds of the runtime are the same bytes (compare
-two `package_release.py --prebuilt-host --rebuild-runtime` runs), so they carry the same build ID. A build machine
-with another C runtime version makes other bytes (the workflow's has a `.ltfsmap` section that Build Tools 14.44 do
-not make): the release's files are the workflow's, a local build is its own.
+Reproducible, as far as it goes: with the same commit, compiler, Windows SDK **and staged folder**
+(`--out`), two `package_release.py --prebuilt-host --rebuild-runtime` runs give the same bytes, so the same build ID.
+The folder counts because clang puts a hash of the source file's path into the names of types in anonymous
+namespaces (`?A0x1234ABCD@`), and the type names of `src/netplay/replay.cpp` (`rp::Frozen`, `InputSource`, `Store`)
+and of the `replay_worker` lambdas end up in the file: staged in another folder, 12 such names in `.data` and the
+checksum differ, nothing else -- and that is another build ID. The workflow always stages in the same folder. A
+build machine with another C runtime version makes other bytes too (the workflow's has a `.ltfsmap` section that
+Build Tools 14.44 do not make): the release's files are the workflow's, a local build is its own.
 
 ### Variants of the starter for the antivirus tests
 

@@ -21,7 +21,8 @@ INC = os.path.join(ROOT, "src", "platform", "t5_addr_eu_online.inc")
 STRIP = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 # modules that know only the US program (t5game::us_only) or hold no game address
 US_ONLY = {"rb_ktrace.cpp", "rb_shadowtrace.cpp", "rb_test.cpp", "rb_measure.cpp", "rb_wft.cpp", "rb_rft.cpp",
-           "rb_trace.cpp", "rb_sample.cpp", "rb_cutaudit.cpp"}
+           "rb_trace.cpp", "rb_sample.cpp", "rb_cutaudit.cpp",
+           "arcade43.cpp"}      # Arcade 4:3's private camera; the EU program gets the 16:9 camera's picture, scaled
 # constants in game-address ranges that are no addresses (lengths, masks, bounds of the data segment)
 NOT_ADDRESSES = {0x10000, 0x10094, 0x10098, 0x1009C, 0x11000, 0x17000, 0x20000, 0x218C0, 0x30000, 0x58000, 0x6E000,
                  0xF0000, 0x100000, 0x10FFFF, 0x19660D, 0x340000, 0x400000, 0x710000, 0x770000, 0x800000,
@@ -116,7 +117,8 @@ class Table(unittest.TestCase):
         self.assertNotIn("reinterpret_cast", code)
 
     def test_the_us_only_modules_say_so(self):
-        for rel in ("src/rollback/rb_ktrace.cpp", "src/rollback/rb_shadowtrace.cpp"):
+        for rel in ("src/rollback/rb_ktrace.cpp", "src/rollback/rb_shadowtrace.cpp", "src/rollback/rb_cutaudit.cpp",
+                    "src/netplay/arcade43.cpp"):
             self.assertIn("t5game::us_only(", open(os.path.join(ROOT, rel), encoding="utf-8").read(), rel)
         src = open(os.path.join(ROOT, "src", "rollback", "rb_hooks.cpp"), encoding="utf-8").read()
         self.assertIn('us_only("rollback test/measure modes")', src)

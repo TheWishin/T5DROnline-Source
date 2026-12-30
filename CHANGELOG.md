@@ -39,7 +39,8 @@ players need 1.2.8: it cannot play online with 1.2.7 and older.
   sidesteps into the background as fast as from standing (4 frames). Into the foreground there is no direct way: let
   go of down, tap down, and the fighter stands up first (14 frames). This is the original game, nothing changed; the
   screen side setting does not change it either. The measured frames are in docs/NETPLAY.md "Sidestep from crouch".
-- **Old replays still play.** Replays from 1.2.6 and 1.2.7 play back in 1.2.8 as before.
+- **Old replays still play.** The launcher notes "Recorded with another version of the game" when you pick one. Replays
+  from 1.2.6 played back exactly the same in our test.
 
 ### Technical
 - The two draw-skip lists of a rollback were empty in 1.2.1 to 1.2.7, because their addresses were filled in after they

@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """The whole test suite in several processes at the same time.
 
-    python tests/parallel_unittest.py [--jobs N] [--timeout SECONDS] [--logs DIR] [-s DIR]
+    python tests/parallel_unittest.py [--jobs N] [--windows N] [--timeout SECONDS] [--logs DIR] [-s DIR]
 
 The same tests as `python -m unittest discover -s tests`, which takes more than an hour on a busy PC: every test
-module gets a process of its own (tests/ci_unittest.py: a deadline, and its whole process tree ends with it), the
-slowest ones start first, and the window suites in SPLIT run in several parts. A module therefore never sees what
-another one left behind; CI still runs them one after the other in one process.
+module gets a process of its own (tests/ci_unittest.py: a deadline, and its whole process tree ends with it). A
+module therefore never sees what another one left behind; CI still runs them one after the other in one process.
+
+The suites in WINDOWS walk through every window of the launcher. They have a lane of their own, one at a time:
+Windows lets one program at a time lay out text, so four walks at once take four times as long each (measured:
+10 s alone, 42 s with three others), and with thirty of them text came out wider than it had been measured.
 
 Nothing is retried. The run fails when a test fails, when a process dies or runs into its deadline, and when the
-number of tests that ran is not the number unittest discovers: no test gets lost in the splitting.
+number of tests that ran is not the number unittest discovers: no test gets lost.
 """
 import argparse
 import concurrent.futures
@@ -25,12 +28,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 RUNNER = os.path.join(HERE, "ci_unittest.py")
 
-# module: parts. The suites that walk through the launcher's windows, minutes each. The parts are made of whole tests.
-SPLIT = {"test_layout_lobby_entry": 11, "test_i18n": 8, "test_font_fallback": 3}
-# Slow in one piece: they start early, so that they do not run alone at the end.
-SLOW = ("test_layout_overlap", "test_search_cli", "test_settings_scroll", "test_online_ui_walk", "test_updater",
-        "test_replays", "test_compile_robust", "test_tk_gc", "test_controls_players_layout", "test_report_send")
-TAIL = 60               # lines of a failed part's log shown at the end
+# The suites that walk through the launcher's windows, minutes each; the longest first.
+WINDOWS = ("test_layout_lobby_entry", "test_i18n", "test_font_fallback", "test_layout_overlap")
+# The slowest of the others: they start first, so that they do not run alone at the end.
+SLOW = ("test_search_cli", "test_settings_scroll", "test_online_ui_walk", "test_updater", "test_replays",
+        "test_compile_robust", "test_tk_gc", "test_controls_players_layout", "test_report_send")
+TAIL = 60               # lines of a failed module's log shown at the end
 
 # Per module file what unittest finds in it (in a process of its own: discovery imports every module).
 DISCOVER = r'''
@@ -54,14 +57,13 @@ for name in sorted(os.listdir(start)):
     except unittest.SkipTest as e:
         mods[mod] = {"skipped": str(e), "ids": []}
         continue
-    mods[mod] = {"ids": [t.id() for t in tests],
-                 "named": all(t.id().startswith(mod + ".") for t in tests)}
+    mods[mod] = {"ids": [t.id() for t in tests]}
 json.dump({"whole": whole, "modules": mods}, open(sys.argv[2], "w", encoding="utf-8"))
 '''
 
 
 def discover(start):
-    """{"whole": tests unittest finds, "modules": {module: {"ids": [...], "named": bool, "skipped": reason}}}"""
+    """{"whole": tests unittest finds, "modules": {module: {"ids": [...], "skipped": reason when it is}}}"""
     with tempfile.TemporaryDirectory(prefix="t5dr_suite_") as d:
         out = os.path.join(d, "tests.json")
         r = subprocess.run([sys.executable, "-B", "-c", DISCOVER, start, out], cwd=ROOT, stdout=subprocess.PIPE,
@@ -72,32 +74,21 @@ def discover(start):
             return json.load(f)
 
 
-def make_parts(modules, split):
-    """[(title, module, names for ci_unittest.py, number of tests)], the slowest first."""
-    parts = []
-    for mod, m in modules.items():
-        if m.get("skipped") is not None:
-            continue
-        n = min(split.get(mod, 1), len(m["ids"]) or 1)
-        if n > 1 and m["named"]:
-            for i in range(n):
-                ids = m["ids"][i::n]
-                parts.append((f"{mod} ({i + 1}/{n})", mod, ids, len(ids)))
-        else:
-            parts.append((mod, mod, [mod], len(m["ids"])))
-    order = {mod: i for i, mod in enumerate(list(split) + list(SLOW))}
-    return sorted(parts, key=lambda p: order.get(p[1], len(order)))
+def make_parts(modules):
+    """[(module, number of tests)] for the modules that are not skipped as a whole, the slowest first."""
+    order = {mod: i for i, mod in enumerate(WINDOWS + SLOW)}
+    return sorted(((mod, len(m["ids"])) for mod, m in modules.items() if m.get("skipped") is None),
+                  key=lambda p: order.get(p[0], len(order)))
 
 
 def run_part(part, start, timeout, logs):
-    title, _mod, names, expected = part
-    log = os.path.join(logs, re.sub(r"[^\w.-]+", "_", title).strip("_") + ".log")
+    mod, expected = part
+    log = os.path.join(logs, mod + ".log")
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
-    env.setdefault("T5_LAYOUT_JOBS", "3")            # test_layout_lobby_entry: three windows at a time
     env["PYTHONPATH"] = os.pathsep.join([start] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
     t0 = time.monotonic()
     with open(log, "wb") as f:
-        rc = subprocess.run([sys.executable, "-B", RUNNER, "--timeout", f"{timeout:g}"] + names, cwd=ROOT, env=env,
+        rc = subprocess.run([sys.executable, "-B", RUNNER, "--timeout", f"{timeout:g}", mod], cwd=ROOT, env=env,
                             stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT).returncode
     with open(log, encoding="utf-8", errors="replace") as f:
         text = f.read()
@@ -108,7 +99,7 @@ def run_part(part, start, timeout, logs):
         why = "deadline" if rc == 124 else f"exit {rc}"
     elif ran != expected:
         why = f"{ran} tests ran, {expected} are in it"
-    return {"title": title, "ran": ran, "why": why, "secs": time.monotonic() - t0, "log": log, "text": text}
+    return {"title": mod, "ran": ran, "why": why, "secs": time.monotonic() - t0, "log": log, "text": text}
 
 
 def main(argv=None):
@@ -116,28 +107,31 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--jobs", type=int, default=max(1, min(10, cpus // 3)),
                     help="processes at the same time (default: a third of the logical processors, at most 10)")
-    ap.add_argument("--timeout", type=float, default=2400.0, help="deadline of one part in seconds (default 2400)")
-    ap.add_argument("--logs", help="keep one log per part in this folder")
+    ap.add_argument("--windows", type=int, default=1, help="window suites at the same time beside them (default 1)")
+    ap.add_argument("--timeout", type=float, default=7200.0, help="deadline of one module in seconds (default 7200)")
+    ap.add_argument("--logs", help="keep one log per module in this folder")
     ap.add_argument("-s", "--start-directory", default=HERE, help="where the test*.py are (default: this folder)")
     a = ap.parse_args(argv)
-    if a.jobs < 1:
-        ap.error("--jobs must be at least 1")
+    if a.jobs < 1 or a.windows < 1:
+        ap.error("--jobs and --windows must be at least 1")
     start = os.path.abspath(a.start_directory)
     t0 = time.monotonic()
     found = discover(start)
-    parts = make_parts(found["modules"], SPLIT)
+    parts = make_parts(found["modules"])
     skipped = {m: v["skipped"] for m, v in found["modules"].items() if v.get("skipped") is not None}
-    print(f"{found['whole']} tests in {len(found['modules'])} modules, {len(parts)} parts, {a.jobs} at the same time",
-          flush=True)
+    print(f"{found['whole']} tests in {len(found['modules'])} modules, {a.jobs} modules at the same time, the window "
+          f"suites {a.windows} at a time beside them", flush=True)
     for mod, why in sorted(skipped.items()):
         print(f"   skipped as a whole: {mod} ({why})", flush=True)
     with tempfile.TemporaryDirectory(prefix="t5dr_suite_") as tmp:
         logs = os.path.abspath(a.logs) if a.logs else tmp
         os.makedirs(logs, exist_ok=True)
         done = []
-        with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
-            for f in concurrent.futures.as_completed([pool.submit(run_part, p, start, a.timeout, logs)
-                                                      for p in parts]):
+        pool = concurrent.futures.ThreadPoolExecutor
+        with pool(a.windows) as windows, pool(a.jobs) as others:
+            for f in concurrent.futures.as_completed(
+                    [(windows if p[0] in WINDOWS else others).submit(run_part, p, start, a.timeout, logs)
+                     for p in parts]):
                 r = f.result()
                 done.append(r)
                 print(f"[{len(done):3d}/{len(parts)}] {'FAIL' if r['why'] else 'ok  '} {r['title']}: "

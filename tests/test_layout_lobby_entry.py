@@ -3,7 +3,6 @@
 The original launcher and online walk run with the optional artwork branch
 disabled, before the report fixtures. Each configuration has a fresh interpreter.
 """
-from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import subprocess
@@ -16,8 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 # Only against a hang: a probe takes 5-20 s, on a busy PC with games and compilers beside it more than 120 s.
 PROBE_TIMEOUT = 600
 PROBE_STACK_DELAY = 590
-# Probes of one test at the same time: 1 unless the caller has processors to spare (parallel_unittest.py).
-LAYOUT_JOBS = max(1, int(os.environ.get("T5_LAYOUT_JOBS") or 1))
 # Keep the focused entry points useful on their own, but run their normal-font
 # configurations only once during discovery. The matrix covers the remainder.
 NAMED_LAYOUTS = {
@@ -250,29 +247,26 @@ class LobbyLayoutEntry(unittest.TestCase):
         self.assertEqual(result.returncode, 0, output)
         self.assertIn(f"real Tk Walk.run lobby layout passed: {language} {scale}", result.stdout)
 
-    def run_matrix(self, cases):
-        """Every case as a subtest of its own: {"language", "scale"} plus "hidden" or "geometry" for run_layout."""
-        with ThreadPoolExecutor(LAYOUT_JOBS) as pool:
-            for case, probe in [(case, pool.submit(self.run_layout, **case)) for case in cases]:
-                with self.subTest(**case):
-                    probe.result()
-
     def test_lobby_resizes_without_losing_chat_or_player_rows(self):
-        self.run_matrix([dict(language=language, scale=scale, geometry=True)
-                         for language in ("en", "de", "es", "fr", "pt-BR", "ja", "ko")
-                         for scale in (100, 125, 150)])
+        for language in ("en", "de", "es", "fr", "pt-BR", "ja", "ko"):
+            for scale in (100, 125, 150):
+                with self.subTest(language=language, scale=scale):
+                    self.run_layout(language, scale, geometry=True)
 
     def test_all_languages_and_scales(self):
-        self.run_matrix([dict(language=language, scale=scale)
-                         for language in ("en", "de", "es", "fr", "pt-BR", "ja", "ko")
-                         for scale in (100, 125, 133, 150)
-                         if (language, scale) not in NAMED_LAYOUTS.values()])
+        for language in ("en", "de", "es", "fr", "pt-BR", "ja", "ko"):
+            for scale in (100, 125, 133, 150):
+                if (language, scale) in NAMED_LAYOUTS.values():
+                    continue
+                with self.subTest(language=language, scale=scale):
+                    self.run_layout(language, scale)
 
     def test_font_fallback_every_language(self):
-        self.run_matrix([dict(language=language, scale=scale, hidden=hidden)
-                         for hidden in (("Bahnschrift",), ("Bahnschrift", "Segoe UI"))
-                         for language in ("en", "de", "es", "fr", "pt-BR", "ja", "ko")
-                         for scale in (100, 150)])
+        for hidden in (("Bahnschrift",), ("Bahnschrift", "Segoe UI")):
+            for language in ("en", "de", "es", "fr", "pt-BR", "ja", "ko"):
+                for scale in (100, 150):
+                    with self.subTest(hidden=hidden, language=language, scale=scale):
+                        self.run_layout(language, scale, hidden)
 
     def test_portuguese_100(self):
         self.run_layout(*NAMED_LAYOUTS["portuguese_100"])

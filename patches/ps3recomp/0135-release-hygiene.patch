@@ -1,0 +1,67 @@
+diff --git a/libs/video/rsx_live_draw.c b/libs/video/rsx_live_draw.c
+--- a/libs/video/rsx_live_draw.c
++++ b/libs/video/rsx_live_draw.c
+@@ -15696,7 +15696,12 @@
+      * still leaves a playable file. Frames are stamped at a fixed 30 fps, so
+      * playback speed is only right when the title presents at 30.
+      * ponytail: one blocking GPU readback per frame; a ring of readback
+-     * buffers if recording ever has to run at full speed. */
++     * buffers if recording ever has to run at full speed.
++     * Only in a build made with -DPS3_RECORD_PIPE: a program that players run
++     * shall not start another program because of an environment variable (the
++     * command line is built from its value), and without _popen the C library's
++     * process and pipe code is not linked at all. */
++#ifdef PS3_RECORD_PIPE
+     { static FILE* rec = (FILE*)-1;
+       if (rec == (FILE*)-1) {
+           const char* out = getenv("LD_RECORD");
+@@ -15717,6 +15722,7 @@
+           g_ld_record_to = NULL;
+           fflush(rec);
+       } }
++#endif
+     const u32 current = current_surface();
+     surface_t* presented_surface = &g.surfaces[target];
+     /* LD_PRESENT_DBG=1: is this surface actually finished? A surface whose last
+diff --git a/runtime/ppu/ppu_fs.cpp b/runtime/ppu/ppu_fs.cpp
+--- a/runtime/ppu/ppu_fs.cpp
++++ b/runtime/ppu/ppu_fs.cpp
+@@ -135,10 +135,11 @@
+      * old behaviour) makes every firmware lookup miss. YDKJ's FMOD asks for
+      * /dev_flash/sys/external/flashMP3.pic and, on a miss, prints "mp3 failed to
+      * load MP3 codec (are you using the correct flash?)" and then crashes.
+-     * Serve it from a real dev_flash tree instead ($PS3_DEV_FLASH, else RPCS3's). */
++     * Serve it from a real dev_flash tree instead ($PS3_DEV_FLASH, else a folder
++     * "dev_flash" in the working directory: no path of one developer's PC). */
+     if (strncmp(guest, "/dev_flash/", 11) == 0) {
+         const char* fw = getenv("PS3_DEV_FLASH");
+-        if (!fw || !*fw) fw = "D:/recomp/tools/rpcs3/dev_flash";
++        if (!fw || !*fw) fw = "dev_flash";
+         snprintf(out, cap, "%s/%s", fw, guest + 11);
+         for (char* p = out; *p; p++) if (*p == '\\') *p = '/';
+         return;
+diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
+--- a/runtime/spu/spu_channels.c
++++ b/runtime/spu/spu_channels.c
+@@ -351,7 +351,10 @@
+  * unwind -- lifted SPU code and the SPU runtime have no __try/__finally and no
+  * destructors -- and every SPURS job ends in a halt: ~380 a fight frame on the
+  * skinning threads. Kept with user shadow stacks (CET) on, where a jump must
+- * unwind them, or PS3_SPU_HALT_UNWIND=1. */
++ * unwind them, or PS3_SPU_HALT_UNWIND=1. Kept also in a program built with
++ * Control Flow Guard (/guard:cf) that Windows enforces: there the C library's
++ * longjmp checks the jump buffer first and ends the process (fast fail 0x29,
++ * exit code 0xC0000409) when its Frame is 0. */
+ static void spu_halt_pad_no_unwind(jmp_buf* env)
+ {
+ #if defined(_WIN32) && defined(_M_X64)
+@@ -367,6 +370,9 @@
+         gpmp_fn gpmp = (gpmp_fn)(void*)GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetProcessMitigationPolicy");
+         DWORD flags = 0;
+         if (gpmp && gpmp(GetCurrentProcess(), 15, &flags, sizeof flags) && (flags & 1)) v = 0;
++        /* ProcessControlFlowGuardPolicy = 7: bit 0 is EnableControlFlowGuard. */
++        flags = 0;
++        if (gpmp && gpmp(GetCurrentProcess(), 7, &flags, sizeof flags) && (flags & 1)) v = 0;
+         ok = v;
+     }
+     if (ok) ((_JUMP_BUFFER*)env)->Frame = 0;

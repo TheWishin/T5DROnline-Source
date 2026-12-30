@@ -16,7 +16,7 @@ BEGIN
     BLOCK "040904b0"
     BEGIN
       VALUE "CompanyName", "T5DR Online"
-      VALUE "FileDescription", "T5DR Online game runtime"
+      VALUE "FileDescription", "@T5DR_FILE_DESCRIPTION@"
       VALUE "FileVersion", "@T5DR_VERSION@"
       VALUE "InternalName", "t5dr"
       VALUE "LegalCopyright", "MIT License - T5DR Online contributors"

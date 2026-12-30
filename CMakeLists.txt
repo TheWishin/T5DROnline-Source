@@ -402,6 +402,13 @@ if(WIN32)
         set(T5DR_VER_MINOR 0)
         set(T5DR_VER_PATCH 0)
     endif()
+    # A release ships this program twice (runtime\t5dr.exe and runtime\sse2\t5dr.exe, same file name): the
+    # description in Explorer's Details tab says which one a file is.
+    if(T5DR_X86_BASELINE)
+        set(T5DR_FILE_DESCRIPTION "T5DR Online game runtime (SSE2 build for processors without SSE4.1)")
+    else()
+        set(T5DR_FILE_DESCRIPTION "T5DR Online game runtime")
+    endif()
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/src/platform/t5dr.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/t5dr_version.rc" @ONLY)
     target_sources(t5dr PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/t5dr_version.rc")
     target_sources(t5dr PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/t5dr.manifest"
@@ -420,6 +427,41 @@ if(WIN32)
     target_link_libraries(t5dr PRIVATE ws2_32 bcrypt xinput ole32 winmm d3d12 dxgi dxguid d3dcompiler gdi32)
     # Every guest call is a host call, so recompiled call chains nest deeply.
     target_link_options(t5dr PRIVATE /STACK:268435456 /MAP:t5dr.map)
+    # The program's header as Windows tools and virus scanners expect it from an ordinary program
+    # (docs/RELEASING.md "The runtime programs"; tests/test_runtime_pe.py reads the finished file, and
+    # package_release.py runs those checks on the two files it packs):
+    #  * /RELEASE: the header carries the file's checksum (it was 0).
+    #  * T5DR_BUILD_EPOCH (seconds since 1970; package_release.py passes the time of the commit it builds): the
+    #    build time in the header. Without it the linker writes the moment of the link, so two builds of one commit
+    #    were two different files -- and the build ID hashes the file (tools/build_game.py code_id()).
+    #  * T5DR_GUARD_CF (off): Control Flow Guard for the runtime and src/: an indirect call can only go to the
+    #    start of a function. It works in the shipped layout (T5DR_GAME_DLL): the lifted code lives in
+    #    t5dr_game.dll, which the player's PC compiles without it, and the entry detours (src/rollback/
+    #    rb_detour.cpp) patch code of that DLL and call relays in memory from VirtualAlloc -- both are valid call
+    #    targets for Windows. Off all the same: under it the C library's longjmp ends the process on a jump buffer
+    #    without a frame, so the SPU halt jump has to unwind again (ps3recomp patches 0064 and 0135; about 400
+    #    SPURS jobs a fight frame), and a release gains nothing known from it. package_release.py asks for OFF.
+    target_link_options(t5dr PRIVATE /RELEASE)
+    set(T5DR_BUILD_EPOCH "" CACHE STRING "Build time for t5dr.exe's header, seconds since 1970 (empty: the time of the link)")
+    if(T5DR_BUILD_EPOCH)
+        if(NOT T5DR_BUILD_EPOCH MATCHES "^[0-9]+$")
+            message(FATAL_ERROR "T5DR_BUILD_EPOCH=${T5DR_BUILD_EPOCH}: expected seconds since 1970")
+        endif()
+        if(CMAKE_LINKER MATCHES "lld-link")
+            target_link_options(t5dr PRIVATE "/TIMESTAMP:${T5DR_BUILD_EPOCH}")
+        else()
+            message(WARNING "T5DR_BUILD_EPOCH needs lld-link (/TIMESTAMP); ${CMAKE_LINKER} writes the time of the link")
+        endif()
+    endif()
+    option(T5DR_GUARD_CF "Control Flow Guard for the runtime and src/ (the SPU halt jump then unwinds: slower skinning)" OFF)
+    if(T5DR_GUARD_CF AND MSVC)
+        if(NOT T5DR_GAME_DLL)
+            message(WARNING "T5DR_GUARD_CF with the lifted code inside t5dr.exe: every guest indirect call gets the check")
+        endif()
+        target_compile_options(ps3recomp_runtime PRIVATE /guard:cf)
+        target_compile_options(t5dr PRIVATE /guard:cf)
+        target_link_options(t5dr PRIVATE /guard:cf)
+    endif()
 endif()
 
 # clang-cl with the MSVC STL: <atomic> gives every one of its functions

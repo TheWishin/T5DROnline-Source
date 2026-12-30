@@ -433,18 +433,22 @@ std::string state_game_layout(uint32_t bytes, uint64_t hash)
 }
 uint64_t state_page_hash(uint32_t ea) { return g_page_hash ? g_page_hash[ea >> 12] : 0; }
 
-uint32_t state_pages_write(void* file)
+void state_pages(std::vector<uint64_t>& rec)
 {
-    uint32_t n = 0;
-    std::vector<uint64_t> rec;
+    rec.clear();
     for (const Range& r : state_save_ranges())
         for (uint32_t ea = r.base; ea < r.base + r.len; ea += 0x1000) {
             rec.push_back((uint64_t)ea | (excluded_page(ea) ? 1u : 0u));
             rec.push_back(hash_page(ea));
-            n++;
         }
+}
+
+uint32_t state_pages_write(void* file)
+{
+    std::vector<uint64_t> rec;
+    state_pages(rec);
     fwrite(rec.data(), sizeof(uint64_t), rec.size(), (FILE*)file);
-    return n;
+    return (uint32_t)(rec.size() / 2);
 }
 
 void state_hash_full()

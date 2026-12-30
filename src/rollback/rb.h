@@ -97,6 +97,8 @@ void     sample_reset();
 /* indirect-call interposer (rb_icall.cpp): draw cut + per-target timing */
 void     icall_install();
 void     cut_set(bool on);                         /* route the cut set to stubs (re-simulating) */
+void     cut_only(uint32_t target);                /* T5_RB_NET_SELFCHECK=4 (tests): skip this target alone; 0 = every target */
+uint32_t cut_target(uint32_t i);                   /* the i-th installed target of the three lists; 0 past the last */
 uint64_t cut_hits();
 void     dcut_install();                           /* the direct-call cut (entry detours, rb_icall.cpp kDetourCut / T5_RB_DCUT) */
 uint64_t dcut_hits();

@@ -64,6 +64,7 @@ uint64_t state_page_hash(uint32_t ea);
  * now, written as { u64 address | 1 when the page is left out of the rollback state, u64 hash } records. Two runs of
  * one scripted match can then be compared page by page -- the whole state, not only what the peers compare. */
 uint32_t state_pages_write(void* file);
+void state_pages(std::vector<uint64_t>& records);   /* the same records in memory (T5_RB_NET_SELFCHECK) */
 /* The gameplay hash: the match state the netplay desync check compares
  * (src/netplay/t5_hooks.cpp kDefaultHash: pad blocks, input ring, frame
  * clock, random generators, round state, both fighters -- ~25 KB), computed

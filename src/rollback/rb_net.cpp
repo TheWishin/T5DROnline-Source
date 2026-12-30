@@ -201,6 +201,105 @@ bool     g_lazy = true;
 uint32_t g_commit_from = 0;
 uint32_t g_force_every = 0, g_force_depth = 4, g_forced = 0, g_force_last = UINT32_MAX;
 uint32_t g_pagelog_every = 0, g_pagelog_phase[3] = { ~0u, ~0u, ~0u }, g_pagelog_n = 0;   /* T5_RB_PAGELOG */
+
+/* T5_RB_NET_SELFCHECK=1|2|3[:n]|4[:n] (tests, with T5_RB_NET_FORCE; docs/ROLLBACK.md section 36): what a
+ * re-simulation leaves different, in one process. The hash of every page of the saved ranges is taken at a forced
+ * rollback's boundary -- the state the live frames made -- and again when the re-simulation of the same frames with
+ * the same inputs is back at that boundary. Nothing but the restore and the re-simulation is between the two, so a
+ * page that differs is one the re-simulation did not bring back to what the live frames had made of it (or one another
+ * thread wrote in those milliseconds).
+ *   1  every forced rollback as the game does it (the skips on)
+ *   2  every second one re-simulates with the skips off: the same process, heap and moment of the match, so pages
+ *      that differ with the skips on and not with them off are what the skips leave behind
+ *   3  as 2, and the last n (1) re-simulated frames of a "skips on" rollback run whole: what still differs then is
+ *      what n full frames did not make good -- state the skipped frames should have moved on, not a frame's scratch
+ *      (the renderer's buffers alternate, so scratch needs two frames)
+ *   4  as 3, one skip target at a time: the forced rollbacks go round "skips off" and each target of the three
+ *      lists alone -- which function leaves what behind
+ * rb_selfcheck.log: per configuration (0 = skips off, 1 = all on, else the one target) the differing pages of every
+ * check, and per page the number of checks it differed in (addresses and counts only). */
+int g_selfchk = 0;
+uint32_t g_chk_whole = 1;
+uint32_t g_chk_f = UINT32_MAX, g_chk_key = 1;
+bool g_chk_off = false;
+std::vector<uint64_t> g_chk_a, g_chk_b;
+struct ChkCfg { std::vector<uint16_t> in, out, cnt; };
+std::vector<std::pair<uint32_t, ChkCfg>> g_chk_cfg;   /* by key, in the order first used */
+uint32_t g_chk_total = 0;
+/* T5_RB_NET_SELFCHECK_PAGES=addr,... (hex, up to 32 pages): also the words of those pages that differ, with both
+ * values: rb_selfcheck_words.log, "check cfg address live re-simulated". It holds game memory: never for the repo. */
+std::vector<uint32_t> g_chk_pg;
+std::vector<uint8_t> g_chk_pg_a;
+
+void selfcheck_before(uint32_t f)
+{
+    state_pages(g_chk_a);
+    g_chk_pg_a.resize(g_chk_pg.size() * 0x1000);
+    for (size_t i = 0; i < g_chk_pg.size(); i++) memcpy(&g_chk_pg_a[i * 0x1000], vm_base + g_chk_pg[i], 0x1000);
+    g_chk_f = f;
+    g_chk_key = 1; g_chk_off = false;
+    if (g_selfchk == 2 || g_selfchk == 3) { g_chk_off = g_forced & 1; g_chk_key = g_chk_off ? 0 : 1; }
+    if (g_selfchk == 4) {
+        uint32_t n = 0;
+        while (cut_target(n)) n++;
+        const uint32_t i = g_forced % (n + 1);
+        g_chk_off = i == 0;
+        g_chk_key = i ? cut_target(i - 1) : 0;
+    }
+}
+
+void selfcheck_after(uint32_t f)
+{
+    cut_only(0);
+    if (g_chk_f != f || g_chk_a.empty()) return;
+    g_chk_f = UINT32_MAX;
+    state_pages(g_chk_b);
+    if (g_chk_b.size() != g_chk_a.size()) return;
+    if (!g_chk_pg.empty())
+        if (FILE* fw = fopen("rb_selfcheck_words.log", g_chk_total ? "a" : "w")) {
+            for (size_t i = 0; i < g_chk_pg.size(); i++)
+                for (uint32_t o = 0; o < 0x1000; o += 4) {
+                    uint32_t was, now;
+                    memcpy(&was, &g_chk_pg_a[i * 0x1000 + o], 4); memcpy(&now, vm_base + g_chk_pg[i] + o, 4);
+                    if (was != now) fprintf(fw, "%u %06X %08X %08X %08X\n", g_chk_total, g_chk_key, g_chk_pg[i] + o, _byteswap_ulong(was), _byteswap_ulong(now));
+                }
+            fclose(fw);
+        }
+    const size_t pages = g_chk_a.size() / 2;
+    ChkCfg* c = nullptr;
+    for (auto& kv : g_chk_cfg) if (kv.first == g_chk_key) c = &kv.second;
+    if (!c) { g_chk_cfg.emplace_back(g_chk_key, ChkCfg{}); c = &g_chk_cfg.back().second; c->cnt.assign(pages, 0); }
+    uint32_t in = 0, out = 0;
+    for (size_t i = 0; i < pages; i++)
+        if (g_chk_a[2 * i + 1] != g_chk_b[2 * i + 1]) {
+            if (c->cnt[i] < 65535) c->cnt[i]++;
+            if ((g_chk_a[2 * i] | g_chk_b[2 * i]) & 1) out++; else in++;
+        }
+    c->in.push_back((uint16_t)std::min(in, 65535u));
+    c->out.push_back((uint16_t)std::min(out, 65535u));
+    if (++g_chk_total % 20 && g_chk_total != 1) return;
+    FILE* fp = fopen("rb_selfcheck.log", "w");
+    if (!fp) return;
+    fprintf(fp, "# T5_RB_NET_SELFCHECK=%d: pages of the saved state (%zu) whose hash differs between the live arrival at a forced\n"
+                "# rollback's boundary and the arrival after the re-simulation (%u frames, the last %u whole in modes 3 and 4)\n",
+            g_selfchk, pages, g_force_depth, g_selfchk >= 3 ? g_chk_whole : 0);
+    for (auto& kv : g_chk_cfg) {
+        fprintf(fp, "cfg %06X in", kv.first);
+        for (uint16_t v : kv.second.in) fprintf(fp, " %u", v);
+        fprintf(fp, "\ncfg %06X out", kv.first);
+        for (uint16_t v : kv.second.out) fprintf(fp, " %u", v);
+        fprintf(fp, "\n");
+    }
+    for (size_t i = 0; i < pages; i++) {
+        bool any = false;
+        for (auto& kv : g_chk_cfg) if (kv.second.cnt[i]) any = true;
+        if (!any) continue;
+        fprintf(fp, "page %08X %s", (uint32_t)(g_chk_b[2 * i] & ~1ull), (g_chk_b[2 * i] & 1) ? "out" : "in");
+        for (auto& kv : g_chk_cfg) if (kv.second.cnt[i]) fprintf(fp, " %06X:%u", kv.first, kv.second.cnt[i]);
+        fprintf(fp, "\n");
+    }
+    fclose(fp);
+}
 uint32_t g_wft_from = 0, g_wft_frames = 0;   /* T5_RB_WFT_NET=from:frames (tests): the write-fault tracer (T5_RB_WFT) over those live frames */   /* T5_RB_NET_FORCE=every[:depth] (tests) */
 /* T5_NET_DESYNC_DUMP=1: the gameplay bytes of the last 64 boundaries, written
  * to rb_desync_f<frame>.bin when the peer's hash for that frame differs (both
@@ -530,6 +629,16 @@ bool enabled()
                 g_pagelog_every = e;
                 for (int i = 0; i < 3; i++) g_pagelog_phase[i] = p[i];
                 if (e) note("rbnet: TEST: page hashes of the whole state at live fight boundaries, every %u frames (T5_RB_PAGELOG)", e);
+            }
+            if (const char* s = getenv("T5_RB_NET_SELFCHECK")) {
+                g_selfchk = atoi(s);
+                if (const char* c = strchr(s, ':')) g_chk_whole = (uint32_t)std::max(1, atoi(c + 1));
+                if (const char* q = getenv("T5_RB_NET_SELFCHECK_PAGES"))
+                    for (char* z; *q && g_chk_pg.size() < 32; q = *z ? z + 1 : z) { const uint32_t a = (uint32_t)strtoul(q, &z, 16); if (z == q) break; if (a) g_chk_pg.push_back(a & ~0xFFFu); }
+                if (g_selfchk) note("rbnet: TEST: every forced rollback is checked -- the state after the re-simulation against the live frames' (T5_RB_NET_SELFCHECK=%d%s; rb_selfcheck.log)",
+                                    g_selfchk, g_selfchk == 2 ? ", every second one with the skips off"
+                                             : g_selfchk == 3 ? ", every second one with the skips off, the others with whole last frames"
+                                             : g_selfchk == 4 ? ", one skip target at a time" : "");
             }
             if (const char* s = getenv("T5_RB_NET_SKIPSOUND")) g_skipsound = *s != '0';
             if (const char* s = getenv("T5_RB_NET_TIMESYNC")) g_timesync = *s != '0';
@@ -1017,7 +1126,12 @@ static uint32_t boundary(uint32_t f, bool scene_flag, np::PadInput out[2])
     if (g_resim) {
         /* boundary inside a re-simulation: frame f-1 was re-run */
         g_st.resim_frames++;
-        if (f < g_resim_target) { inputs_for(f, out); return f; }
+        if (f < g_resim_target) {
+            /* T5_RB_NET_SELFCHECK=3[:n]: the last n re-simulated frames run whole, like live frames */
+            if (g_selfchk >= 3 && g_chk_f == g_resim_target && f + g_chk_whole >= g_resim_target) cut_set(false);
+            inputs_for(f, out);
+            return f;
+        }
         /* back at the live frame: the waits and the draw are back on */
         g_resim = false;
         set_bypass(false);
@@ -1026,6 +1140,7 @@ static uint32_t boundary(uint32_t f, bool scene_flag, np::PadInput out[2])
         const double ms = ms_since(g_resim_t0);
         g_st.rollback_ms += ms; if (ms > g_st.rollback_ms_max) g_st.rollback_ms_max = ms;
         rollback_done(f);
+        if (g_selfchk) selfcheck_after(f);   /* T5_RB_NET_SELFCHECK: the state the re-simulation arrived with */
         if (g_sampling) { sample_stop("netresim"); g_sampling = false; }
         if (g_verbose) note("rbnet: rollback %u -> %u done in %.2f ms (%u frames re-simulated)", g_resim_target, g_resim_from, ms, g_resim_target - g_resim_from);
     } else {
@@ -1142,7 +1257,16 @@ static uint32_t boundary(uint32_t f, bool scene_flag, np::PadInput out[2])
         /* a lazy re-simulation (T5_RB_NET_LAZY) kept no undo log for the confirmed
          * frames it re-ran: those boundaries are out of reach, as they are for any
          * real misprediction */
-        if (ok && state_reachable(f - g_force_depth) && start_rollback(f, f - g_force_depth, out)) { g_forced++; return f - g_force_depth; }
+        if (ok && state_reachable(f - g_force_depth)) {
+            if (g_selfchk) selfcheck_before(f);   /* the live frames' state */
+            if (start_rollback(f, f - g_force_depth, out)) {
+                if (g_selfchk && g_chk_off) cut_set(false);   /* this one re-simulates with the skips off */
+                else if (g_selfchk == 4) cut_only(g_chk_key); /* ... and this one with one target skipped */
+                g_forced++;
+                return f - g_force_depth;
+            }
+            g_chk_f = UINT32_MAX;
+        }
     }
 
     /* final hashes: every input before g is confirmed and no rollback is pending */

@@ -55,7 +55,10 @@ const t5game::Addr kDrawCut[] = {
     T5K(0x00355C70), T5K(0x00355B34), T5K(0x003559E4), T5K(0x00357F88),                 /* 16-byte packet moves / packet header */
     T5K(0x00389788), T5K(0x00389820), T5K(0x003898D0), T5K(0x00389A88), T5K(0x00389A0C),     /* packet builders */
     T5K(0x00389AA0), T5K(0x0038988C), T5K(0x00397AF8), T5K(0x00354160), T5K(0x00353E68),     /* packet builders, draw-list append */
-    T5K(0x00158D6C), T5K(0x001EC6FC),                                         /* stage / effect draw passes (vtable targets; gameplay hash unchanged without them) */
+    T5K(0x00158D6C),                                                    /* stage / effect draw pass (vtable target; gameplay hash unchanged without it) */
+    /* Not 0x001EC6FC (1.2.8; in the list up to 1.2.7): the draw call of an effect animation (0x002B81E0 -> 0x002ADAB8)
+     * that also moves the animation on by one frame (its clock: the float 0x10432D94 in a fight). Skipped, every
+     * rollback of n frames set that clock n frames back -- found by T5_RB_NET_SELFCHECK, section 36. */
     /* Not 0x0009DC04 and 0x00264220 (1.2.8; they were in the list up to 1.2.7): both call the stage's effect
      * emitter 0x000A25A8, which draws random numbers (kNeverCut below, docs/ROLLBACK.md section 36). */
     /* Not 0x001357A0 (1.1.9): it also advances the HUD's health bars -- the orange part that drains after a hit.
@@ -73,8 +76,13 @@ const t5game::Addr kDrawCut[] = {
  * drew; 0x00264220: none in 316,769 calls, but the same path is there). No other target of the three lists, of the
  * sound hooks or of the sound heap reached a generator, by the call graph of the lifted code or in the audit
  * (T5_RB_CUT_AUDIT=1, rb_cutaudit.cpp). A built-in list or a T5_RB_CUT / T5_RB_CUT2 / T5_RB_DCUT list that names
- * one of them is refused for that entry and says so; T5_RB_CUT_UNSAFE=1 lets a developer measure with it. */
-const t5game::Addr kNeverCut[] = { T5K(0x000A25A8), T5K(0x0009DC04), T5K(0x00264220) };
+ * one of them is refused for that entry and says so; T5_RB_CUT_UNSAFE=1 lets a developer measure with it.
+ * The second half of the rule: nor is a function that moves something on by a frame while it draws -- its clock would
+ * stand still in re-simulated frames. 0x001EC6FC is an effect animation (the health bars' 0x001357A0, section 35,
+ * was the first of this kind; it is in no list, and not here because the EU table has no address for it).
+ * T5_RB_NET_SELFCHECK=3:4 (rb_net.cpp) compares the whole saved state after rollbacks with and without the skips;
+ * no other target left a word behind that anything reads. */
+const t5game::Addr kNeverCut[] = { T5K(0x000A25A8), T5K(0x0009DC04), T5K(0x00264220), T5K(0x001EC6FC) };
 bool cut_unsafe_ok() { static int v = -1; if (v < 0) { const char* e = getenv("T5_RB_CUT_UNSAFE"); v = e && *e == '1'; } return v != 0; }
 bool never_cut(uint32_t a)
 {
@@ -99,6 +107,8 @@ constexpr uint32_t kSetN = 1024;
 uint32_t g_cut_key[kSetN];
 uint32_t g_cut2_key[kSetN];                  /* T5_RB_CUT2: targets cut on the OTHER threads (the draw thread's packet handlers) */
 std::atomic<bool> g_cut_on{ false };
+std::atomic<uint32_t> g_cut_only{ 0 };       /* T5_RB_NET_SELFCHECK=4 (tests): only this target is skipped */
+inline bool only_ok(uint32_t t) { const uint32_t o = g_cut_only.load(std::memory_order_relaxed); return !o || o == t; }
 std::atomic<uint64_t> g_cut_hits{ 0 }, g_cut2_hits{ 0 };
 uint32_t g_cut_count = 0, g_cut2_count = 0;
 /* What each list should hold and holds (skips_check): 1.2.1 .. 1.2.6 printed "draw cut: 0 built-in targets" and
@@ -165,7 +175,7 @@ int hook(ppu_context* ctx, uint32_t target)
 {
     if (ktrace_icall(ctx, target)) return 1;   /* T5_RB_KTRACE: the file manager's requests, the sound library's heap calls */
     if (ctx->thread_id != main_tid()) {
-        if (g_cut2_count && g_cut_on.load(std::memory_order_relaxed) && set_has(g_cut2_key, target)) {
+        if (g_cut2_count && g_cut_on.load(std::memory_order_relaxed) && set_has(g_cut2_key, target) && only_ok(target)) {
             ctx->gpr[3] = 0;
             g_cut2_hits.fetch_add(1, std::memory_order_relaxed);
             return 1;
@@ -179,7 +189,7 @@ int hook(ppu_context* ctx, uint32_t target)
         if (!g_tm_tid || ctx->thread_id != g_tm_tid) return 0;
     } else {
         if (cut_has(target)) {
-            if (g_cut_on.load(std::memory_order_relaxed)) {
+            if (g_cut_on.load(std::memory_order_relaxed) && only_ok(target)) {
                 ctx->gpr[3] = 0;
                 g_cut_hits.fetch_add(1, std::memory_order_relaxed);
                 return 1;
@@ -250,9 +260,9 @@ void icall_install()
         ls.want = n; ls.from = from;
         for (unsigned i = 0; i < n; i++) {
             if (!list[i]) ls.zero++;
-            if (list[i] && never_cut(list[i])) {   /* the safety rule: it draws random numbers */
+            if (list[i] && never_cut(list[i])) {   /* the safety rule */
                 ls.refused++; ls.want--;
-                note("%s: %06X refused -- it can draw random numbers, so it runs in re-simulated frames too (T5_RB_CUT_UNSAFE=1: a developer's measurement)", name, list[i]);
+                note("%s: %06X refused -- it draws random numbers or moves an animation on, so it runs in re-simulated frames too (T5_RB_CUT_UNSAFE=1: a developer's measurement)", name, list[i]);
                 continue;
             }
             set_add(keys, count, list[i]);
@@ -412,7 +422,7 @@ const t5game::Addr kPhaseWord = T5K(0x1008F070u), kMatchOver = T5K(0x1008EBD5u);
 inline bool fighting() { uint32_t v; memcpy(&v, vm_base + kPhaseWord, 4); return _byteswap_ulong(v) == 17 && vm_base[kMatchOver] == 0; }
 template <int I> void dcut_hook(ppu_context* ctx)
 {
-    if (g_cut_on.load(std::memory_order_relaxed) && ctx->thread_id == main_tid() && fighting()) {
+    if (g_cut_on.load(std::memory_order_relaxed) && ctx->thread_id == main_tid() && fighting() && only_ok(g_dcut_addr[I])) {
         ctx->gpr[3] = 0;
         g_dcut_hits.fetch_add(1, std::memory_order_relaxed);
         return;
@@ -447,9 +457,9 @@ void dcut_install()
     unsigned refused = 0;
     for (uint32_t a : list) {
         if (g_dcut_n >= kDcutN) break;
-        if (a && never_cut(a)) {   /* the safety rule: it draws random numbers */
+        if (a && never_cut(a)) {   /* the safety rule */
             refused++;
-            note("direct-call cut: %06X refused -- it can draw random numbers, so it runs in re-simulated frames too (T5_RB_CUT_UNSAFE=1: a developer's measurement)", a);
+            note("direct-call cut: %06X refused -- it draws random numbers or moves an animation on, so it runs in re-simulated frames too (T5_RB_CUT_UNSAFE=1: a developer's measurement)", a);
             continue;
         }
         if (detour(a, kDcutHooks[g_dcut_n], &g_dcut_orig[g_dcut_n])) { g_dcut_addr[g_dcut_n++] = a; char t[16]; snprintf(t, sizeof t, " %06X", a); ok += t; }
@@ -464,6 +474,14 @@ void dcut_install()
 uint64_t dcut_hits() { return g_dcut_hits.load(); }
 
 void cut_set(bool on) { g_cut_on = on; }
+void cut_only(uint32_t target) { g_cut_only = target; }
+uint32_t cut_target(uint32_t i)
+{
+    for (uint32_t k = 0; k < kSetN; k++) if (g_cut_key[k] && i-- == 0) return g_cut_key[k];
+    for (uint32_t k = 0; k < kSetN; k++) if (g_cut2_key[k] && i-- == 0) return g_cut2_key[k];
+    for (int k = 0; k < g_dcut_n; k++) if (i-- == 0) return g_dcut_addr[k];
+    return 0;
+}
 uint64_t cut_hits() { return g_cut_hits.load() + g_cut2_hits.load(); }
 
 void icall_timing_start()

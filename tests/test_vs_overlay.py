@@ -116,7 +116,7 @@ class GameSideRulesTest(unittest.TestCase):
         uses = re.findall(r"[^\n]*\bkRing(?:WriteIdx)?\b[^\n]*", self.src)
         self.assertGreaterEqual(len(uses), 3)
         for line in uses:
-            self.assertTrue("rd16(" in line or "rd32(" in line or "const uint32_t kRing" in line, line)
+            self.assertTrue("rd16(" in line or "rd32(" in line or "const t5game::Addr kRing" in line, line)
 
     def test_default_off(self):
         # without T5_VS_OVERLAY nothing new is on

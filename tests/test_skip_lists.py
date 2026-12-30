@@ -2,9 +2,10 @@
 
 Three rules, checked on the source:
 
-* Safety: a function that can advance one of the game's random number generators is never skipped. The three known
-  ones (the stage's effect emitter 0x000A25A8 and the two vtable entries that call it) are in kNeverCut, in none of
-  the built-in lists, and a list from the environment that names one is refused unless T5_RB_CUT_UNSAFE=1.
+* Safety: a function that can advance one of the game's random number generators is never skipped, nor one that moves
+  an animation on while it draws. The known ones (the stage's effect emitter 0x000A25A8, the two vtable entries that
+  call it, the effect animation 0x001EC6FC) are in kNeverCut, in none of the built-in lists, and a list from the
+  environment that names one is refused unless T5_RB_CUT_UNSAFE=1. The health bars' 0x001357A0 is in no list either.
 * Honest installs: a list that does not go in whole says FAULT with what is missing; "N built-in targets" is only
   printed when all of them were taken; the loop's start prints one verdict line (skips_check) after the last install,
   in the netplay loop and in the test mode.
@@ -42,17 +43,17 @@ class Safety(unittest.TestCase):
         self.code = read("rb_icall.cpp")
         self.never = addr_list(self.code, "kNeverCut")
 
-    def test_the_emitter_and_its_two_entries_are_never_skipped(self):
-        self.assertEqual(sorted(self.never), [0x0009DC04, 0x000A25A8, 0x00264220])
+    def test_the_emitter_its_two_entries_and_the_animation_are_never_skipped(self):
+        self.assertEqual(sorted(self.never), [0x0009DC04, 0x000A25A8, 0x001EC6FC, 0x00264220])
 
-    def test_no_built_in_list_names_a_function_that_draws_random_numbers(self):
-        for name, count in (("kDrawCut", 18), ("kDrawCut2", 18), ("kDetourCut", 5)):
+    def test_no_built_in_list_names_a_function_that_must_run(self):
+        for name, count in (("kDrawCut", 17), ("kDrawCut2", 18), ("kDetourCut", 5)):
             lst = addr_list(self.code, name)
             self.assertEqual(len(lst), count, f"{name}: a changed list needs the audit again (T5_RB_CUT_AUDIT=1, "
                                               f"docs/ROLLBACK.md section 36) and this count")
             self.assertEqual(len(set(lst)), len(lst), f"{name}: an address twice")
             self.assertFalse(0 in lst, f"{name}: a zero")
-            self.assertFalse(set(lst) & set(self.never), f"{name} names a function that draws random numbers")
+            self.assertFalse(set(lst) & (set(self.never) | {0x001357A0}), f"{name} names a function that draws random numbers or moves an animation on")
 
     def test_a_list_from_the_environment_cannot_name_one_either(self):
         code = strip_comments(self.code)

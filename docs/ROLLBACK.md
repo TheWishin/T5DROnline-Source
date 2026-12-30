@@ -1274,10 +1274,9 @@ re-simulated frames like in any frame; the library sees every sound once:
   play call with no entry is the corrected timeline's and starts now (late by
   the rollback depth). An entry no run of the pass asked for again belongs to
   the mispredicted timeline and plays on: nothing is cut;
-- voices (channel >= 0) match without their id: the game picks a voice
-  variation, and whether to say anything at all, from the C `rand()`, which a
-  side thread consumes at its own pace (section 12) -- a re-simulated frame
-  may ask for another variation, or for a voice its first run did not have;
+- (until 1.2.8 a matched play call was not run at all, and voices matched
+  without their id: both were wrong, section 37. Now the play call runs, only
+  the library's start behind it is held back, and the id must match;)
 - stops are never applied in re-simulated frames (a repeat was done already,
   a new one would cut a sound); music/bank calls a run of the pass made
   already are not repeated (a second music switch made the stream reader
@@ -1519,7 +1518,8 @@ per frame in every window) is gone, the typical frame stays at 17 ms.
 
 - Sound: voices are a random draw on each PC (the C `rand()` a side thread
   consumes), so the two players may hear different grunts; that was so in the
-  lockstep too.
+  lockstep too. (No longer: in the runs of section 37 every voice is the one of
+  the replay's playback.)
 - Cost: a rollback-heavy RTT 150 match averages ~47 fps on this machine with
   others running (p99 51 ms); a faster sim or fewer re-simulated frames (a
   smarter prediction than "last input repeats") would bring it to 60. (Done
@@ -2747,8 +2747,8 @@ Jin against Kazuya), the last 4 re-simulated frames whole, so that what a frame 
   frames differ.
 * Sounds (`T5_RB_SNDTRACE=1`, `tools/rollback_sound_compare.py`, stage 20, 6,600 frames, 207 forced 4-frame or 309
   forced 8-frame rollbacks): with the skips on and off every sound starts at the same frame, none twice, all 385
-  sound effects of the run without rollbacks. **Open, and not from the skips:** of its 179 voices and hit sounds on a
-  fighter's channel 4 (4-frame) and 20 (8-frame) never start in either kind of run, with the old lists too.
+  sound effects of the run without rollbacks. Of its 179 voices and hit sounds on a fighter's channel 4 (4-frame) and
+  20 (8-frame) never started, with the old lists too: not from the skips, repaired since (section 37).
 * The frame data of the training overlay (`T5_TRAINING_LOG`, 2,582 lines) is the same file in all of those runs.
 
 ### Measured: released 1.2.6 against 1.2.8
@@ -2806,3 +2806,41 @@ inputs of a rollback match to a game that never rolls back, and compares the has
 One thing seen once, in the first matrix, on the side with the skips *off*: the FIFO walker hit an unmapped jump and
 resynced (one stalled flip). The match stayed in sync. The likely reason, not proven: without the skips a re-simulated
 frame writes into the command ring; with them nearly nothing does.
+
+## 37. Voices and hits missing after a rollback
+
+**What was missing.** The scripted fight of section 36 (stage 20, 6,600 frames) against its run without rollbacks: 4 of
+179 voices and hits on a fighter's channel (4-frame rollbacks) and 20 of 179 (8-frame) never started. Two runs without
+rollbacks give the same list, ids included, so the comparison is fair. Every missing sound belongs to a K.O. replay.
+
+**Cause.** The game's play call `0xAC594` does more than start a sound. It sets a repeat guard (`0xAC4E4`/`0xAC550`,
+counted down in `0xAC424`) and, with flag bit 0, writes the sound into the frame's record (`0xD12D4` -> `0xD2CBC`). The
+K.O. replay plays its hits and voices from that record (`0xD2D1C` -> `0xAC954`, flags 0). The restore takes guard and
+record back with the memory. The old hook answered a matched play call of a re-simulated frame without running it, so
+nothing wrote them again: the sounds of a re-simulated frame were missing when the K.O. replay came to it.
+
+**Repair** (`rb_sound.cpp`). The play call runs in re-simulated frames too. The matching sits one step further down, at
+the library's start `0x3285B8` (EU `0x32C024`): a start that an earlier run of the pass made is not passed on, its handle
+and return value are given back. The id now counts for sounds on a channel as well (`rb_sound_key.h`), so a cry of pain
+of the corrected timeline is not taken for the attack shout of the mispredicted one. How many of the pair's missing
+sounds came from that rule and how many from the record was not separated.
+
+**Measured.**
+
+| run | reference | missing before | missing after | doubled after |
+|---|---|---|---|---|
+| forced, 4 frames every 30 | the run without rollbacks, 179 | 4 | 0 | 0 |
+| forced, 8 frames every 27 | the same | 15 | 0 | 0 |
+| forced, 8 frames every 20 | the same | 20 | 0 | 0 |
+| pair, RTT 150, 3 % loss, host | playback of its own replay, 748 sounds | 81 | 0 | 0 |
+| pair, RTT 150, 3 % loss, joiner | the same | 15 | 0 | 0 |
+
+The pair: two matches of up to three rounds, both sides mashing, the joiner stopped for 60 ms every 0.2-0.6 s; 0
+mismatching frames, equal result hashes, replays identical. Late starts were 1 to 8 frames late, never more than the
+rollback's depth. A sound only the mispredicted timeline had plays on, as before (12 and 1 in the pair).
+
+**The title's `abort()` from its music stream reader** (section 16 describes the chain) ended one run of the rollback test mode
+(`T5_RB_MODE=test`), 6 frames deep, while the next match's music was being opened. It did not come again in 33 runs with
+a rollback every 8 or 10 frames, 4 or 6 deep, through the switch of the music: 0 of 11 each with the draw skips, without them, and with 1.2.7. The test mode has no
+lockstep at the select screen and does not put the reader's completion semaphore back. Online the title made 269 music and
+bank calls in two pairs (RTT 150 and 250, 6 matches, 8,274 rollbacks), none in a re-simulated frame.

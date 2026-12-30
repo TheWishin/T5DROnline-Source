@@ -127,10 +127,8 @@ void h_play(ppu_context* ctx)
 {
     if (ctx->thread_id != main_tid()) { o_play(ctx); return; }
     const int32_t grp = (int32_t)ctx->gpr[3], id = (int32_t)ctx->gpr[4], ch = (int32_t)ctx->gpr[5];
-    /* The voices (group 5 on channel 1 for P1, group 6 on channel 2 for P2)
-     * are picked, and played at all, by a draw from the C rand(), which a side
-     * thread consumes at its own pace: they can differ from run to run and between
-     * the two PCs. An onset count of the sound effects leaves them out. */
+    /* the voices: group 5 on channel 1 for P1, group 6 on channel 2 for P2;
+     * an onset count of the sound effects leaves them out */
     if (g_novoice && ((grp == 5 && ch == 1) || (grp == 6 && ch == 2))) { ctx->gpr[3] = 0; return; }
     const PlayCall before = g_play;
     g_play = PlayCall{ true, { grp, ch, id, (uint32_t)ctx->gpr[6], (uint32_t)ctx->gpr[7] != 0 }, (uint32_t)ctx->gpr[8] };

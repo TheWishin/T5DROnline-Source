@@ -337,7 +337,7 @@ index 0000000..83565eb
 +
 +#endif /* RSX_HUD43_H */
 diff --git a/libs/video/rsx_live_draw.c b/libs/video/rsx_live_draw.c
-index e0b6757..b90eea1 100644
+index e0b6757..0ab436a 100644
 --- a/libs/video/rsx_live_draw.c
 +++ b/libs/video/rsx_live_draw.c
 @@ -171,6 +171,7 @@ int  rsx_live_draw_dwm_vblank(long long* v, long long* p) { (void)v; (void)p; re
@@ -348,6 +348,28 @@ index e0b6757..b90eea1 100644
  void rsx_live_draw_set_movie_mode(int on) { (void)on; }
  void rsx_live_draw_present_rgba(const uint8_t* r, u32 w, u32 h) { (void)r; (void)w; (void)h; }
  u32  rsx_live_draw_get_frames(void) { return 0; }
+@@ -3636,10 +3637,10 @@ void rsx_live_draw_gpu_hold(double* hold_ms, unsigned long long* lists, unsigned
+  * No CPU wait: results are read once their fence passed. Off by default (a
+  * few hundred timestamps a frame). */
+ enum { GP_LIST = 0, GP_PASS, GP_CLEAR, GP_ZCLEAR, GP_UPLOAD, GP_FEEDBACK, GP_SURFCOPY, GP_GUESTVIEW,
+-       GP_DEPTHSNAP, GP_PRESENT, GP_MOVIE, GP_OTHER, GP_DRAW, GP_KINDS };
++       GP_DEPTHSNAP, GP_PRESENT, GP_MOVIE, GP_OTHER, GP_DRAW, GP_SIDES /* patch 0134 */, GP_KINDS };
+ static const char* const k_gp_kind[GP_KINDS] = {
+     "list start", "pass", "clear", "zclear", "upload", "feedback copy", "surface copy", "guest view",
+-    "depth snapshot", "present", "movie", "other", "draw" };
++    "depth snapshot", "present", "movie", "other", "draw", "sides" };
+ #define GP_CAP 16384u
+ #define GP_LISTS 64u
+ typedef struct { u8 kind, fp16, mrt; u32 a, b; u32 w, h; } gp_label;
+@@ -3860,7 +3861,7 @@ static void ld_gp_report(u32 frames_now)
+             fprintf(stderr, " 0x%08X %ux%u %s", A->a, A->w, A->h, A->fp16 ? "fp16" : "rgba8");
+         if (A->kind == GP_PASS && A->b != 0xFFFFFFFFu) fprintf(stderr, " z 0x%08X", A->b);
+         if (A->kind == GP_PASS && A->mrt > 1) fprintf(stderr, " mrt %u", A->mrt);
+-        if (A->kind == GP_PRESENT || A->kind == GP_DEPTHSNAP || A->kind == GP_ZCLEAR) fprintf(stderr, " %ux%u", A->w, A->h);
++        if (A->kind == GP_PRESENT || A->kind == GP_DEPTHSNAP || A->kind == GP_ZCLEAR || A->kind == GP_SIDES) fprintf(stderr, " %ux%u", A->w, A->h);
+         if (A->kind == GP_DRAW)
+             fprintf(stderr, " pso %08X%08X on 0x%08X %ux%u", A->b, A->a, A->w, A->h >> 16, A->h & 0xFFFFu);
+         fprintf(stderr, ": %.3f ms (%.1fx", ms, (double)A->n / frames);
 @@ -11629,6 +11630,187 @@ static void ld_al_draw(u32 target, const u32* surf_used, u32 n_surf_used, float
      g_al.moved++;
  }
@@ -586,7 +608,7 @@ index e0b6757..b90eea1 100644
      if (ld_al_trace_enabled()) ld_al_trace_scissor(&al_sc_before, &sc, W, H, al_mirror, al_dx_px);
      if (tscale != 1.0f) {   /* guest pixels -> host pixels */
          sc.left = (LONG)ld_pxs((u32)sc.left, tscale);   sc.top = (LONG)ld_pxs((u32)sc.top, tscale);
-@@ -13793,12 +13992,294 @@ static void ld_test_backbuffer_shot(ID3D12Resource* bb)
+@@ -13793,12 +13992,298 @@ static void ld_test_backbuffer_shot(ID3D12Resource* bb)
      rb->lpVtbl->Release(rb);
  }
  
@@ -859,9 +881,13 @@ index e0b6757..b90eea1 100644
 +        float uv[4];
 +        h43_cover(bw, bh, (float)(pr->cr - pr->cl), (float)(pr->cb - pr->ct), uv);
 +        const float k[8] = { uv[0], uv[1], uv[2] - uv[0], uv[3] - uv[1], 0, 0, 2.0f, 0.40f };
-+        /* the window without the picture: left, right, above, below */
-+        const D3D12_RECT bars[4] = { { 0, 0, pr->cl, (LONG)bh }, { pr->cr, 0, (LONG)bw, (LONG)bh },
-+                                     { pr->cl, 0, pr->cr, pr->ct }, { pr->cl, pr->cb, pr->cr, (LONG)bh } };
++        /* the window without the picture: left, right, above, below. Nothing clears the window before (the
++         * sides and the picture write every pixel between them), so each bar reaches one pixel under the
++         * picture: a picture whose edge falls between two pixels leaves no column unwritten. */
++        const LONG W = (LONG)bw, H = (LONG)bh;
++        const D3D12_RECT bars[4] = { { 0, 0, pr->cl > 0 ? pr->cl + 1 : 0, H }, { pr->cr < W ? pr->cr - 1 : W, 0, W, H },
++                                     { pr->cl, 0, pr->cr, pr->ct > 0 ? pr->ct + 1 : 0 },
++                                     { pr->cl, pr->cb < H ? pr->cb - 1 : H, pr->cr, H } };
 +        for (u32 i = 0; i < 4; i++)
 +            if (bars[i].right > bars[i].left && bars[i].bottom > bars[i].top)
 +                ld_sides_pass(g_sides.pso_show, bb_rtv, 3, bw, bh, &bars[i], k);
@@ -882,11 +908,20 @@ index e0b6757..b90eea1 100644
   * viewport may reach past the window; the scissor keeps the visible part. */
  static void ld_present_copy(ID3D12Resource* bb, u32 bbi, ID3D12Resource* src, u32 aw, u32 ah)
  {
-@@ -13860,6 +14341,7 @@ static void ld_present_copy(ID3D12Resource* bb, u32 bbi, ID3D12Resource* src, u3
+@@ -13858,8 +14343,14 @@ static void ld_present_copy(ID3D12Resource* bb, u32 bbi, ID3D12Resource* src, u3
+ 
+     const D3D12_CPU_DESCRIPTOR_HANDLE rtv = rtv_handle(bbi);
      if (pr.cl > 0 || pr.ct > 0 || (float)pr.cr + 0.5f < bw || (float)pr.cb + 0.5f < bh) {
-         static const float black[4] = { 0, 0, 0, 1 };
-         LDL->lpVtbl->ClearRenderTargetView(LDL, rtv, black, 0, NULL);
-+        if (ld_sides_wanted(pic_mode, &pr, bw, bh)) ld_sides_draw(src, &sd, rtv, &pr, bw, bh);   /* patch 0134 */
+-        static const float black[4] = { 0, 0, 0, 1 };
+-        LDL->lpVtbl->ClearRenderTargetView(LDL, rtv, black, 0, NULL);
++        if (ld_sides_wanted(pic_mode, &pr, bw, bh)) {   /* patch 0134: the sides fill what the picture leaves free */
++            ld_gp_mark(GP_SIDES, 0, 0, (u32)bd.Width, bd.Height, 0, 0);   /* RSX_GPU_PASSES: the sides' own time */
++            ld_sides_draw(src, &sd, rtv, &pr, bw, bh);
++            ld_gp_mark(GP_PRESENT, 0, 0, (u32)bd.Width, bd.Height, 0, 0);
++        } else {
++            static const float black[4] = { 0, 0, 0, 1 };
++            LDL->lpVtbl->ClearRenderTargetView(LDL, rtv, black, 0, NULL);
++        }
      }
      ld_bound_invalidate();   /* patch 0062: the pass below records its own state */
      LDL->lpVtbl->OMSetRenderTargets(LDL, 1, &rtv, FALSE, NULL);

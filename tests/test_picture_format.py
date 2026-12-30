@@ -138,20 +138,25 @@ class SettingsAndEnv(unittest.TestCase):
         self.assertNotIn("PS3_PICTURE", s.env_overrides())
 
     def test_each_format_reaches_the_game(self):
-        for key in ("fill", "stretch", "4:3"):
+        for key in ("fill", "stretch", "4:3", "arcade"):
             s = self.settings({"picture": key})
             self.assertEqual(s.env_overrides().get("PS3_PICTURE"), key)
 
-    def test_true_43_offline_tells_the_game(self):
+    def test_true_43_became_arcade(self):
+        # 1.2.8: "True 4:3" (the game's own 4:3 mode, offline only) is "Arcade 4:3" now (picture only, everywhere);
+        # a saved choice moves over by itself and the game is no longer told it has a 4:3 TV
         s = self.settings({"picture": core.TRUE_43})
+        self.assertEqual(s["picture"], core.ARCADE_43)
         env = s.env_overrides()
-        self.assertEqual(env.get("PS3_VIDEO_ASPECT"), "4:3")
-        self.assertNotIn("PS3_PICTURE", env)       # the present follows the game's 4:3 by itself
+        self.assertEqual(env.get("PS3_PICTURE"), "arcade")
+        self.assertNotIn("PS3_VIDEO_ASPECT", env)
+        self.assertNotIn(core.TRUE_43, core.PICTURE_FORMATS)
 
     def test_true_43_never_online(self):
-        # a game started for online play (or a replay) never gets the game's own 4:3, but the middle-of-the-
-        # picture 4:3, which is picture only
-        env = self.settings({"picture": core.TRUE_43}).env_overrides()
+        # a game started for online play (or a replay) never gets the game's own 4:3 (only Extra settings can
+        # still ask for it), but the middle-of-the-picture 4:3, which is picture only
+        env = self.settings({"extra_env": "PS3_VIDEO_ASPECT=4:3"}).env_overrides()
+        self.assertEqual(env.get("PS3_VIDEO_ASPECT"), "4:3")
         env.update({"T5_CTL_DIR": "x"})
         self.assertTrue(core.is_online_env(env))
         core.online_picture_env(env)
@@ -196,12 +201,13 @@ class SettingsAndEnv(unittest.TestCase):
         online = {"T5_CTL_DIR": "ctl"}
         for line in ("ps3_video_aspect=4:3", "Ps3_Video_Aspect=4:3\nps3_video_resolution=480",
                      "PS3_VIDEO_ASPECT=4:3"):
-            for picture in ("fit", core.TRUE_43):
+            for picture in ("fit", core.TRUE_43, core.ARCADE_43):
                 with self.subTest(line=line, picture=picture):
                     env = self.child_env({"picture": picture, "extra_env": line}, online)
                     bad = sorted(k for k in env if k.upper() in ("PS3_VIDEO_ASPECT", "PS3_VIDEO_RESOLUTION"))
                     self.assertEqual(bad, [], env)
-                    self.assertEqual(env.get("PS3_PICTURE"), core.TRUE_43_ONLINE)
+                    # the launcher's own formats are picture only and stay; without one, the middle 4:3
+                    self.assertEqual(env.get("PS3_PICTURE"), core.TRUE_43_ONLINE if picture == "fit" else "arcade")
         # inherited from Windows' own environment: taken out as well
         env = self.child_env({}, online, inherited={"PS3_VIDEO_ASPECT": "4:3"})
         self.assertFalse([k for k in env if k.upper() == "PS3_VIDEO_ASPECT"], env)

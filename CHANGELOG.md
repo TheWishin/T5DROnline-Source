@@ -12,7 +12,8 @@ part is in the README's status table.
 - **Screen side: a mirrored picture also swaps arms and legs.** With "Always left" or "Always right" a casual match
   can be shown mirrored. Then a throw with the left arm (break with 1) looks like a throw with the right arm (break
   with 2). The game does not change, so you still break it with 1. We had never told you this. The hint next to the
-  setting says it now, in all seven languages, and so does the troubleshooting page ("A throw shows the other arm").
+  setting says it now, in all seven languages, and so do the troubleshooting page ("A throw shows the other arm")
+  and the FAQ of the README.
 - The same hint no longer says that offline Versus shows the chosen side. Offline fights have not been mirrored since
   1.2.3.
 - **Sidestep from crouch: the game has it, and our notes were wrong.** Tap up while you crouch and the fighter

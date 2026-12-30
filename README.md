@@ -677,6 +677,12 @@ saves folder** button. Back it up before you experiment.
 **Is the PSN "Online" mode coming back?** No. The servers are gone. Online play
 will use our own lobby.
 
+**Why does a throw show the other arm in a casual match?** With Settings ->
+Screen side on **Always left** or **Always right** the picture can be mirrored,
+and a mirror also swaps the fighters' arms and legs: a throw with the left arm
+(break with 1) looks like one with the right arm. You still break it with 1.
+Choose **As dealt** for the normal picture.
+
 **How do I uninstall?** Delete the folder.
 
 ## Credits

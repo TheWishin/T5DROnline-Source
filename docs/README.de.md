@@ -707,6 +707,13 @@ Knopf **Open saves folder**. Sichere den Ordner, bevor du experimentierst.
 **Kommt der PSN-Onlinemodus zurück?** Nein. Die Server gibt es nicht mehr.
 Online-Spiel wird unsere eigene Lobby benutzen.
 
+**Warum zeigt ein Wurf im Casual-Match den anderen Arm?** Mit Einstellungen ->
+Bildschirmseite auf **Immer links** oder **Immer rechts** kann das Bild
+gespiegelt sein, und ein Spiegelbild vertauscht auch Arme und Beine der Kämpfer:
+Ein Wurf mit dem linken Arm (Befreien mit 1) sieht aus wie einer mit dem
+rechten. Du befreist dich weiterhin mit 1. Mit **Wie zugeteilt** siehst du das
+normale Bild.
+
 **Wie deinstalliere ich?** Lösche den Ordner.
 
 ## Danksagung

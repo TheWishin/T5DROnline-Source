@@ -151,7 +151,13 @@ go to every game the launcher starts: offline, online, replays, watching. The la
 
 ### Results (2026-12-30, this PC, RTX 3090 and the 7950X's Radeon; other agents' games were running)
 
-RESULTS_PLACEHOLDER
+- **Places**: the life bars, timer, round marks, PLAYER DATA and ROUND 1 lie on the reference picture of the arcade
+  layout with 0 to 1 px of shift at 960 x 720 (same stage, same moment).
+- **Looked at**: title, main menu, options, the intro movie, character select, "Get ready", Practice with its pause
+  menu, Arcade with throws, a KO, its replay, Continue and the score lists, at 1920 x 1080.
+- **Graphics card** (Radeon of the 7950X, Native, 1920 x 1080): present 0.35-0.43 ms before; 0.22-0.23 ms for the
+  picture and 0.15-0.16 ms for the sides after (the 4:3 picture covers less of the window and nothing is cleared).
+  3440 x 1440: 0.63-0.67 ms before, 0.40-0.43 + 0.33-0.37 ms after.
 
 ## Arcade 4:3: the 3D view
 
@@ -191,7 +197,23 @@ game's pass left), `T5_ARCADE43_HASHLOG=file` (a hash of every 4 KB per frame, t
 `T5_ARCADE43_CAMLOG=file`, `T5_ARCADE43_TRACE=1`, `T5_ARCADE43_CAMERA=0` (without the private camera),
 `RSX_ARCADE43_TRACE=1`.
 
-RESULTS3D_PLACEHOLDER
+**Results** (2026-12-30, this PC, other games running beside):
+
+- *Against the game's own 4:3 mode* at the same frame of the same replay (three fights, 60 pictures, intro to win pose):
+  scale 1.0838..1.0844 in x and y in 59 of them (one fit slipped on a flat picture), shift up to 0.13 px of
+  960 x 720. The error of the fit is 0.002-0.02 where the fighters fill the picture or the stage is closed, and 0.03-0.09
+  on the open stages (the far ring and the effects, above).
+- *Memory*: one three-fight replay played in 16:9 (twice) and in Arcade 4:3 (twice), a hash of every 4 KB of TLS, stack, data and
+  bss per frame, 17,770 fight frames. The first Arcade run and a 16:9 run have the same fighter and camera pages
+  (0x1008E000..0x100A5000) in every frame, but for two that also differ between the two 16:9 runs (0x1008F000 in 223
+  frames, the disk reader's 0x1009F000 in about 30). The second Arcade run also differed in 0x10090000 / 0x10091000,
+  where the pool pointers lie that differ between any two PCs (docs/ROLLBACK.md section 20). All four playbacks:
+  297 recorded state hashes compared, 0 different, the same results.
+- *Online*, 16:9 against Arcade 4:3, mashing, 3 % loss, two matches each: rollback RTT 60 ms (9,600
+  frames, 906 / 1,236 rollbacks), rollback RTT 150 ms the other way round (7,200 frames, 2,095 / 2,116 rollbacks),
+  lockstep RTT 60 ms (12,000 frames): 0 mismatching frames, the same result hashes on both PCs.
+- *Time*: 25-33 us per private pass, two per frame (about 0.06 ms on the game thread); a re-simulated frame 3.83 ms with
+  and 3.79 ms without in the same match.
 
 ## The game's own 4:3 mode ("True 4:3" until 1.2.7)
 

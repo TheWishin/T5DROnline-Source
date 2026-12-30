@@ -14,8 +14,8 @@ players need 1.2.8: it cannot play online with 1.2.7 and older.
 - **Online matches run smoother when the connection makes the game jump back.** To correct a late button press the game
   goes back a few frames and plays them again. On our test PC that now takes about half the time or less: 1.7 ms
   instead of 2.9 for one frame, 4.3 instead of 9.1 for four, 7.7 instead of 17.9 for eight. Slower PCs gain the most.
-- Part of this was meant to be in the game since 1.2.1, but it did not work. Thanks to the developer of another rollback
-  project who measured it and told us.
+  In a second test, with other programs running, four frames took 6.0 to 6.4 ms instead of 11.7 to 13.7.
+- Part of this was meant to be in the game since 1.2.1, but it did not work.
 - Only drawing work that nobody sees is left out. Matches and replays stay exactly the same.
 
 ### Picture

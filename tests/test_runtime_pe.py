@@ -449,9 +449,10 @@ class ReleaseTool(unittest.TestCase):
             self.assertIn("not checked", self.log.call_args[0][0])
         with mock.patch.object(self.package, "KEPT_RUNTIME", dict(kept, header_rules=True)):
             self.assertTrue(self.package.runtime_header_problems(self.stage))
-        self.assertFalse(self.package.KEPT_RUNTIME["header_rules"],
+        # both states are right: 1.2.6 without the rules, and what docs/RELEASING.md "Keeping the runtime" sets after 1.2.8
+        self.assertEqual(self.package.KEPT_RUNTIME["header_rules"],
+                         tuple(map(int, self.package.KEPT_RUNTIME["version"].split("."))) >= (1, 2, 8),
                          "set header_rules when KEPT_RUNTIME names a release from 1.2.8 on -- and only then")
-        self.assertLess(tuple(map(int, self.package.KEPT_RUNTIME["version"].split("."))), (1, 2, 8))
 
     def test_build_time(self):
         with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "1700000000"}):

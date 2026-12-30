@@ -2617,9 +2617,9 @@ never changed the gameplay hash, and it is local to each PC, so 1.1.9 plays 1.1.
 
 ## 36. The skip lists that were empty (1.2.8)
 
-A developer of another rollback project measured the released 1.2.5 and wrote: the draw skips do not take effect,
+An outside measurement of the released 1.2.5 said: the draw skips do not take effect,
 because the lists in `src/rollback/rb_icall.cpp` are built with `T5A()`, so they are filled in during start, and
-the installs run before that and read zeros. He was right about the two big lists. This section is what we found,
+the installs run before that and read zeros. That was right about the two big lists. This section is what we found,
 what changed, and the rule the skips now follow.
 
 ### The fault

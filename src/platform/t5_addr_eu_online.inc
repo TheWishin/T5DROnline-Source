@@ -55,6 +55,7 @@ static constexpr Span kEuOnline[] = {
     { 0x003270E0u, 0x2Cu, 0x0032B620u },   /* code: function 3270E0, same instructions (masked), 11 words */
     { 0x003271DCu, 0x38u, 0x0032B760u },   /* code: function 3271DC, same instructions (masked), 14 words */
     { 0x0032819Cu, 0x2D0u, 0x0032BC08u },   /* code: function 32819C, same instructions (masked), 180 words */
+    { 0x003285B8u, 0x288u, 0x0032C024u },   /* code: function 3285B8, same instructions (masked), 162 words */
     { 0x00328CC4u, 0xA4u, 0x0032C730u },   /* code: function 328CC4, same instructions (masked), 41 words */
     { 0x00328D68u, 0x4u, 0x0032CDD0u },   /* code: entry; every aligned call site (3) calls it there */
     { 0x00329158u, 0x44u, 0x0032CAF8u },   /* code: function 329158, same instructions (masked), 17 words */

@@ -14,8 +14,7 @@ Per run: starts, doubled starts (the same sound started twice for one frame:
 a G and an N with the same key -- 0 when deduplication works), late starts and
 their lateness, sounds played on from mispredicted frames. With a reference
 run (same scripts, no rollbacks): the sound effects (channel-less sounds;
-voices are picked by a random draw the game takes from an unsynchronised
-generator, so they are reported apart) the run started for each frame against
+voices and hits on a fighter's channel are reported apart) the run started for each frame against
 the reference's, frame by frame -- missing, extra, and started late.
 """
 import collections
@@ -37,7 +36,7 @@ def parse(path):
 
 
 def key(grp, sid, ch, fl):
-    return (grp, ch, fl, sid if ch < 0 else None)
+    return (grp, ch, fl, sid)
 
 
 def analyze(ev):

@@ -489,7 +489,11 @@ not a replay being watched; never offline since 1.2.3):
   screens stay as they are.
 
 Known limits: everything in the 3D scene is mirrored -- one-sided details (scars, writing on clothes or
-stages, a character's dominant hand) appear the other way round. The HUD looks like the normal view: each
+stages, a character's dominant hand) appear the other way round. **That includes the fighters' arms and legs:**
+a throw with the LEFT arm (break with 1) looks like a throw with the RIGHT arm (break with 2) on the mirrored
+PC. The game and the buttons do not change: it is still broken with 1. Players who read the arm to break throws
+have to think the other way round, or play "As dealt". (We tell the players this since 1.2.8: the launcher's
+hint, TROUBLESHOOTING "A throw shows the other arm".) The HUD looks like the normal view: each
 bar drains like the normal bar on that side, round marks next to the timer, the left name left-aligned at
 the left edge, the right one right-aligned at the right edge (ALWAYS_LEFT_FIX.md "The rule now").
 For real casual P1/P2 wishes see [SCREEN_SIDE.md](SCREEN_SIDE.md); display-format plans are in
@@ -1036,30 +1040,45 @@ Player wish: "auto-skip for replays and round animations" instead of both player
   "offline skips ok" (every replay and way to the next round skipped, never a press where START pauses, also while
   the player mashes or holds START; the same inputs without the rule skip nothing; the port choice).
 
-### Sidestep from crouch (1.2.0 wish: looked at, not done)
+### Sidestep from crouch (the game has it; corrected in 1.2.8)
 
-Player wish: "sidestep from crouch" as an option (offline; online only if both players / the room allow it;
-never ranked; default off). Not built, because no clean way exists in this game:
+Player wish (1.2.0): "sidestep from crouch" as an option. Up to 1.2.7 this section said that no pad input makes a
+crouching fighter sidestep. That was wrong: the original game does it, we had not measured it.
 
-* **Not an input rule.** Everything we change online is a pure function of the game state and both inputs
-  (no pause, skips, training rooms). In Tekken 5 DR a sidestep is a tap of up or down from a *standing*
-  fighter; a crouching fighter already holds down, and letting go puts it into the while-rising state, where
-  the buttons give while-standing moves. No sequence of pad inputs makes a crouching fighter sidestep -- an input rule could only hold neutral until the fighter stands and then tap, i.e. a
-  late *standing* sidestep with the while-rising frames (and their hurtbox) in front: not the wish, and it
-  would steal the player's while-standing inputs.
-* **A state write is not clean.** The other way is to start the sidestep move ourselves on the frame of the
-  tap: find the game's move-change routine and each fighter's sidestep moves (per character and direction),
-  call it from the keyread tick and keep the move system's other fields (animation time, hurtbox state,
-  crouch flags, buffered inputs) consistent. That is new game code inside the simulation -- deterministic on
-  both PCs (a function of the state and the inputs, like every rule here) but a change of the fighting
-  system itself, with no reference to check it against: transitions the game never makes (crouch straight
-  into sidestep) can leave a fighter in states the move tables were not written for. The full-neutral
-  Practice reset was set aside for the same reason (docs/INTEGRATION_1.2.0.md item 32).
-* If it is wanted anyway: an opt-in match rule (`ss_crouch=1`, packed into the match rules like
-  `auto_skip_after_round`, off for ranked and tournaments, both players' consent), the move change at the
-  keyread boundary of live, re-simulated and replayed frames alike, and rollback + lockstep pairs with
-  0 mismatching frames plus replays played back identical -- after the move routine and the sidestep move
-  ids per character are traced in the game.
+Measured in the original game (Jin mirror, frame by frame; a tap is held for 3 frames unless said otherwise; the
+frames are counted from the press of the tap):
+
+| The fighter | Input | Sidestep | Starts after |
+|---|---|---|---|
+| stands | tap up | into the background | 4 frames |
+| stands | tap down | into the foreground | 4 frames |
+| crouches | tap up | into the background | 4 frames, as from standing (a 1-frame tap: 2 frames) |
+| crouches | let go of down for 1 frame, then tap down | into the foreground | 14 frames: the fighter stands up first |
+| crouches | let go of down for 5 frames, then tap down | into the foreground | 12 frames |
+| crouched, stands again | tap down | into the foreground | 4 frames, as from standing |
+
+* **Up is into the background, down is into the foreground**, for both players. For the player on the left "into
+  the background" is the fighter's sidestep left; for the player on the right it is the fighter's sidestep right.
+* **From crouch, up works at once.** A tap of up starts the sidestep into the background as fast as from standing.
+* **From crouch there is no direct way into the foreground.** The fighter already holds down, so the tap of down
+  needs a let-go first; then the fighter stands up and the sidestep comes late (14 frames, 12 with five frames
+  of neutral, 4 once the fighter stands).
+* So both of a fighter's sidesteps (left and right) exist in the game from crouch. Only the side the fighter
+  stands on decides which one is the quick one.
+* **Always left / Always right changes none of this.** The option swaps only LEFT and RIGHT of this player's pad
+  (and the sticks' X) and mirrors the picture left to right; up, down, the frames and the simulation stay as they
+  are. A player shown on the left by the option is still the fighter on the right: up is into the background,
+  which is that fighter's sidestep right. (This follows from how the option is built, "Always left" above; the
+  table was measured without it.)
+
+What is still not built, and why: a *direct* sidestep into the foreground from crouch would be a new move
+change inside the fighting system (crouch straight into that sidestep, a transition the game never makes) with
+no reference to check it against, on both PCs, as an agreed match rule. The full-neutral Practice reset was set
+aside for the same reason (docs/INTEGRATION_1.2.0.md item 32).
+
+An idea for later: instead of a mirrored picture, a camera on the other side of the fighters. It would show arms and legs the right way round (see the known limits of "Always left"). Seen from
+there a sidestep into the background comes towards the viewer, so it would need a small rule in the simulation
+-- and a rule in the simulation can only be for casual matches where both players agree to it.
 
 ## Connection problems
 

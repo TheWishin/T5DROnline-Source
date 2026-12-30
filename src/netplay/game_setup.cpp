@@ -25,7 +25,7 @@
 namespace np {
 namespace {
 
-const uint32_t kPhase = T5A(0x1008F070u);
+const t5game::Addr kPhase = T5K(0x1008F070u);
 
 inline uint32_t rd32(uint32_t a) { uint32_t v; memcpy(&v, vm_base + a, 4); return _byteswap_ulong(v); }
 

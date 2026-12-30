@@ -91,8 +91,8 @@ void diff_against_original(uint32_t f, int max_pages)
     std::string all;   /* every differing page, compact (runs of pages as first-last) */
     uint32_t run0 = 0, runl = 0;
     auto flush_run = [&]() { if (!run0) return; char t[32]; snprintf(t, sizeof t, run0 == runl ? " %X" : " %X-%X", run0 >> 12, runl >> 12); all += t; run0 = 0; };
-    for (size_t ri = 0; ri < kSaveN; ri++) {
-        const Range& r = kSave[ri];
+    for (size_t ri = 0; ri < state_save_ranges().size(); ri++) {
+        const Range& r = state_save_ranges()[ri];
         for (uint32_t ea = r.base; ea < r.base + r.len; ea += 0x1000) {
             if (excluded_page(ea) || hash_excluded_page(ea)) continue;
             uint64_t oh = g_snap_page_hash[ea >> 12];
@@ -244,6 +244,7 @@ void test_on_frame(ppu_context* ctx)
         wft_install();
         sound_install();   /* the game-DLL build: the lifted table exists only now */
         dcut_install();
+        skips_check();
         if (const char* e = getenv("T5_RB_WFT_FRAMES")) g_wft_frames = (uint32_t)std::max(1, atoi(e));
         if (const char* e = getenv("T5_RB_TRACE")) { g_trace_on = *e == '1'; if (g_trace_on) trace_install(); }
         g_cap_buf = (uint8_t*)VirtualAlloc(nullptr, (size_t)kCapPages * 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -350,8 +351,8 @@ void test_on_frame(ppu_context* ctx)
                 vm_base[0x100900D1], vm_base[0x100909A1], vm_base[0x1008EBD5], rd32(0x1008F054), rd32(kRingResetFlag));
         if (g_have_snap && f == g_snap_frame + g_resim && g_rollbacks < g_rollbacks_max) {
             /* ROLLBACK: restore the boundary of P = g_snap_frame, re-simulate P..f-1 */
-            for (size_t ri = 0; ri < kSaveN; ri++)
-                for (uint32_t ea = kSave[ri].base; ea < kSave[ri].base + kSave[ri].len; ea += 0x1000) g_snap_page_hash[ea >> 12] = state_page_hash(ea);
+            for (const Range& sr : state_save_ranges())
+                for (uint32_t ea = sr.base; ea < sr.base + sr.len; ea += 0x1000) g_snap_page_hash[ea >> 12] = state_page_hash(ea);
             uint32_t rpages = 0; double rms = 0;
             const bool restored = state_rollback(g_snap_frame, &rpages, &rms);
             if (restored) cellAtrac_rb_rolled_back();

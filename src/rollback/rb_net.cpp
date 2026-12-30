@@ -33,7 +33,7 @@ extern "C" void cellGcm_display_margin_min_ms(double ms);   /* ps3recomp patch 0
 namespace rb { namespace net {
 
 namespace {
-const uint32_t kMinVblanks = T5A(0x106D4D98);  /* present pacing: min vblanks per frame (u64) */
+const t5game::Addr kMinVblanks = T5K(0x106D4D98);  /* present pacing: min vblanks per frame (u64) */
 bool g_enabled = false, g_active = false, g_verbose = false, g_skipsound = true;   /* T5_RB_NET_SKIPSOUND=0 keeps the sound update in re-simulated frames */
 bool g_offered = false, g_timesync = true;
 uint32_t g_start = 0, g_maxpred = 8;
@@ -58,7 +58,7 @@ uint32_t g_start = 0, g_maxpred = 8;
 uint32_t g_warmup = 420;
 uint32_t g_saved_minvb[2] = { 0, 1 };   /* the present's min vblanks (u64) before start() zeroed it */
 uint32_t g_started_at = 0;
-const uint32_t kPhaseWord = T5A(0x1008F070u);
+const t5game::Addr kPhaseWord = T5K(0x1008F070u);
 uint32_t g_phase_lock = 0, g_lock_until = 0, g_last_phase = 0xFFFFFFFFu, g_phase_changes = 0;
 /* Direct fight: the first frames after the intro (phase <= 12 -> 17, "Fight!") run in lockstep. The title starts the
  * stage's music in the last intro frame or the first fight frame, whichever the stream thread's timing gives; started
@@ -112,7 +112,7 @@ bool intro_at(uint32_t b) { return g_intro_rule && g_phase_tag[b % 4096] == b + 
  * them: the abort in NU::File::RequestManager at a match end under a choppy
  * opponent (docs/ROLLBACK.md section 30, "what is left"), 2 in 6 match ends
  * with fight_flow_test --stutter 60 --mash. T5_RB_NET_POSTMATCH=0: off. */
-const uint32_t kDecidedByte = T5A(0x1008EBD5u);
+const t5game::Addr kDecidedByte = T5K(0x1008EBD5u);
 constexpr uint16_t kStartBit = 0x0008u;          /* START in PadInput::buttons (DIGITAL1 low byte) */
 bool g_post_rule = true;
 uint32_t g_post_tag[4096], g_post_start[4096];   /* boundary f: post-match since g_post_start (0 = not) */
@@ -200,6 +200,7 @@ uint32_t g_checked = 0;          /* mispredictions resolved for frames < this */
 bool     g_lazy = true;
 uint32_t g_commit_from = 0;
 uint32_t g_force_every = 0, g_force_depth = 4, g_forced = 0, g_force_last = UINT32_MAX;
+uint32_t g_pagelog_every = 0, g_pagelog_phase[3] = { ~0u, ~0u, ~0u }, g_pagelog_n = 0;   /* T5_RB_PAGELOG */
 uint32_t g_wft_from = 0, g_wft_frames = 0;   /* T5_RB_WFT_NET=from:frames (tests): the write-fault tracer (T5_RB_WFT) over those live frames */   /* T5_RB_NET_FORCE=every[:depth] (tests) */
 /* T5_NET_DESYNC_DUMP=1: the gameplay bytes of the last 64 boundaries, written
  * to rb_desync_f<frame>.bin when the peer's hash for that frame differs (both
@@ -320,7 +321,7 @@ void ft_add(double ms, bool fight)
     if (fight) g_ft_fight[b]++;   /* the match being fought (phase 17, not decided): no loads, no intro */
 }
 /* the match is being fought: direct fight's game mode, phase 17, not decided */
-const uint32_t kPhaseWordF = T5A(0x1008F070u), kDecidedByteF = T5A(0x1008EBD5u);
+const t5game::Addr kPhaseWordF = T5K(0x1008F070u), kDecidedByteF = T5K(0x1008EBD5u);
 bool fighting_now() { return rd32(kPhaseWordF) == 17 && vm_base[kDecidedByteF] == 0 && (!g_intro_rule || t5_df_game_mode()); }
 /* re-simulation timing (Stats::rs_*) */
 LARGE_INTEGER g_t_bnd_out;   /* when the last boundary handed the game its frame */
@@ -406,6 +407,7 @@ void report()
              g_st.rs_cpu_ms, g_st.rs_wall_ms, g_st.rs_wall_ms - g_st.rs_cpu_ms, k ? dh : " -",
              g_st.late, g_st.late ? g_st.late_ms / g_st.late : 0.0, g_st.late_ms_max, g_st.commits_skipped, g_st.refreshes, g_st.rs_jobs);
     }
+    cut_audit_dump(true);
     { char cs[512]; state_commit_stats(cs, sizeof cs, true); note("rbnet: snapshots: %s", cs); }
     { char rs[256]; state_restore_stats(rs, sizeof rs, true); note("rbnet: restores: %s; heap pages the SPURS jobs fill, left out of the state: %u", rs, state_job_pages()); }
     note("rbnet: early rollbacks (before the frame's tick, in the time it waited for it) %u of %u, %.1f ms waited for the tick after them; "
@@ -522,6 +524,13 @@ bool enabled()
                 if (g_force_every && g_force_every <= g_force_depth) g_force_every = g_force_depth + 1;
                 if (g_force_every) note("rbnet: TEST: a %u-frame rollback every %u fight frames (T5_RB_NET_FORCE)", g_force_depth, g_force_every);
             }
+            if (const char* s = getenv("T5_RB_PAGELOG")) {   /* tests: every:phase[:phase2[:phase3]] -- state_pages_write at those live fight boundaries */
+                unsigned e = 0, p[3] = { ~0u, ~0u, ~0u };
+                sscanf(s, "%u:%u:%u:%u", &e, &p[0], &p[1], &p[2]);
+                g_pagelog_every = e;
+                for (int i = 0; i < 3; i++) g_pagelog_phase[i] = p[i];
+                if (e) note("rbnet: TEST: page hashes of the whole state at live fight boundaries, every %u frames (T5_RB_PAGELOG)", e);
+            }
             if (const char* s = getenv("T5_RB_NET_SKIPSOUND")) g_skipsound = *s != '0';
             if (const char* s = getenv("T5_RB_NET_TIMESYNC")) g_timesync = *s != '0';
             if (const char* s = getenv("T5_RB_NET_TS_FLIP")) g_ts_flip = *s == '1';
@@ -548,6 +557,7 @@ void start(uint32_t f)
     if (g_active) return;
     sound_install();   /* no-op when static init could install it; the game-DLL build gets it here */
     dcut_install();
+    skips_check();     /* one line: everything the re-simulation counts on is in, or what is missing */
     g_delay = np::rb_apply_delay();
     rp::rec_rollback_delay(g_delay);   /* (the replay notes it; a playback needs no delay) */
     np::rb_begin(f);
@@ -765,7 +775,7 @@ static uint32_t scan_mispredictions(uint32_t f, uint32_t rc)
  * after the KO (docs/ROLLBACK.md section 30). The count is saved with every
  * boundary -- after the loaders were drained (t5_hooks.cpp), so the reader
  * has posted whatever it will post -- and put back with the memory. */
-const uint32_t kReaderDoneSemId = T5A(0x1009FE2Cu);   /* u32: the completion semaphore's id */
+const t5game::Addr kReaderDoneSemId = T5K(0x1009FE2Cu);   /* u32: the completion semaphore's id */
 int32_t  g_rsem_val[kHist];
 uint32_t g_rsem_id[kHist], g_rsem_tag[kHist];
 void reader_sem_save(uint32_t f)
@@ -814,6 +824,7 @@ static bool start_rollback(uint32_t f, uint32_t first_wrong, np::PadInput out[2]
     }
     cellAtrac_rb_rolled_back();   /* the music stream reader is rewound with the title: the library sorts its feeds out */
     reader_sem_restore(first_wrong);   /* the reader's completion token, as at that boundary */
+    rand_streams_restore(first_wrong); /* the private random streams of the effect and stage draws, as at that boundary */
     ktrace_note("rollback at %u to %u (%u frames)", f, first_wrong, depth);
     LATLOG('M', "%u %u %.2f", f, first_wrong, rms);   /* PS3_LATENCY_LOG: rollback from f to first_wrong (restore ms) */
     g_st.rollbacks++; g_st.depth_hist[std::min<uint32_t>(depth, 16)]++; g_st.restore_ms += rms;
@@ -959,6 +970,7 @@ static uint32_t boundary(uint32_t f, bool scene_flag, np::PadInput out[2])
     else state_commit(f, nullptr, &cms);
     g_bnd_cms = cms;
     reader_sem_save(f);
+    rand_streams_save(f);
     /* the gameplay hash (the netplay desync check's regions): what the peers
      * compare once every input before f is confirmed; a rollback re-simulates
      * the boundary and overwrites it before it is handed over */
@@ -1026,6 +1038,13 @@ static uint32_t boundary(uint32_t f, bool scene_flag, np::PadInput out[2])
                 if (ms > 0 && ms < 100) { g_cost.live_ms += ms; g_cost.live_n++; g_cost.live_h.add(ms); }
             }
             g_cost.prev_cyc = c; g_cost.prev_ok = true; g_cost.rb_cyc = 0;
+        }
+        if (g_pagelog_every && fighting_now() && g_pagelog_n < 4000) {
+            const uint32_t ph = f % g_pagelog_every;
+            if (ph == g_pagelog_phase[0] || ph == g_pagelog_phase[1] || ph == g_pagelog_phase[2]) {
+                char path[64]; snprintf(path, sizeof path, "rb_pages_f%06u.bin", f);
+                if (FILE* fp = fopen(path, "wb")) { state_pages_write(fp); fclose(fp); g_pagelog_n++; }
+            }
         }
         /* the title's ATRAC streaming rings are the feeder thread's: never rewound */
         if ((f % 30) == 0) {

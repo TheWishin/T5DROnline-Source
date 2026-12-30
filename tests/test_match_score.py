@@ -58,13 +58,15 @@ class Reading(unittest.TestCase):
 class Source(unittest.TestCase):
     def test_both_readers_use_the_fighters_counts(self):
         hdr = read("src/netplay/match_score.h")
-        self.assertIn("round_wins_p1() { return T5A(0x100900D1); }", hdr)
-        self.assertIn("round_wins_p2() { return T5A(0x100909A1); }", hdr)
+        self.assertIn("kRoundWinsP1 = T5K(0x100900D1), kRoundWinsP2 = T5K(0x100909A1);", hdr)
+        self.assertIn("round_wins_p1() { return kRoundWinsP1; }", hdr)
+        self.assertIn("round_wins_p2() { return kRoundWinsP2; }", hdr)
         for rel in ("src/netplay/t5_hooks.cpp", "src/directfight/df_fight.cpp"):
             src = read(rel)
             code = re.sub(r"/\*.*?\*/|//[^\n]*", "", src, flags=re.S)
             self.assertIn("np::MatchScore::of(rd8(kWinsP1), rd8(kWinsP2), rd8(kMatchOver), rd8(kWinnerIdx), rd8(kRoundsToWin))", code, rel)
-            self.assertRegex(code, r"kWinsP1\s*=\s*np::MatchScore::round_wins_p1\(\)", rel)
+            # a reference to the header's constant, never a copy made at start (it froze zero once: cbd46d77)
+            self.assertRegex(code, r"const t5game::Addr& kWinsP1\s*=\s*np::MatchScore::kRoundWinsP1\b", rel)
             self.assertNotRegex(code, r"0x1008EBD[AB]", rel)        # the battle config's +0x2E/+0x2F: not the score
 
     def test_a_partial_score_is_never_the_last_matchs(self):

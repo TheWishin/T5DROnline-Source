@@ -20,6 +20,9 @@
 0004E9DC  # directfight/df_arcade.cpp
 00053C88  # directfight/df_arcade.cpp
 0006146C  # directfight/df_arcade.cpp (optional music trace)
+00066784  # rollback/rb_cutaudit.cpp (T5_RB_CUT_AUDIT, a developer tool)
+000667E4  # rollback/rb_cutaudit.cpp (T5_RB_CUT_AUDIT, a developer tool)
+00066950  # rollback/rb_cutaudit.cpp (T5_RB_CUT_AUDIT, a developer tool)
 000671E4  # rollback/rb_ktrace.cpp
 00080F10  # directfight/df_aspect.cpp
 000816D4  # directfight/df_aspect.cpp
@@ -42,6 +45,7 @@
 00154898  # rollback/rb_icall.cpp
 001549D4  # rollback/rb_icall.cpp
 0015A3A0  # rollback/rb_shadowtrace.cpp
+001621D0  # rollback/rb_cutaudit.cpp (T5_RB_CUT_AUDIT, a developer tool)
 0029E754  # directfight/df_unlock.cpp
 0029E7F4  # directfight/df_unlock.cpp
 002A732C  # directfight/df_unlock.cpp
@@ -60,6 +64,8 @@
 003349B0  # rollback/rb_sound.cpp
 0035D894  # rollback/rb_icall.cpp
 00369228  # rollback/rb_rand.cpp
+003692A0  # rollback/rb_cutaudit.cpp (T5_RB_CUT_AUDIT, a developer tool)
+00369330  # rollback/rb_cutaudit.cpp (T5_RB_CUT_AUDIT, a developer tool)
 00374438  # rollback/rb_ktrace.cpp
 0038C798  # rollback/rb_ktrace.cpp
 0038C90C  # rollback/rb_ktrace.cpp

@@ -58,17 +58,17 @@ namespace df {
 
 namespace {
 
-const uint32_t kTocCustomData = T5A(0x0046ECD0);   /* -> the VS custom data, 0x1F4 per side */
+const t5game::Addr kTocCustomData = T5K(0x0046ECD0);   /* -> the VS custom data, 0x1F4 per side */
 constexpr uint32_t kCustomStride  = 0x1F4;
-const uint32_t kTocFighters   = T5A(0x0046EE20);   /* -> the two fighter objects (0x2A77B0: +0x40 the item character index) */
+const t5game::Addr kTocFighters   = T5K(0x0046EE20);   /* -> the two fighter objects (0x2A77B0: +0x40 the item character index) */
 constexpr uint32_t kFighterItemChar = 0x40;
-const uint32_t kItemTables    = T5A(0x10076724);   /* price tables per item character: {s32 id, s32 price} ..., id < 0 ends */
+const t5game::Addr kItemTables    = T5K(0x10076724);   /* price tables per item character: {s32 id, s32 price} ..., id < 0 ends */
 /* What each costume can wear (costume_logic.h, "What each costume can wear"): the item shop's pack, T55DATA1.BIN entry
  * kItemPackEntry of the game's data table, read from the game's own file; the models of each item character. */
-const uint32_t kDataToc       = T5A(0x10053FB0);   /* {sector, stored, size, sum, flag, key, ptr} x 2,345, big-endian */
+const t5game::Addr kDataToc       = T5K(0x10053FB0);   /* {sector, stored, size, sum, flag, key, ptr} x 2,345, big-endian */
 constexpr uint32_t kDataTocLen    = 2345;
 constexpr uint32_t kItemPackEntry = 208;          /* the shop's resource 0x25 (0x152014) */
-const uint32_t kCharModels    = T5A(0x10052F04);   /* per item character {u32 the models, u16 count, u16, u32} (0x58FD0) */
+const t5game::Addr kCharModels    = T5K(0x10052F04);   /* per item character {u32 the models, u16 count, u16, u32} (0x58FD0) */
 constexpr const char* kDataFile   = "/dev_hdd0/game/NPUB30009/USRDIR/T55DATA1.BIN";
 
 bool in_data(uint32_t a, uint32_t len) { return a >= 0x10000000u && a + len <= 0x10760000u && a + len > a; }

@@ -33,7 +33,7 @@ def state_skip(src=None):
     if src is None:
         with open(os.path.join(ROOT, "src", "rollback", "rb_state.cpp"), encoding="utf-8") as f:
             src = f.read()
-    m = re.search(r"static const Range kGameSkip\[\] = \{(.*?)\n\};", src, re.S)
+    m = re.search(r"static const Range kGameSkip\[\] = \{(.*?)\n\s*\};", src, re.S)
     out = set()
     # T5REG maps the US region into the selected edition at runtime. Compare
     # its US operands with the lockstep defaults, just as for literal ranges.

@@ -74,12 +74,12 @@ namespace {
 using namespace training;
 
 /* ---- guest memory, read only (NPUB30009 v01.00) -------------------------- */
-const uint32_t kPhase    = T5A(0x1008F070);   /* fight phase: 17 = the fight runs (round intros included) */
-const uint32_t kGameType = T5A(0x1008EBAC);   /* battle config +0: 0 arcade, 1 ghost, 2 demo, 4 VS, 9 survival, 10 practice */
-const uint32_t kFighter[2] = { T5A(0x10090030), T5A(0x10090900) };
+const t5game::Addr kPhase    = T5K(0x1008F070);   /* fight phase: 17 = the fight runs (round intros included) */
+const t5game::Addr kGameType = T5K(0x1008EBAC);   /* battle config +0: 0 arcade, 1 ghost, 2 demo, 4 VS, 9 survival, 10 practice */
+const t5game::Addr kFighter[2] = { T5K(0x10090030), T5K(0x10090900) };
 constexpr uint32_t kGtPractice = 10, kGtDemo = 2, kGtVersus = 4;
 /* the game's input ring (t5_hooks.cpp): u16 P1[16], u16 P2[16] pad masks, then the write index. Read only here. */
-const uint32_t kRing = T5A(0x104CCDFC), kRingWriteIdx = T5A(0x104CCE3C);
+const t5game::Addr kRing = T5K(0x104CCDFC), kRingWriteIdx = T5K(0x104CCE3C);
 
 inline uint32_t rd32(uint32_t a) { uint32_t v; memcpy(&v, vm_base + a, 4); return _byteswap_ulong(v); }
 inline uint16_t rd16(uint32_t a) { uint16_t v; memcpy(&v, vm_base + a, 2); return _byteswap_ushort(v); }

@@ -70,10 +70,10 @@ extern "C" int t5_replay_unlocks_open(void);  /* src/netplay/replay.cpp: a playb
 namespace unlock {
 namespace {
 
-const uint32_t kFnCheck      = T5A(0x002A732C);   /* (unlock byte & r3) != 0 */
+const t5game::Addr kFnCheck      = T5K(0x002A732C);   /* (unlock byte & r3) != 0 */
 constexpr uint32_t kFlagStages   = 0x10;         /* the Tekken 5 stages offered */
 constexpr uint32_t kFlagJinpachi = 0x20;
-const uint32_t kUnlockByte   = T5A(0x106849AA);   /* SYS-DATA +0x4A in the save image at 0x10684960 */
+const t5game::Addr kUnlockByte   = T5K(0x106849AA);   /* SYS-DATA +0x4A in the save image at 0x10684960 */
 /* Tracing only (T5_UNLOCK_TRACE): answering "bought" here makes the shop show EQUIPPED and equip
  * nothing (its equip path searches the list itself), so the setting changes the prices instead.
  * The customization data of each side (VS custom data, 0x106C9934 + side * 0x1F4) starts with
@@ -81,14 +81,14 @@ const uint32_t kUnlockByte   = T5A(0x106849AA);   /* SYS-DATA +0x4A in the save 
  * byte, in the order bought), +0x40 4 u16 the parts worn (HEAD, FACE, BODY up, BODY down; -1
  * none), +0x48 3 u32 bought colours (one bit per colour of COLOR1..3), +0x54 3 u8 the colours
  * worn. Checked by buying with Fight Money poked in (runs shop6/shop9). */
-const uint32_t kFnPartOwned  = T5A(0x0029E754);   /* (side, costume, item id): a part bought */
-const uint32_t kFnColorOwned = T5A(0x0029E7F4);   /* (side, costume, colour category, colour): a colour bought */
+const t5game::Addr kFnPartOwned  = T5K(0x0029E754);   /* (side, costume, item id): a part bought */
+const t5game::Addr kFnColorOwned = T5K(0x0029E7F4);   /* (side, costume, colour category, colour): a colour bought */
 /* The price of an item, (character, costume, category, index) -> Fight Money: 0x152A18 picks one
  * of two by category and tail-calls it (the lifted code runs a tail call only after the function
  * returned, from its caller's trampoline), so the two are hooked: parts (HEAD..BODY down) from the per-character table *(0x10076724)[c] of
  * {item id, price}, colours (COLOR1..3). */
-const uint32_t kFnPricePart  = T5A(0x00152918);   /* body of 0x1528F0 (the lifter split it after the prologue) */
-const uint32_t kFnPriceColor = T5A(0x001522C8);
+const t5game::Addr kFnPricePart  = T5K(0x00152918);   /* body of 0x1528F0 (the lifter split it after the prologue) */
+const t5game::Addr kFnPriceColor = T5K(0x001522C8);
 
 enum class Mode { Save, Fixed };
 Mode g_mode = Mode::Save;
@@ -221,7 +221,7 @@ void t5_unlock_install(void)
     if (g_mode == Mode::Fixed || g_stages || g_jinpachi || g_trace) {
         g_installed = rb::detour(kFnCheck, h_check, &o_check);
         if (!g_installed)
-            df::note("unlock: 0x%06X not detourable -- unlocks as the save has them%s", kFnCheck,
+            df::note("unlock: 0x%06X not detourable -- unlocks as the save has them%s", (uint32_t)kFnCheck,
                      g_mode == Mode::Fixed ? " (online: the two PCs may differ)" : "");
         else if (g_mode == Mode::Fixed)
             df::note("unlock: online game -- unlocks as on a fresh save (Tekken 5 stages off), whatever the save%s; Jinpachi and the "

@@ -196,36 +196,36 @@ extern np_lv2_fn g_lv2_syscalls[];                   /* lv2_syscall_table { hand
 namespace {
 
 /* ---- guest addresses (NPUB30009 v01.00) ---------------------------------- */
-const uint32_t kKeyreadSemPtr = T5A(0x104CB5C0);  /* u32 semaphore id */
-const uint32_t kKeyreadQuit   = T5A(0x104CCDF4);  /* keyread object + 0x1814: thread exit flag */
-const uint32_t kFrameSemPtr   = T5A(0x106D4A30);  /* graphics object + 0x30: per-frame semaphore id */
-const uint32_t kKeyreadObj    = T5A(0x104CB5E0);  /* keyread thread's object (arg) */
-const uint32_t kRingResetFlag = T5A(0x104CCDF8);
-const uint32_t kRing          = T5A(0x104CCDFC);  /* u16 P1[16], u16 P2[16] */
-const uint32_t kRingWriteIdx  = T5A(0x104CCE3C);
-const uint32_t kRingReadIdx   = T5A(0x104CCE40);
-const uint32_t kFrameClock    = T5A(0x106D4D88);  /* u64 read by the pad repeat logic; +8: vblank count */
-const uint32_t kTOC           = T5A(0x470540);    /* main TOC (r2) */
-const uint32_t kMatchOver     = T5A(0x1008EBD5);  /* u8: 0 during a match, set when it is decided */
-const uint32_t kWinsP1        = np::MatchScore::round_wins_p1();  /* u8: rounds won by P1 in this match (match_score.h) */
-const uint32_t kWinsP2        = np::MatchScore::round_wins_p2();  /* u8: rounds won by P2 */
-const uint32_t kWinnerIdx     = T5A(0x1008EBD6);  /* u8: 0 = P1, 1 = P2, set together with kMatchOver (seen in the dry run) */
-const uint32_t kFnTickCounter = T5A(0x09A204);
-const uint32_t kFnPadUpdate   = T5A(0x08F3A4);
-const uint32_t kFnRingReset   = T5A(0x120764);
-const uint32_t kFnPortMask    = T5A(0x08F6F0);
-const uint32_t kFnRingAdvance = T5A(0x12071C);
-const uint32_t kFnTickTail    = T5A(0x13F91C);
-const uint32_t kFnMtSeed      = T5A(0x066784);    /* init_genrand(s): Mersenne Twister, state 0x10095168 */
-const uint32_t kFnSrand       = T5A(0x36921C);    /* srand(s): the C library rand() (0x369228), state 0x1074F218 */
-const uint32_t kConfig        = T5A(0x1008EBAC);  /* battle config: +0 game type (4 = VS BATTLE) */
-const uint32_t kRoundsToWin   = T5A(0x1008EBD4);  /* battle config +0x28: rounds to win (u8) */
+const t5game::Addr kKeyreadSemPtr = T5K(0x104CB5C0);  /* u32 semaphore id */
+const t5game::Addr kKeyreadQuit   = T5K(0x104CCDF4);  /* keyread object + 0x1814: thread exit flag */
+const t5game::Addr kFrameSemPtr   = T5K(0x106D4A30);  /* graphics object + 0x30: per-frame semaphore id */
+const t5game::Addr kKeyreadObj    = T5K(0x104CB5E0);  /* keyread thread's object (arg) */
+const t5game::Addr kRingResetFlag = T5K(0x104CCDF8);
+const t5game::Addr kRing          = T5K(0x104CCDFC);  /* u16 P1[16], u16 P2[16] */
+const t5game::Addr kRingWriteIdx  = T5K(0x104CCE3C);
+const t5game::Addr kRingReadIdx   = T5K(0x104CCE40);
+const t5game::Addr kFrameClock    = T5K(0x106D4D88);  /* u64 read by the pad repeat logic; +8: vblank count */
+const t5game::Addr kTOC           = T5K(0x470540);    /* main TOC (r2) */
+const t5game::Addr kMatchOver     = T5K(0x1008EBD5);  /* u8: 0 during a match, set when it is decided */
+const t5game::Addr& kWinsP1     = np::MatchScore::kRoundWinsP1;  /* u8: rounds won by P1 in this match (match_score.h) */
+const t5game::Addr& kWinsP2     = np::MatchScore::kRoundWinsP2;  /* u8: rounds won by P2 */
+const t5game::Addr kWinnerIdx     = T5K(0x1008EBD6);  /* u8: 0 = P1, 1 = P2, set together with kMatchOver (seen in the dry run) */
+const t5game::Addr kFnTickCounter = T5K(0x09A204);
+const t5game::Addr kFnPadUpdate   = T5K(0x08F3A4);
+const t5game::Addr kFnRingReset   = T5K(0x120764);
+const t5game::Addr kFnPortMask    = T5K(0x08F6F0);
+const t5game::Addr kFnRingAdvance = T5K(0x12071C);
+const t5game::Addr kFnTickTail    = T5K(0x13F91C);
+const t5game::Addr kFnMtSeed      = T5K(0x066784);    /* init_genrand(s): Mersenne Twister, state 0x10095168 */
+const t5game::Addr kFnSrand       = T5K(0x36921C);    /* srand(s): the C library rand() (0x369228), state 0x1074F218 */
+const t5game::Addr kConfig        = T5K(0x1008EBAC);  /* battle config: +0 game type (4 = VS BATTLE) */
+const t5game::Addr kRoundsToWin   = T5K(0x1008EBD4);  /* battle config +0x28: rounds to win (u8) */
 /* The lwmutex the main thread holds across its per-frame wait (it guards the
  * frame clock 0x106D4D88; the keyread tick takes it too). sys_lwmutex_t as the
  * runtime models it: owner (guest tid) at +0, recursion count at +0xC. */
-const uint32_t kFrameLwm      = T5A(0x106D4D00);
-const uint32_t kFnLwmLock     = T5A(0x3C6F00);    /* sysPrxForUser import stubs: sys_lwmutex_lock(lwm, timeout) */
-const uint32_t kFnLwmUnlock   = T5A(0x3C6F20);    /*                             sys_lwmutex_unlock(lwm) */
+const t5game::Addr kFrameLwm      = T5K(0x106D4D00);
+const t5game::Addr kFnLwmLock     = T5K(0x3C6F00);    /* sysPrxForUser import stubs: sys_lwmutex_lock(lwm, timeout) */
+const t5game::Addr kFnLwmUnlock   = T5K(0x3C6F20);    /*                             sys_lwmutex_unlock(lwm) */
 
 constexpr uint32_t NID_cellPadInit    = 0x1CF98800;
 constexpr uint32_t NID_cellPadGetInfo = 0x3AAAD464;
@@ -835,7 +835,7 @@ bool g_directfight = false;    /* T5_FIGHT / T5_FIGHT_FILE / persistent game / r
 /* The round's state (u32; build/nopause probes p7, s1760, s1900: 2 before round 1, 4 READY/FIGHT, 5
  * fighting, 6 the KO frame, 8 KO slow motion, 9 the replay -- START skips it --, 0xC to the next
  * round, while the fight phase word stays 17) */
-const uint32_t kRoundState = T5A(0x1009322C);
+const t5game::Addr kRoundState = T5K(0x1009322C);
 np::NoPauseRule g_np_rule;
 uint32_t g_np_cut[2], g_np_kept; /* this match: live frames whose START was taken out (per player), kept */
 uint32_t g_np_skip;              /* ... and live frames the rule pressed START in (both players had, in a skip part) */
@@ -933,7 +933,7 @@ void no_pause_report(uint32_t f, const char* what)
  * every frame that runs (live, re-simulated, played back), after its inputs are final for that run, like the
  * no-pause rule. The health handicap needs nothing here: the driver writes it into the battle config before the
  * game mode's set-up reads it (df_fight.cpp). */
-const uint32_t kFighter0 = T5A(0x10090030), kFighterStride = 0x8D0;   /* the fighter blocks (training_logic.h) */
+const t5game::Addr kFighter0 = T5K(0x10090030); const uint32_t kFighterStride = 0x8D0;   /* the fighter blocks (training_logic.h) */
 
 /* The command evaluator sees this frame's agreed session delay, including on a
  * restored boundary. Old recordings retain their original acceptance windows. */
@@ -945,7 +945,7 @@ void throw_break_rule()
     t5_throw_break_frame(fighting && rp::play_throw_break_rule(), delay);
 }
 constexpr uint32_t kFtHealth = 0x6BC, kFtHealthMax = 0x6C0;          /* 16.16 fixed point */
-const uint32_t kRoundTimer = T5A(0x1008F054);                         /* frames left in the round */
+const t5game::Addr kRoundTimer = T5K(0x1008F054);                         /* frames left in the round */
 np::TrainingRule g_train;
 uint32_t g_train_refills[2], g_train_saves[2], g_train_noted = 0;
 
@@ -1264,8 +1264,8 @@ double drain_wait(uint32_t f)
  * 0x35C014, the geometry thread parked, the draw manager idle).
  * NU::Draw::RequestManager (thread 4, object 0x1074BE80) is idle at the
  * boundary by construction (0x357714 waits for it); it is only counted. */
-const uint32_t kGeomMgr = T5A(0x10742880u);   /* +8 busy count, +0x50 wake semaphore id */
-const uint32_t kDrawMgr = T5A(0x1074BE80u);   /* +0x98 wake counter (value u64 at +0xA8): 1 = working through its list */
+const t5game::Addr kGeomMgr = T5K(0x10742880u);   /* +8 busy count, +0x50 wake semaphore id */
+const t5game::Addr kDrawMgr = T5K(0x1074BE80u);   /* +0x98 wake counter (value u64 at +0xA8): 1 = working through its list */
 bool g_side_drain = true;                    /* T5_RB_SIDE_DRAIN=0: count only, do not wait */
 std::atomic<uint32_t> g_geom_sem{ 0 };
 uint64_t g_sd_geom = 0, g_sd_draw = 0, g_sd_us = 0, g_sd_max_us = 0, g_sd_frames = 0;

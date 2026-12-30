@@ -46,8 +46,8 @@ extern "C" uint8_t* vm_base;
 namespace rb {
 
 namespace {
-const uint32_t kMalloc = T5A(0x3AB2C8), kFree = T5A(0x3AAA40);     /* the C library heap */
-const uint32_t kLibLo = T5A(0x326000), kLibHi = T5A(0x34B000);    /* the sound library and its core (bnus*): callers seen 0x32938C..0x34A944 */
+const t5game::Addr kMalloc = T5K(0x3AB2C8), kFree = T5K(0x3AAA40);     /* the C library heap */
+const t5game::Addr kLibLo = T5K(0x326000), kLibHi = T5K(0x34B000);    /* the sound library and its core (bnus*): callers seen 0x32938C..0x34A944 */
 constexpr uint32_t kPoolBase = 0x7F000000u, kPoolSize = 0x00800000u;
 constexpr uint32_t kAlign = 16;                              /* what the C library hands out */
 
@@ -141,10 +141,18 @@ void sndheap_install()
     done = true;
     const char* e = getenv("T5_RB_SNDHEAP");
     if (e && *e == '0') { note("sound heap: off (T5_RB_SNDHEAP=0) -- the sound library allocates from the C library heap"); return; }
-    if (!detour(kFree, h_free, &o_free)) { note("sound heap: free 0x%06X not detourable -- off", kFree); return; }
-    if (!detour(kMalloc, h_malloc, &o_malloc)) { note("sound heap: malloc 0x%06X not detourable -- only frees are routed", kMalloc); return; }
+    if (!detour(kFree, h_free, &o_free)) { note("sound heap: free 0x%06X not detourable -- off", (uint32_t)kFree); return; }
+    if (!detour(kMalloc, h_malloc, &o_malloc)) { note("sound heap: malloc 0x%06X not detourable -- only frees are routed", (uint32_t)kMalloc); return; }
     g_on = true;
     note("sound heap: the sound library's blocks come from guest 0x%08X (%u MB, outside the rollback state)", kPoolBase, kPoolSize >> 20);
+}
+
+bool sndheap_ok(const char** what)
+{
+    const char* e = getenv("T5_RB_SNDHEAP");
+    if (g_on || (e && *e == '0')) return true;
+    *what = "sound heap (malloc/free of the sound library not routed: its blocks are in the rollback state)";
+    return false;
 }
 
 void sndheap_stats(char* out, size_t cap)

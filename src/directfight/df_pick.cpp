@@ -59,7 +59,7 @@ uint16_t pick_read_local_pad()
 }
 
 /* ---- the name plates (VS custom data, docs/DIRECTFIGHT.md "Names and ranks") -- */
-const uint32_t kTocCustomData = T5A(0x0046ECD0);
+const t5game::Addr kTocCustomData = T5K(0x0046ECD0);
 constexpr uint32_t kCustomStride  = 0x1F4;
 constexpr uint32_t kCustomRank    = 0x11C;
 constexpr uint32_t kCustomName    = 0x134;

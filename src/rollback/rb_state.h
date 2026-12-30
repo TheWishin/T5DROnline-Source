@@ -18,12 +18,24 @@
 namespace rb {
 
 struct Range { uint32_t base, len; };
+/* A list of ranges as rb_state.cpp hands it out. Its lists (kSave, kExclude, kKeepLive, kHashExclude, kMask, kGame,
+ * kGameSkip) are function-local statics, built the first time one is asked for: the entries that are addresses of
+ * the game program (T5REG) are translated then, never by a static constructor, whose turn would depend on the
+ * link order (src/platform/t5_addr.h "addresses as constants"). */
+template <class T> struct ListOf {
+    const T* p; size_t n;
+    const T* begin() const { return p; }
+    const T* end() const { return p + n; }
+    const T& operator[](size_t i) const { return p[i]; }
+    size_t size() const { return n; }
+};
+using Ranges = ListOf<Range>;
 
-/* The state set S, the exclusions E (written asynchronously by other threads:
- * neither restored nor hashed) and the restored-but-not-hashed ranges. */
-extern const Range kSave[];        extern const size_t kSaveN;
-extern const Range kExclude[];     extern const size_t kExcludeN;
-extern const Range kHashExclude[]; extern const size_t kHashExcludeN;
+/* The state set S (kSave), the exclusions E (kExclude: written asynchronously by other threads, neither restored
+ * nor hashed) and the restored-but-not-hashed ranges (kHashExclude). */
+Ranges state_save_ranges();
+Ranges state_exclude_ranges();
+Ranges state_hash_exclude_ranges();
 bool excluded_page(uint32_t ea);
 uint32_t state_job_pages();        /* heap pages the SPURS jobs fill completely: left out of the state */
 bool hash_excluded_page(uint32_t ea);
@@ -48,6 +60,10 @@ uint32_t state_commit(uint32_t f, void (*on_page)(uint32_t ea, uint64_t h), doub
 void     state_hash_full();
 uint64_t state_hash();
 uint64_t state_page_hash(uint32_t ea);
+/* T5_RB_PAGELOG (tests; docs/ROLLBACK.md section 36): the hash of every page of the saved ranges as guest memory is
+ * now, written as { u64 address | 1 when the page is left out of the rollback state, u64 hash } records. Two runs of
+ * one scripted match can then be compared page by page -- the whole state, not only what the peers compare. */
+uint32_t state_pages_write(void* file);
 /* The gameplay hash: the match state the netplay desync check compares
  * (src/netplay/t5_hooks.cpp kDefaultHash: pad blocks, input ring, frame
  * clock, random generators, round state, both fighters -- ~25 KB), computed

@@ -23,18 +23,18 @@
  * T5_RB_SOUND=resim (the default) does what Tekken 6 Native Online's 2.2.4
  * does: the sound update runs in re-simulated frames like in any other frame,
  * and no sound is started twice --
- *   - every play call is logged per frame: group, channel, flags, id (for
- *     channel-less sounds), the handle it wrote back and its return value;
- *   - a rollback pass re-simulates frames g..f-1. In it, a play call that
- *     finds an entry no run of this pass has matched yet -- in its own frame,
- *     or the nearest frame of the pass when the corrected timeline moved the
- *     sound by a frame or two -- is not passed on: the sound started the
- *     first time keeps playing, and the handle it got is written back where
- *     the game expects it, so the fight state is what it was after the first
- *     run. A play call with no entry is a sound of the corrected timeline and
- *     starts now (late by the rollback depth). An entry no run of the pass
- *     asked for again is a sound of the mispredicted timeline: it plays on,
- *     nothing is cut;
+ *   - every start that reaches the library through a play call is logged per
+ *     frame: group, channel, flags, id, the handle it gave and its return value;
+ *   - a rollback pass re-simulates frames g..f-1. The play calls run in it --
+ *     their repeat guard and the record the K.O. replay plays from are match
+ *     state --, but a start that finds an entry no run of this pass has matched
+ *     yet -- in its own frame, or the nearest frame of the pass when the
+ *     corrected timeline moved the sound by a frame or two -- does not reach the
+ *     library: the sound started the first time keeps playing, and the handle it
+ *     got is written where the caller expects it. A start with no entry is a
+ *     sound of the corrected timeline and starts now (late by the rollback
+ *     depth). An entry no run of the pass asked for again is a sound of the
+ *     mispredicted timeline: it plays on, nothing is cut;
  *   - the library's other calls the game makes (see kApi): a stop is never
  *     applied in a re-simulated frame (repeats of the first run's stops were
  *     done already; a stop only the corrected timeline makes would cut a
@@ -45,9 +45,7 @@
  *   - the library's tick is skipped in re-simulated frames (it runs exactly
  *     once per displayed frame, like the sound core: the tracks are output
  *     state and must not advance faster because frames were re-simulated).
- * Voices (channel >= 0) are matched without their id: the game picks a voice
- * variation from the C rand(), which a side thread consumes at its own pace,
- * so a re-simulated frame may ask for another variation of the same voice.
+ * What counts as the same sound: rb_sound_key.h.
  *
  * The calls are reached through entry detours of the lifted functions
  * (rb_detour.cpp); only main-thread calls are matched.
@@ -69,6 +67,7 @@
 #include "sys_ppu_thread.h"
 #include "rb.h"
 #include "rb_detour.h"
+#include "rb_sound_key.h"
 #include "../platform/t5_addr.h"   /* T5A(): this program's address of a US address (EU Online) */
 
 extern "C" uint8_t* vm_base;
@@ -77,16 +76,16 @@ namespace rb {
 
 namespace {
 const t5game::Addr kGamePlaySE = T5K(0x000AC594);   /* game sound manager: play(group, id, ch, flags, pos, handle_out) */
+const t5game::Addr kLibStart   = T5K(0x003285B8);   /* sound library: start a sound (bank, id, channel, ...; 9th argument: where the handle goes) */
 const t5game::Addr kLibTick    = T5K(0x0032819C);   /* sound library: per-frame update of the 192 tracks */
-GuestFn o_play = nullptr, o_tick = nullptr;
+GuestFn o_play = nullptr, o_start = nullptr, o_tick = nullptr;
 SoundMode g_mode = SoundMode::Skip;
 bool g_installed = false, g_trace_on = false;
 FILE* g_trace = nullptr;
 
 struct Entry {
-    int32_t grp, ch, id; uint32_t flags; bool pos;
-    uint32_t out;                 /* guest address of the handle the call wrote (0 = none) */
-    uint32_t out_val;             /* ... and the value it wrote */
+    SoundKey key;
+    uint32_t out_val;             /* the handle the library gave it */
     uint64_t ret;
     bool used;                    /* matched (or made) by a run in the current rollback pass */
     bool orphan;                  /* counted as orphaned already */
@@ -98,12 +97,6 @@ FrameLog g_log[kFrames];
 uint32_t g_frame = 0, g_last_live = 0; bool g_resim = false;
 uint32_t g_pass_from = 0, g_pass_to = 0;   /* the frames the current rollback pass re-simulates */
 SoundStats g_st;
-
-bool same_key(const Entry& e, int32_t grp, int32_t ch, int32_t id, uint32_t flags, bool pos)
-{
-    if (e.grp != grp || e.ch != ch || e.flags != flags || e.pos != pos) return false;
-    return ch >= 0 || e.id == id;   /* voices on a channel: any variation is the same voice */
-}
 
 /* frames of the pass, nearest to f first: f, f-1, f+1, f-2, ... */
 template <class F> bool nearest_in_pass(uint32_t f, F try_frame)
@@ -118,18 +111,40 @@ template <class F> bool nearest_in_pass(uint32_t f, F try_frame)
 
 bool g_novoice = false;   /* T5_RB_SND_NOVOICE=1 (audio tests): the fighters' voices are not started */
 
+/* The game's play call runs in a re-simulated frame as in any other: it is
+ * match state. It sets the sound's repeat guard (0xAC4E4/0xAC550: so many
+ * frames before the same effect may start again) and writes the sound into the
+ * frame's record (0xD12D4 -> 0xD2CBC, flag bit 0), which the K.O. replay plays
+ * its hits and voices from (0xD2D1C). Only the library's start it ends in is
+ * matched against what the pass's earlier runs started. (Until 1.2.8 a matched
+ * call was not run at all: the restore had taken the guard and the record of
+ * the first run back and nothing wrote them again, so every sound of a
+ * re-simulated frame was missing in the K.O. replay.) */
+struct PlayCall { bool on; SoundKey key; uint32_t out; };
+PlayCall g_play{};
+
 void h_play(ppu_context* ctx)
 {
     if (ctx->thread_id != main_tid()) { o_play(ctx); return; }
     const int32_t grp = (int32_t)ctx->gpr[3], id = (int32_t)ctx->gpr[4], ch = (int32_t)ctx->gpr[5];
     /* The voices (group 5 on channel 1 for P1, group 6 on channel 2 for P2)
      * are picked, and played at all, by a draw from the C rand(), which a side
-     * thread consumes at its own pace: they differ from run to run and between
+     * thread consumes at its own pace: they can differ from run to run and between
      * the two PCs. An onset count of the sound effects leaves them out. */
     if (g_novoice && ((grp == 5 && ch == 1) || (grp == 6 && ch == 2))) { ctx->gpr[3] = 0; return; }
-    const uint32_t flags = (uint32_t)ctx->gpr[6];
-    const bool pos = (uint32_t)ctx->gpr[7] != 0;
-    const uint32_t out = (uint32_t)ctx->gpr[8];
+    const PlayCall before = g_play;
+    g_play = PlayCall{ true, { grp, ch, id, (uint32_t)ctx->gpr[6], (uint32_t)ctx->gpr[7] != 0 }, (uint32_t)ctx->gpr[8] };
+    if (!g_resim && cut_audit_on()) { cut_audit_enter(kGamePlaySE, 3, ctx); o_play(ctx); cut_audit_leave(); }
+    else o_play(ctx);
+    g_play = before;
+}
+
+/* the library's start, reached by a play call of the main thread that the game let through */
+void h_start(ppu_context* ctx)
+{
+    if (ctx->thread_id != main_tid() || !g_play.on) { o_start(ctx); return; }
+    const SoundKey k = g_play.key;
+    const uint32_t out = rd32((uint32_t)ctx->gpr[1] + 0x74u);   /* 9th argument, the low word: the caller's, or a local of the play call */
     FrameLog& L = g_log[g_frame % kFrames];
     if (L.tag != g_frame + 1) { L.tag = g_frame + 1; L.n = 0; }
 
@@ -138,32 +153,30 @@ void h_play(ppu_context* ctx)
          * first run, or a neighbour's when the corrected timeline moved it by
          * a frame or two -- keeps playing */
         Entry* hit = nullptr; uint32_t hit_f = 0;
-        nearest_in_pass(g_frame, [&](uint32_t k) {
-            FrameLog& K = g_log[k % kFrames];
-            if (K.tag != k + 1) return false;
+        nearest_in_pass(g_frame, [&](uint32_t f) {
+            FrameLog& K = g_log[f % kFrames];
+            if (K.tag != f + 1) return false;
             for (uint32_t i = 0; i < K.n; i++)
-                if (!K.e[i].used && same_key(K.e[i], grp, ch, id, flags, pos)) { hit = &K.e[i]; hit_f = k; return true; }
+                if (!K.e[i].used && same_sound(K.e[i].key, k)) { hit = &K.e[i]; hit_f = f; return true; }
             return false;
         });
         if (hit) {
             hit->used = true;
-            if (out && hit->out == out) wr32(out, hit->out_val);
+            if (out) wr32(out, hit->out_val);
             ctx->gpr[3] = hit->ret;
             g_st.deduped++;
             if (hit_f != g_frame) g_st.deduped_moved++;
-            if (g_trace) fprintf(g_trace, "D %u grp=%d id=%d (first run: %d at %u) ch=%d f=%x pos=%d out=%x\n", g_frame, grp, id, hit->id, hit_f, ch, flags, pos ? 1 : 0, out);
+            if (g_trace) fprintf(g_trace, "D %u grp=%d id=%d (first run: %d at %u) ch=%d f=%x pos=%d out=%x\n", g_frame, k.grp, k.id, hit->key.id, hit_f, k.ch, k.flags, k.pos ? 1 : 0, g_play.out);
             return;
         }
     }
-    if (!g_resim && cut_audit_on()) { cut_audit_enter(kGamePlaySE, 3, ctx); o_play(ctx); cut_audit_leave(); }
-    else o_play(ctx);
+    o_start(ctx);
     if (g_resim) g_st.started_resim++; else g_st.started_live++;
     if (L.n < kPerFrame) {
         Entry& e = L.e[L.n++];
-        e.grp = grp; e.ch = ch; e.id = id; e.flags = flags; e.pos = pos;
-        e.out = out; e.out_val = out ? rd32(out) : 0; e.ret = ctx->gpr[3]; e.used = true; e.orphan = false;
+        e.key = k; e.out_val = out ? rd32(out) : 0; e.ret = ctx->gpr[3]; e.used = true; e.orphan = false;
     } else g_st.log_full++;
-    if (g_trace) fprintf(g_trace, "%c %u grp=%d id=%d ch=%d f=%x pos=%d out=%x -> %x late=%u\n", g_resim ? 'N' : 'G', g_frame, grp, id, ch, flags, pos ? 1 : 0, out,
+    if (g_trace) fprintf(g_trace, "%c %u grp=%d id=%d ch=%d f=%x pos=%d out=%x -> %x late=%u\n", g_resim ? 'N' : 'G', g_frame, k.grp, k.id, k.ch, k.flags, k.pos ? 1 : 0, g_play.out,
                          out ? rd32(out) : 0, g_resim ? g_last_live + 1 - g_frame : 0);
 }
 
@@ -285,7 +298,7 @@ void sound_install()
     g_trace_on = t && *t == '1';
     if (g_trace_on) g_trace = fopen("rb_sound.log", "w");
     if (g_mode == SoundMode::Resim || g_trace_on) {
-        g_installed = detour(kGamePlaySE, h_play, &o_play) && detour(kLibTick, h_tick, &o_tick);
+        g_installed = detour(kGamePlaySE, h_play, &o_play) && detour(kLibStart, h_start, &o_start) && detour(kLibTick, h_tick, &o_tick);
         static const auto hooks = make_api_hooks(std::make_integer_sequence<int, kApiN>{});
         for (int i = 0; i < kApiN && g_installed; i++) {
             g_api_on[i] = detour(kApi[i].addr, hooks[i], &o_api[i]);
@@ -314,7 +327,7 @@ static void end_pass()
         for (uint32_t i = 0; i < K.n; i++)
             if (!K.e[i].used && !K.e[i].orphan) {
                 K.e[i].orphan = true; g_st.orphaned++;
-                if (g_trace) fprintf(g_trace, "O %u grp=%d id=%d ch=%d f=%x\n", k, K.e[i].grp, K.e[i].id, K.e[i].ch, K.e[i].flags);
+                if (g_trace) fprintf(g_trace, "O %u grp=%d id=%d ch=%d f=%x\n", k, K.e[i].key.grp, K.e[i].key.id, K.e[i].key.ch, K.e[i].key.flags);
             }
     }
 }

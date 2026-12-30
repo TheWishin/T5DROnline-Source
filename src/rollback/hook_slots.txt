@@ -58,6 +58,7 @@
 003270E0  # rollback/rb_sound.cpp
 003271DC  # rollback/rb_sound.cpp
 0032819C  # rollback/rb_sound.cpp
+003285B8  # rollback/rb_sound.cpp
 00328CC4  # rollback/rb_sound.cpp
 00328D68  # rollback/rb_sound.cpp
 00329158  # rollback/rb_sound.cpp

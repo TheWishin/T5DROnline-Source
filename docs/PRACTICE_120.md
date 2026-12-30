@@ -1,7 +1,7 @@
 # Practice: 1.2.0 request audit
 
-This records the `codex/rest` request audit. The integrated tree also carries
-the separate, default-off advantage comparison from `codex/practice-tip`;
+This records the `rest` request audit. The integrated tree also carries
+the separate, default-off advantage comparison from `practice-tip`;
 see [TRAINING.md](TRAINING.md) for its unsupported-map and diagnostic limits.
 
 The bottom frame-data option, each string part's own startup, and active

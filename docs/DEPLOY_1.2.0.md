@@ -187,7 +187,7 @@ accept package 5 from green source-only tests or a schema-version number alone.
    - Keep `T5L_COMPAT_GROUPS` empty until the owner approves complete build IDs after real cross-build
      pair tests with **0 mismatches**. Check excluded builds and peers fail closed; retain documented
      exact-build restrictions for tournaments and spectators. Test direct and relay game paths too.
-6. Shared T4 accounts are **live since 2026-11-03 12:23Z**, not through `codex/accounts` (that draft stays
+6. Shared T4 accounts are **live since 2026-11-03 12:23Z**, not through `accounts` (that draft stays
    unused) but through the T4 lobby's own server (T4 repository, branch `t4-server-beta`,
    docs/DEPLOY_T4_BETA.md "Shared accounts"): a separate `t4lobby.service` on the same machine reads and writes
    the identity rows of T5DR's database (names, password hashes, remembered logins, recovery codes, bans);

@@ -148,7 +148,9 @@ which have SSE4.1 and AVX anyway. The SSE2 build widens "starts at all", not "pl
   dispatch and the guarded `ppu_fma_hw`). Same file name in a subfolder on purpose: the game DLL imports from
   `t5dr.exe` by name. Signing (`code_signing.signable_files`) and the updater (whole `runtime` folder) pick it up as
   they are; `check_binaries.py` checks its imports and manifest, `smoke_release.py` wants it in the zip. The code ID
-  and crossplay group hash it too.
+  and crossplay group hash it too. From 1.2.8 its version information says what it is ("... SSE2 build for processors
+  without SSE4.1"), and `tools/runtime_pe.py` checks both files as a pair: same header flags, same build time, same
+  imports (RELEASING.md "The runtime programs").
 - **BUILD GAME picks it:** `tools/build_game.py` `runtime_for_this_pc()` -> `choose_runtime()`: Windows'
   `IsProcessorFeaturePresent(PF_SSE4_1)` yes = normal (no further question, so a normal PC never starts anything
   extra); otherwise CPUID through the bundled clang (`-march=native`, `clang_has_sse41`), because Windows 10 before

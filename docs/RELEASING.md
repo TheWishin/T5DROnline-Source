@@ -434,6 +434,76 @@ differs, both runtimes are built as before and the release has a new build ID.
 - After a release with a new runtime is published, set `KEPT_RUNTIME` to it: `version`, `url`, `code_id` (its
   `release.json`), the SHA-256 of the four files, and `inputs` =
   `python -c "import sys; sys.path.insert(0, 'tools'); import package_release as p; print(p.runtime_inputs(sys.argv[1]))" <the unzipped release>`.
+  From 1.2.8 on also `header_rules: True`: the kept files then have to pass the checks of the next section too (the
+  files of 1.2.6 were built before them and are shipped as they were published).
+
+### The runtime programs
+
+`runtime/t5dr.exe` and `runtime/sse2/t5dr.exe` are unsigned programs that every player downloads. Scanners judge
+such a file by its header, its resources, its imports and its strings before anything else, so both are built to be
+ordinary Windows programs in every point that has a real reason -- nothing is packed, hidden or renamed.
+`tools/runtime_pe.py` reads the finished files and names every point that is lost; `package_release.py` runs it on
+each runtime it builds and again on the files in the folder it packs; `tests/test_runtime_pe.py` checks the rules.
+
+    python tools/runtime_pe.py runtime/t5dr.exe runtime/sse2/t5dr.exe --version 1.2.8 --guard-cf off
+
+| Point | Up to 1.2.7 | From 1.2.8 | How |
+|---|---|---|---|
+| Header checksum | 0 | the file's checksum | `/RELEASE` |
+| Build time | the moment of the link (two builds of one commit were two files, each with its own build ID) | the time of the commit that is built, the same in both files | `-DT5DR_BUILD_EPOCH` -> lld-link `/TIMESTAMP`; `SOURCE_DATE_EPOCH` wins when set. No `/Brepro`: that writes a hash where a date belongs |
+| Version information | the same text in both files | `FileDescription` of the SSE2 file: "T5DR Online game runtime (SSE2 build for processors without SSE4.1)"; company, product, version, original name as before, the same in both | `src/platform/t5dr.rc.in` |
+| Manifest | asInvoker, Windows 10/11, per-monitor DPI, UTF-8, long paths | the same (now checked) | `src/platform/t5dr.manifest` + the linker's own |
+| ASLR (64-bit, with relocations), no-execute | on | on (now checked) | linker defaults |
+| Debug directory | none | none (a PDB name with a folder would fail) | Release build, no `/DEBUG` |
+| Sections | the linker's and the static C runtime's (`.fptable`, `_RDATA`, `.ltfsmap`) | the same; no other name, none empty, none writable and executable | checked |
+| Imports | `CreateProcessW`, `CreatePipe` | gone | ps3recomp patch 0135 |
+| Strings | `ffmpeg ...`, `COMSPEC`, `cmd.exe`, `D:/recomp/tools/rpcs3/dev_flash` | gone | ps3recomp patch 0135 |
+| Icon | none (a console program started by the launcher) | none | -- |
+
+What patch 0135 takes out: upstream's `LD_RECORD` developer recording piped frames into an `ffmpeg` it started with
+`_popen`, with a command line built from an environment variable. No tool or document of ours uses it; it stays in
+the source behind `-DPS3_RECORD_PIPE`. Without `_popen` the C library's process and pipe code is not linked, so
+`CreateProcessW` and `CreatePipe` leave the import table. The `/dev_flash` fallback was a folder on the upstream
+developer's PC and is now the relative `dev_flash`.
+
+The two runtimes import exactly the same functions (checked; it was so in 1.2.6 too). What is still unusual for a
+game, and why it stays -- each is used:
+
+- `VirtualProtect`, `FlushInstructionCache`, `VirtualAlloc` with execute rights: the rollback's entry detours patch
+  code of the game DLL the player's PC compiled (`src/rollback/rb_detour.cpp`).
+- `GetWriteWatch`, `ResetWriteWatch`, `AddVectoredExceptionHandler`: the rollback's memory snapshots, crash reports.
+- `CreateToolhelp32Snapshot`, `Thread32First/Next`, `OpenThread`, `SuspendThread`, `ResumeThread`,
+  `GetThreadContext`, `SetThreadContext`: the hang and crash dumps of the game's own threads, the sampling
+  profilers, the developer watchpoints. Own process only (no `OpenProcess`, no `WriteProcessMemory`: those would fail
+  the check).
+- `GetAsyncKeyState`, `GetForegroundWindow`, `GetWindowThreadProcessId`: keyboard play and "is the game in front".
+- `BitBlt`, `GetDIBits`, `CreateDIBSection`: text for the system dialogs and the overlay, drawn with GDI.
+- `RegGetValueA/W` (read only): the processor's name for the log, Windows' graphics-card preference for the game.
+- Strings `8.8.8.8`, `8.8.4.4`, `192.168.1.1`, `255.255.255.0`: stand-in answers of the PS3 network-info calls;
+  nothing connects to them. Log texts with "hook" and "inject" (input injection of the direct-fight driver).
+- The console subsystem: the game writes its log to standard output, which the launcher reads.
+
+**Control Flow Guard is off** (`-DT5DR_GUARD_CF`, `RUNTIME_GUARD_CF` in `package_release.py`). It works: built with
+it, the runtime loads the game DLL, fights, and the detours install (the DLL has no guard table and the relays live in
+memory from `VirtualAlloc`; Windows takes both as call targets). But under it the C library's `longjmp` checks the
+jump buffer and ends the process (exit code 0xC0000409) on one without a frame -- which is how the SPU halt jump skips
+the unwind (patch 0064). Patch 0135 therefore keeps the unwinding jump when Windows enforces the guard, and every
+SPURS job, about 400 a fight frame, pays that again: in three paired fights on a busy PC the skinning threads took
+7.6-8.6 ms of processor time a frame with it and 6.5-7.8 without. The normal runtime of 1.2.6, built without it, is
+clean at all scanners, so the flag is not what the one verdict on the SSE2 file hangs on.
+
+What these points cannot do: the verdict in question is a machine-learning rule of one vendor; nobody outside can say
+which bytes it weighs, and the local Defender does not show it (it finds nothing in the 1.2.6 files either). Only a
+scan of the published file tells. A signature would help more than any of this (section "Code signing").
+
+Reproducible, as far as it goes: with the same commit, compiler, Windows SDK **and staged folder**
+(`--out`), two `package_release.py --prebuilt-host --rebuild-runtime` runs give the same bytes, so the same build ID.
+The folder counts because clang puts a hash of the source file's path into the names of types in anonymous
+namespaces (`?A0x1234ABCD@`), and the type names of `src/netplay/replay.cpp` (`rp::Frozen`, `InputSource`, `Store`)
+and of the `replay_worker` lambdas end up in the file: staged in another folder, 12 such names in `.data` and the
+checksum differ, nothing else -- and that is another build ID. The workflow always stages in the same folder. A
+build machine with another C runtime version makes other bytes too (the workflow's has a `.ltfsmap` section that
+Build Tools 14.44 do not make): the release's files are the workflow's, a local build is its own.
 
 ### Variants of the starter for the antivirus tests
 

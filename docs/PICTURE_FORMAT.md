@@ -209,6 +209,7 @@ game's pass left), `T5_ARCADE43_HASHLOG=file` (a hash of every 4 KB per frame, t
   frames, the disk reader's 0x1009F000 in about 30). The second Arcade run also differed in 0x10090000 / 0x10091000,
   where the pool pointers lie that differ between any two PCs (docs/ROLLBACK.md section 20). All four playbacks:
   297 recorded state hashes compared, 0 different, the same results.
+- *Put back*: `T5_ARCADE43_CHECK=1` over a whole fight: 11,835 private passes, 91 GB compared, 0 bytes left behind.
 - *Online*, 16:9 against Arcade 4:3, mashing, 3 % loss, two matches each: rollback RTT 60 ms (9,600
   frames, 906 / 1,236 rollbacks), rollback RTT 150 ms the other way round (7,200 frames, 2,095 / 2,116 rollbacks),
   lockstep RTT 60 ms (12,000 frames): 0 mismatching frames, the same result hashes on both PCs.

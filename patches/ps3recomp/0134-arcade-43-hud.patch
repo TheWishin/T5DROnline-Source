@@ -1,0 +1,950 @@
+diff --git a/libs/video/rsx_hud43.h b/libs/video/rsx_hud43.h
+new file mode 100644
+index 0000000..83565eb
+--- /dev/null
++++ b/libs/video/rsx_hud43.h
+@@ -0,0 +1,332 @@
++/* rsx_hud43.h -- "Arcade 4:3" (patch 0134): where the game's 2D draws go when the middle 4:3 of its 16:9
++ * picture is shown (PS3_PICTURE=arcade).
++ *
++ * The game keeps drawing its 16:9 screen; nothing in guest memory changes. The renderer moves and scales each
++ * 2D quad it draws onto the 1280 x 720 display buffer so that the layout fits the middle 960 x 720
++ * (canvas x 160..1120), which the present then shows (rsx_picture_rect.h). This header is the layout alone:
++ * plain C, no renderer state, tested by tests/c/hud43_test.c.
++ *
++ * Rules, first match wins:
++ *   - a quad that covers the screen's whole width (backgrounds, the copy of the 3D picture, fades, movies,
++ *     full-screen effects) is left where it is: the 4:3 cut shows its middle, in shape, with no gap.
++ *   - in a fight the top of the screen is laid out like the arcade cabinet's 4:3 picture: life bars to the
++ *     edges and taller, a bigger timer, round marks, name band, rank plates. The quads are told apart by the
++ *     size of the texture they show and by where they are; a right-hand quad gets the left-hand rule mirrored
++ *     about the middle. The PLAYER DATA panels go where the game's own 4:3 mode puts them.
++ *   - everything else is scaled in x about the middle by one factor per screen ("fit"), y untouched. A fight's
++ *     2D across the middle (ROUND, FIGHT, K.O., menus) gets 8/9, the width the game's own 4:3 mode gives its
++ *     2D; what stands on one side of a fight (a fighter's name tag, a combo text) starts there too. The
++ *     character select starts at 0.82 (the grid, its cursors and the stage picture fit), any other screen at
++ *     1 -- a screen that fits the 4:3 picture is not touched. From there the factor falls only as far as the
++ *     screen's 2D needs to fit (never below 3/4), and only falls while a screen lasts: a layout never pumps.
++ *
++ * Which screen is up: a life bar or a PLAYER DATA panel says "fight", the character grid says "select" -- in
++ * every mode, a replay and the attract demo too; the game may add a hint (rsx_live_draw_set_hud43_scene) for
++ * the screens without either (the versus screen, intros).
++ *
++ * Numbers are canvas pixels of the 16:9 screen, measured from the draws (docs/PICTURE_FORMAT.md). */
++#ifndef RSX_HUD43_H
++#define RSX_HUD43_H
++
++#include <math.h>
++#include <stdint.h>
++
++#define H43_W 1280.0f
++#define H43_H 720.0f
++#define H43_MID 640.0f
++#define H43_HALF 480.0f            /* half of the shown width */
++#define H43_MARGIN 6.0f            /* a fitted quad stays this far inside the shown part */
++#define H43_FIT_MIN 0.75f
++#define H43_FIT_FIGHT (8.0f / 9.0f)
++#define H43_FIT_SELECT 0.82f
++#define H43_OVER 20                /* frames 2D must reach past the fit before the fit gives way (things slide in) */
++#define H43_STILL 3                /* ... or this many frames in which it stood still, wholly on the screen */
++#define H43_HOLD 600               /* frames a fight screen is assumed after its HUD was last seen (intros, replays) */
++#define H43_CELLS 20               /* this many grid cells in a frame: the character select */
++
++enum { H43_SCENE_OTHER = 0, H43_SCENE_FIGHT = 1, H43_SCENE_SELECT = 2 };
++
++enum {
++    H43_LEAVE = 0, H43_FIT, H43_BAR, H43_TIMER, H43_MARK, H43_NAMEPLATE, H43_RANK, H43_NAMETEXT, H43_LABEL,
++    H43_PANEL, H43_PANELTEXT, H43_RULES
++};
++
++static inline const char* h43_rule_name(int r)
++{
++    static const char* const n[H43_RULES] = { "leave", "fit", "bar", "timer", "mark", "nameplate", "rank",
++                                              "nametext", "label", "panel", "paneltext" };
++    return r >= 0 && r < H43_RULES ? n[r] : "?";
++}
++
++typedef struct { float x0, y0, x1, y1; uint32_t tw, th; } h43_quad;   /* the quad's box and its texture's size */
++typedef struct { float sx, tx, sy, ty; } h43_aff;                      /* X = sx * x + tx, Y = sy * y + ty */
++
++typedef struct {
++    int scene;            /* what the screen is taken for (H43_SCENE_*) */
++    int hint;             /* what the game says it is (H43_SCENE_*), -1 = it cannot say: the draws decide alone */
++    int age;              /* frames since this screen came up */
++    float fit;            /* x factor of 2D without a place of its own (in a fight: of such 2D on one side) */
++    float cap;            /* the screen's own factor: the fit never rises above it; a fight's 2D across the middle */
++    float ext;            /* this frame: how far such 2D reaches from the middle on the 16:9 screen */
++    float ext_x0, ext_x1; /* ... and the quad that reaches furthest (for the log) */
++    uint32_t ext_tw, ext_th;
++    int ext_whole;        /* ... it lies wholly on the 16:9 screen (not sliding in) */
++    int over;             /* frames in a row whose 2D reached past the fit */
++    float over_fit;       /* ... and the least any of them asked for (what is left once a slide has ended) */
++    int still;            /* ... and how many of them in a row reached equally far */
++    float last_ext;
++    int blank;            /* frames in a row with no 2D to fit and no HUD: a fade between two screens */
++    int hold;             /* frames a fight is still assumed */
++    int cells, sel_hold;  /* grid cells drawn this frame; frames the select is still assumed */
++    int bars, panels;     /* this frame already showed a life bar / a PLAYER DATA panel */
++    int was_bars, was_panels;   /* ... or a frame just before did: frames left (a text may outlast its panel) */
++    int n_bands, n_was;   /* the name bands of this frame and of the one before: a letter on one is a name */
++    struct { float x0, y0, x1, y1, ty; } band[4], was[4];
++} h43_state;
++
++static inline float h43_scene_fit(int scene)
++{
++    return scene == H43_SCENE_FIGHT ? H43_FIT_FIGHT : scene == H43_SCENE_SELECT ? H43_FIT_SELECT : 1.0f;
++}
++
++/* A new screen of this kind: its own factor; the fit follows its 2D quickly while it is new. */
++static inline void h43_enter(h43_state* s, int scene)
++{
++    s->scene = scene; s->age = 0; s->over = 0; s->still = 0; s->blank = 0; s->over_fit = 1.0f; s->last_ext = 0.0f;
++    s->cap = s->fit = h43_scene_fit(scene);
++}
++
++/* hint: H43_SCENE_* from the game, -1 when the game cannot say. */
++static inline void h43_reset(h43_state* s, int hint)
++{
++    h43_enter(s, hint < 0 ? H43_SCENE_OTHER : hint);
++    s->hint = hint; s->hold = 0; s->cells = s->sel_hold = 0;
++    s->ext = 0.0f; s->ext_x0 = s->ext_x1 = 0.0f; s->ext_tw = s->ext_th = 0; s->ext_whole = 0;
++    s->bars = s->panels = 0; s->was_bars = s->was_panels = 0; s->n_bands = s->n_was = 0;
++}
++
++/* The fit a screen needs whose 2D reaches `ext` from the middle. */
++static inline float h43_fit_for(float ext)
++{
++    if (!(ext > H43_HALF - H43_MARGIN)) return 1.0f;
++    float f = floorf((H43_HALF - H43_MARGIN) / ext * 100.0f) / 100.0f;
++    return f < H43_FIT_MIN ? H43_FIT_MIN : f;
++}
++
++/* A frame is over: which screen the next one is taken for, and its fit. -> 1 when either changed.
++ *   a life bar or a PLAYER DATA panel       -> a fight, and for H43_HOLD frames after (intros, replays, win poses)
++ *   the character grid                      -> the character select
++ *   otherwise what the game says (hint); without a hint, any other screen
++ * The fit only falls while a screen lasts, and only when 2D stood still past it for H43_STILL frames, or
++ * reached past it for H43_OVER frames in a row -- then to what the least demanding of those frames asked
++ * for: a text that slides in from the side does not squeeze the screen. A fade
++ * (two frames with nothing to fit) or a new kind of screen starts again. Leaving a fight or the select keeps
++ * the fit until that fade: nothing jumps on a screen that is already up. */
++static inline int h43_frame_end(h43_state* s)
++{
++    const float old = s->fit;
++    const int old_scene = s->scene, sign = s->bars || s->panels;
++    int k;
++    if (sign) s->hold = H43_HOLD; else if (s->hold > 0) s->hold--;
++    if (s->cells >= H43_CELLS) s->sel_hold = 30; else if (s->sel_hold > 0) s->sel_hold--;
++    if (sign) k = H43_SCENE_FIGHT;
++    else if (s->cells >= H43_CELLS) k = H43_SCENE_SELECT;
++    else if (s->hint >= 0) k = s->hint;
++    else if (s->scene == H43_SCENE_FIGHT) k = s->hold > 0 ? H43_SCENE_FIGHT : H43_SCENE_OTHER;
++    else if (s->scene == H43_SCENE_SELECT) k = s->sel_hold > 0 ? H43_SCENE_SELECT : H43_SCENE_OTHER;
++    else k = H43_SCENE_OTHER;
++    if (k != s->scene) {
++        if (k == H43_SCENE_OTHER) { s->scene = k; s->over = 0; }      /* the fit stays until the next fade */
++        else h43_enter(s, k);
++    } else {
++        float want = h43_fit_for(s->ext);
++        if (want > s->cap) want = s->cap;
++        if (s->age < 1000000) s->age++;
++        if (s->ext > 0.0f && want < s->fit) {
++            if (!s->over || want > s->over_fit) s->over_fit = want;
++            s->still = s->over && s->ext_whole && fabsf(s->ext - s->last_ext) < 1.0f ? s->still + 1 : 0;
++            s->over++;
++            if (s->over >= H43_OVER) { s->fit = s->over_fit; s->over = 0; s->still = 0; }
++            else if (s->still + 1 >= H43_STILL) { s->fit = want; s->over = 0; s->still = 0; }
++        } else { s->over = 0; s->still = 0; }
++    }
++    s->last_ext = s->ext;
++    if (s->ext > 0.0f || sign || s->cells) s->blank = 0;
++    else if (++s->blank == 2 && s->scene == H43_SCENE_OTHER && (s->fit != 1.0f || s->cap != 1.0f || s->age > 2))
++        h43_enter(s, H43_SCENE_OTHER);
++    s->ext = 0.0f; s->ext_whole = 0; s->cells = 0;
++    /* half a second: while a panel fades its text is still drawn */
++    s->was_bars = s->bars ? 30 : s->was_bars > 0 ? s->was_bars - 1 : 0;
++    s->was_panels = s->panels ? 30 : s->was_panels > 0 ? s->was_panels - 1 : 0;
++    s->bars = s->panels = 0;
++    s->n_was = s->n_bands; s->n_bands = 0;
++    for (int i = 0; i < s->n_was; i++) s->was[i] = s->band[i];
++    return s->fit != old || s->scene != old_scene;
++}
++
++/* the left-hand rule for a right-hand quad: mirrored about the middle */
++static inline h43_aff h43_mirror(h43_aff a)
++{
++    a.tx = H43_W * (1.0f - a.sx) - a.tx;
++    return a;
++}
++
++static inline h43_aff h43_fit_aff(float fit)
++{
++    const h43_aff a = { fit, H43_MID * (1.0f - fit), 1.0f, 0.0f };
++    return a;
++}
++
++/* The fight's own places, left side. From the reference picture of the arcade's 4:3 screen (life bar
++ * 11..414 x 34..75, timer 423..535 x 26..78 of 960 x 720) and the quads the game draws for the same art. */
++static const h43_aff H43_A_BAR       = { 0.7721f, 127.89f, 1.1836f, -19.70f };  /* 546.7 x 42.7 -> 422.1 x 50.5 */
++static const h43_aff H43_A_TIMER     = { 1.0460f, -29.58f, 1.0530f, -18.21f };  /* both digits, about the middle */
++static const h43_aff H43_A_MARK      = { 0.9256f,  43.10f, 1.0f,     -2.70f };
++static const h43_aff H43_A_NAMEPLATE = { 0.8889f,  82.99f, 1.0f,     -7.00f };  /* the band starts off the screen */
++static const h43_aff H43_A_RANK      = { 0.8889f, 127.49f, 1.0f,     -9.70f };
++static const h43_aff H43_A_NAMETEXT  = { 0.8889f, 124.04f, 1.0f,     -1.60f };
++static const h43_aff H43_A_LABEL     = { 0.8889f, 136.00f, 1.0f,    -11.90f };  /* texts above the bar */
++static const h43_aff H43_A_PANEL     = { 0.8889f, 130.40f, 1.0f,      0.00f };  /* as the game's own 4:3 */
++
++/* -> the rule (H43_LEAVE: draw it where it is); *a is the place. Counts what the fit has to hold. */
++static inline int h43_place(h43_state* s, const h43_quad* q, h43_aff* a)
++{
++    const float w = q->x1 - q->x0, h = q->y1 - q->y0, cx = (q->x0 + q->x1) * 0.5f, cy = (q->y0 + q->y1) * 0.5f;
++    a->sx = 1.0f; a->tx = 0.0f; a->sy = 1.0f; a->ty = 0.0f;
++    if (!(w > 0.0f) || !(h > 0.0f)) return H43_LEAVE;
++    if (q->x0 <= 2.0f && q->x1 >= H43_W - 2.0f) return H43_LEAVE;        /* the screen's whole width */
++    const int right = cx > H43_MID;
++    int rule = H43_FIT;
++    float ty = 1e9f;                                                      /* a place's own y move, when it has one */
++    const int side = q->x1 <= 610.0f || q->x0 >= 670.0f;                  /* wholly on one side */
++    const int fight = s->scene == H43_SCENE_FIGHT;
++    {
++        const int letter = w <= 44.0f && h <= 44.0f;                       /* a letter */
++        /* the top HUD and the PLAYER DATA panels are known by their textures on any screen: they say that
++         * this is a fight (practice, arcade, a replay, the attract demo: whatever the game calls it) */
++        if (q->tw == 820 && q->th == 64 && side && w >= 300.0f && q->y0 >= 25.0f && q->y1 <= 105.0f) {
++            rule = H43_BAR; s->bars = 1;
++            if (!fight) h43_enter(s, H43_SCENE_FIGHT);
++        }
++        else if (q->tw == 152 && q->th == 88 && cy < 120.0f && cx > 560.0f && cx < 724.0f) rule = H43_TIMER;
++        else if (fight && cx > 560.0f && cx < 724.0f && q->y0 >= 30.0f && q->y1 <= 105.0f && w >= 60.0f &&
++                 w <= 170.0f && h >= 45.0f)                               /* the sign that stands for no time limit */
++            rule = H43_TIMER;
++        else if (q->tw == 268 && q->th == 80 && side && cy < 140.0f) rule = H43_MARK;
++        else if (q->tw == 868 && q->th == 108 && cy > 500.0f && side) {
++            rule = H43_PANEL; s->panels = 1;
++            if (!fight) h43_enter(s, H43_SCENE_FIGHT);
++        }
++        else if (!fight) {
++            if (q->tw == 144 && q->th == 144) {                           /* a cell of the character grid */
++                s->cells++;
++                /* the grid's first cell says "select" before it is placed: no frame with the grid cut */
++                if (s->scene != H43_SCENE_SELECT && fabsf(w - 96.0f) < 4.0f && fabsf(h - 96.0f) < 4.0f && cy > 380.0f) {
++                    h43_enter(s, H43_SCENE_SELECT);
++                    s->sel_hold = 2;
++                }
++            }
++        }
++        else if (q->tw == 636 && q->th == 60 && side) {
++            /* the name band: under the life bar it moves up with it; elsewhere (the versus screen) only in x */
++            rule = H43_NAMEPLATE; ty = cy < 140.0f ? H43_A_NAMEPLATE.ty : 0.0f;
++            if (s->n_bands < 4) {
++                s->band[s->n_bands].x0 = q->x0; s->band[s->n_bands].x1 = q->x1;
++                s->band[s->n_bands].y0 = q->y0; s->band[s->n_bands].y1 = q->y1;
++                s->band[s->n_bands++].ty = cy < 140.0f ? H43_A_NAMETEXT.ty : 0.0f;
++            }
++        }
++        else if (q->tw == 192 && q->th == 96 && side) { rule = H43_RANK; ty = cy < 200.0f ? H43_A_RANK.ty : 0.0f; }
++        else if (s->bars && side && q->y0 >= 38.0f && q->y1 <= 90.0f && h >= 20.0f && !letter)
++            rule = H43_BAR;                                               /* anything else drawn on a bar */
++        else if (s->bars && side && q->y0 >= 60.0f && q->y1 <= 125.0f && !letter &&
++                 ((q->x0 >= 390.0f && q->x1 <= 580.0f) || (q->x0 >= 700.0f && q->x1 <= 890.0f)))
++            rule = H43_MARK;                                              /* a lit round mark */
++        else if (letter && side) {
++            for (int i = 0; i < s->n_bands + s->n_was && rule != H43_NAMETEXT; i++) {
++                const float* b = i < s->n_bands ? &s->band[i].x0 : &s->was[i - s->n_bands].x0;
++                if (cx > b[0] - 8.0f && cx < b[2] + 8.0f && cy > b[1] && cy < b[3]) { rule = H43_NAMETEXT; ty = b[4]; }
++            }
++            if (rule != H43_NAMETEXT) {
++                if ((s->bars || s->was_bars) && q->y1 <= 46.0f) rule = H43_LABEL;
++                else if (((s->panels || s->was_panels) && cy > 540.0f && cy < 600.0f) ||
++                         (fabsf(q->y0 - 557.3f) < 2.0f && fabsf(q->y1 - 580.7f) < 2.0f))
++                    rule = H43_PANELTEXT;                                 /* also while its panel fades in */
++            }
++        }
++        else if ((s->bars || s->was_bars) && side && q->y1 <= 46.0f) rule = H43_LABEL;
++    }
++    switch (rule) {
++    case H43_BAR:       *a = H43_A_BAR; break;
++    case H43_TIMER:     *a = H43_A_TIMER; return rule;                    /* in the middle: never mirrored */
++    case H43_MARK:      *a = H43_A_MARK; break;
++    case H43_NAMEPLATE: *a = H43_A_NAMEPLATE; break;
++    case H43_RANK:      *a = H43_A_RANK; break;
++    case H43_NAMETEXT:  *a = H43_A_NAMETEXT; break;
++    case H43_LABEL:     *a = H43_A_LABEL; break;
++    case H43_PANEL:
++    case H43_PANELTEXT: *a = H43_A_PANEL; break;
++    default: {
++        /* what the fit has to hold: not big art (full height, or wider than the shown part), which may
++         * reach past the edges as it does in the game's own 4:3 mode, not the sparks that fly over menus,
++         * not what is mostly off the 16:9 screen. In a fight the 2D across the middle keeps the screen's own
++         * factor (the size the game's own 4:3 mode gives it) and only what stands on one side is fitted. */
++        const float on = (q->x1 < H43_W ? q->x1 : H43_W) - (q->x0 > 0.0f ? q->x0 : 0.0f);
++        const float l = H43_MID - (q->x0 > 0.0f ? q->x0 : 0.0f), r = (q->x1 < H43_W ? q->x1 : H43_W) - H43_MID;
++        const float e = l > r ? l : r;
++        const int counts = h < 700.0f && w < 2.0f * H43_HALF && on >= w * 0.5f && !(q->tw == 64 && q->th == 64);
++        /* ... unless that would cut it (a menu's heading that starts far out on one side) */
++        const int fitted = !fight || side || (counts && e * s->cap > H43_HALF);
++        if (fitted && counts) {
++            if (e > s->ext) {
++                s->ext = e; s->ext_x0 = q->x0; s->ext_x1 = q->x1; s->ext_tw = q->tw; s->ext_th = q->th;
++                s->ext_whole = q->x0 >= -2.0f && q->x1 <= H43_W + 2.0f;
++            }
++        }
++        const float f = fitted ? s->fit : s->cap;
++        if (f >= 1.0f) return H43_LEAVE;
++        *a = h43_fit_aff(f);
++        return H43_FIT;
++    }
++    }
++    if (ty < 1e8f) a->ty = ty;
++    if (right) *a = h43_mirror(*a);
++    return rule;
++}
++
++/* The same place in clip space, for the viewport transform a draw's vertex shader applies
++ * (clip x = x * k[0] + w * k[1], clip y = y * k[2] + w * k[3], y up): k' from k. */
++static inline void h43_clip(const h43_aff* a, float W, float H, float* x_scale, float* x_off, float* y_scale,
++                            float* y_off)
++{
++    const float ox = a->sx + a->tx / (W * 0.5f) - 1.0f, oy = 1.0f - a->sy - a->ty / (H * 0.5f);
++    *x_off = *x_off * a->sx + ox; *x_scale *= a->sx;
++    *y_off = *y_off * a->sy + oy; *y_scale *= a->sy;
++}
++
++/* A guest scissor that goes with a placed draw: the rectangle the place maps it to, rounded outwards. */
++static inline void h43_scissor(const h43_aff* a, long* l, long* t, long* r, long* b)
++{
++    const float x0 = a->sx * (float)*l + a->tx, x1 = a->sx * (float)*r + a->tx;
++    const float y0 = a->sy * (float)*t + a->ty, y1 = a->sy * (float)*b + a->ty;
++    *l = (long)floorf(x0 < x1 ? x0 : x1); *r = (long)ceilf(x0 < x1 ? x1 : x0);
++    *t = (long)floorf(y0 < y1 ? y0 : y1); *b = (long)ceilf(y0 < y1 ? y1 : y0);
++    if (*l < 0) *l = 0;
++    if (*t < 0) *t = 0;
++    if (*r > (long)H43_W) *r = (long)H43_W;
++    if (*b > (long)H43_H) *b = (long)H43_H;
++    if (*r < *l) *r = *l;
++    if (*b < *t) *b = *t;
++}
++
++/* The sides of a window wider (or taller) than the shown picture: an enlarged copy of the picture covers the
++ * window; -> the texture coordinates of the window's corners in the picture (u0, v0 .. u1, v1). */
++static inline void h43_cover(float win_w, float win_h, float pic_w, float pic_h, float uv[4])
++{
++    float k = win_w / pic_w;
++    if (win_h / pic_h > k) k = win_h / pic_h;
++    const float uw = win_w / (pic_w * k), vh = win_h / (pic_h * k);       /* the part of the copy the window shows */
++    uv[0] = 0.5f - uw * 0.5f; uv[1] = 0.5f - vh * 0.5f; uv[2] = 0.5f + uw * 0.5f; uv[3] = 0.5f + vh * 0.5f;
++}
++
++#endif /* RSX_HUD43_H */
+diff --git a/libs/video/rsx_live_draw.c b/libs/video/rsx_live_draw.c
+index e0b6757..b90eea1 100644
+--- a/libs/video/rsx_live_draw.c
++++ b/libs/video/rsx_live_draw.c
+@@ -171,6 +171,7 @@ int  rsx_live_draw_dwm_vblank(long long* v, long long* p) { (void)v; (void)p; re
+ int  rsx_live_draw_display_lockable(void) { return 0; }
+ void rsx_live_draw_set_display_lock(int on) { (void)on; }
+ void rsx_live_draw_set_always_left(int on) { (void)on; }
++void rsx_live_draw_set_hud43_scene(int scene) { (void)scene; }
+ void rsx_live_draw_set_movie_mode(int on) { (void)on; }
+ void rsx_live_draw_present_rgba(const uint8_t* r, u32 w, u32 h) { (void)r; (void)w; (void)h; }
+ u32  rsx_live_draw_get_frames(void) { return 0; }
+@@ -11629,6 +11630,187 @@ static void ld_al_draw(u32 target, const u32* surf_used, u32 n_surf_used, float
+     g_al.moved++;
+ }
+ 
++/* ---- patch 0134: "Arcade 4:3" (PS3_PICTURE=arcade) -- the game's 2D draws placed for the middle 4:3 of its
++ * 16:9 picture (rsx_hud43.h has the layout and why). Host side only: the viewport transform of a draw (and
++ * a guest scissor that goes with it) changes, never guest memory, so both PCs of an online match keep
++ * simulating the same 16:9 game whatever each of them shows. The game says which screen is up
++ * (rsx_live_draw_set_hud43_scene, T5DR src/netplay/hud43.cpp); without that everything is "other". ---- */
++#include "rsx_hud43.h"
++static struct {
++    int init, on, trace;
++    volatile LONG scene_req;              /* the game's hint + 1; 0: it has not said */
++    int logged_scene;
++    h43_state st;
++    u32 frame;
++    u32 tw, th;                           /* the draw being recorded: its texture's size (~0: not a screen draw) */
++    float pend_xf1[AL_PEND_MAX], pend_xf5[AL_PEND_MAX];   /* Always left's deferred side draws */
++    u32 pend_tw[AL_PEND_MAX], pend_th[AL_PEND_MAX];
++    u64 placed, by[H43_RULES], cut, frames;
++    u32 cut_logged;
++} g_h43;
++
++void rsx_live_draw_set_hud43_scene(int scene) { InterlockedExchange(&g_h43.scene_req, scene < 0 ? 0 : scene + 1); }
++
++static int ld_h43_on(void)
++{
++    if (!g_h43.init) {
++        g_h43.init = 1;
++        const char* e = getenv("PS3_HUD43");          /* 0: Arcade 4:3 without the layout; 1: the layout in any format */
++        g_h43.on = e && *e ? *e != '0' : rsx_picture_mode_env() == RSX_PIC_ARCADE;
++        const char* t = getenv("RSX_HUD43_TRACE");
++        g_h43.trace = t && *t && *t != '0';
++        h43_reset(&g_h43.st, -1);
++        g_h43.cut_logged = UINT_MAX;
++        if (g_h43.on)
++            fprintf(stderr, "[hud43] Arcade 4:3: the game's 2D is placed for the middle 4:3 of its picture\n");
++    }
++    return g_h43.on;
++}
++
++/* once per renderer frame, at its first screen draw: which screen the last frame showed, the fit for this one */
++static void ld_h43_frame(void)
++{
++    if (g_h43.frame == g_ld_frames) return;
++    g_h43.frame = g_ld_frames;
++    g_h43.frames++;
++    const float ext = g_h43.st.ext, x0 = g_h43.st.ext_x0, x1 = g_h43.st.ext_x1;
++    const u32 tw = g_h43.st.ext_tw, th = g_h43.st.ext_th;
++    g_h43.st.hint = (int)InterlockedCompareExchange(&g_h43.scene_req, 0, 0) - 1;
++    const int fit_changed = h43_frame_end(&g_h43.st);
++    const int scene = g_h43.st.scene;
++    if (scene != g_h43.logged_scene) {
++        g_h43.logged_scene = scene;
++        fprintf(stderr, "[hud43] frame %u: screen %d (%s), 2D at %.2f of its width\n", g_ld_frames, scene,
++                scene == H43_SCENE_FIGHT ? "fight" : scene == H43_SCENE_SELECT ? "character select" : "other",
++                (double)g_h43.st.fit);
++    } else if (fit_changed)
++        fprintf(stderr, "[hud43] frame %u screen %d: 2D drawn at %.2f of its width (it reaches %.0f px from the "
++                        "middle: a quad at x %.1f..%.1f, texture %ux%u)\n", g_ld_frames, scene,
++                (double)g_h43.st.fit, (double)ext, (double)x0, (double)x1, tw, th);
++    if (g_h43.frames % 3600u == 0)
++        fprintf(stderr, "[hud43] %llu frames: %llu draws placed (fit %llu, bar %llu, timer %llu, mark %llu, name "
++                        "%llu, rank %llu, panel %llu), %llu cut at the picture's edge\n",
++                (unsigned long long)g_h43.frames, (unsigned long long)g_h43.placed,
++                (unsigned long long)g_h43.by[H43_FIT], (unsigned long long)g_h43.by[H43_BAR],
++                (unsigned long long)g_h43.by[H43_TIMER], (unsigned long long)g_h43.by[H43_MARK],
++                (unsigned long long)(g_h43.by[H43_NAMEPLATE] + g_h43.by[H43_NAMETEXT] + g_h43.by[H43_LABEL]),
++                (unsigned long long)g_h43.by[H43_RANK],
++                (unsigned long long)(g_h43.by[H43_PANEL] + g_h43.by[H43_PANELTEXT]), (unsigned long long)g_h43.cut);
++}
++
++/* The draw's box on the screen in guest pixels: its vertex program run on its vertices, as Always left does. */
++static int ld_h43_box(const float xf[8], float W, float H, h43_quad* q)
++{
++    static float v[64][16][4];
++    const u32 n = ld_al_vertices(v);
++    const u32 start = rsx_dsp_vp_start(&g.rsx);
++    if (!n || start >= RSX_DSP_VP_INSTR) return 0;
++    const u8* uc = (const u8*)(g.rsx.vp + start * 4);
++    float x0 = 1e30f, x1 = -1e30f, y0 = 1e30f, y1 = -1e30f;
++    for (u32 k = 0; k < n; k++) {
++        float o[16][4];
++        if (!al_vp_eval(uc, (RSX_DSP_VP_INSTR - start) * 16, (const float (*)[4])v[k],
++                        (const uint32_t (*)[4])g.rsx.constants, o)) return 0;
++        if (!(o[0][3] > 0.0f)) return 0;
++        const float x = (o[0][0] * xf[0] + o[0][3] * xf[4]) / o[0][3];
++        const float y = (o[0][1] * xf[1] + o[0][3] * xf[5]) / o[0][3];
++        if (!isfinite(x) || !isfinite(y)) return 0;
++        if (x < x0) x0 = x;
++        if (x > x1) x1 = x;
++        if (y < y0) y0 = y;
++        if (y > y1) y1 = y;
++    }
++    q->x0 = (x0 + 1.0f) * W * 0.5f; q->x1 = (x1 + 1.0f) * W * 0.5f;
++    q->y0 = (1.0f - y1) * H * 0.5f; q->y1 = (1.0f - y0) * H * 0.5f;
++    return 1;
++}
++
++/* the size of the first texture the draw's fragment program reads */
++static void ld_h43_tex(u32* tw, u32* th)
++{
++    *tw = *th = 0;
++    if (!g_ld_current_pso.valid || !g_ld_current_pso.fp_size) return;
++    const u8* fp = guest_ptr(g_ld_current_pso.fp_location, g_ld_current_pso.fp_offset, g_ld_current_pso.fp_size);
++    if (!fp) return;
++    const u32 reads = rsx_fp_texture_mask(fp, g_ld_current_pso.fp_size);
++    for (u32 t = 0; t < SRV_TABLE_SIZE; t++) {
++        if (!((reads >> t) & 1u)) continue;
++        rsx_dsp_texture tex;
++        rsx_dsp_get_texture(&g.rsx, t, &tex);
++        if (!tex.enabled) continue;
++        *tw = tex.width; *th = tex.height;
++        return;
++    }
++}
++
++static void ld_h43_count(int rule, const h43_quad* q, const h43_aff* a)
++{
++    const float X0 = a->sx * q->x0 + a->tx, X1 = a->sx * q->x1 + a->tx;
++    if (rule) { g_h43.placed++; g_h43.by[rule]++; }
++    /* cut: whole on the 16:9 screen, not big art, and now across an edge of the shown part */
++    if (q->x0 >= 0.0f && q->x1 <= H43_W && q->x1 - q->x0 < 2.0f * H43_HALF && q->y1 - q->y0 < 700.0f &&
++        rule != H43_NAMEPLATE && rule != H43_PANEL && rule != H43_PANELTEXT && !(q->tw == 64 && q->th == 64) &&
++        (X0 < H43_MID - H43_HALF - 3.0f || X1 > H43_MID + H43_HALF + 3.0f)) {
++        g_h43.cut++;
++        if (g_h43.cut_logged == UINT_MAX || g_ld_frames - g_h43.cut_logged >= 120u) {
++            g_h43.cut_logged = g_ld_frames;
++            fprintf(stderr, "[hud43] frame %u screen %d: a quad is cut at the picture's edge: x %.1f..%.1f y %.1f..%.1f "
++                            "texture %ux%u, %s -> x %.1f..%.1f\n", g_ld_frames, g_h43.st.scene, (double)q->x0,
++                    (double)q->x1, (double)q->y0, (double)q->y1, q->tw, q->th, h43_rule_name(rule), (double)X0,
++                    (double)X1);
++        }
++    }
++    if (g_h43.trace && ld_al_trace_enabled())
++        fprintf(stderr, "[hud43-trace] frame %u %-9s x %7.1f..%7.1f y %6.1f..%6.1f tex %4ux%-4u -> x %7.1f..%7.1f y "
++                        "%6.1f..%6.1f\n", g_ld_frames, h43_rule_name(rule), (double)q->x0, (double)q->x1, (double)q->y0,
++                (double)q->y1, q->tw, q->th, (double)X0, (double)X1, (double)(a->sy * q->y0 + a->ty),
++                (double)(a->sy * q->y1 + a->ty));
++}
++
++/* One draw onto the screen: xf placed for the 4:3 picture. -> the rule (0: untouched); *a for its scissor. */
++static int ld_h43_draw(u32 target, float W, float H, float xf[8], h43_aff* a)
++{
++    if (W != H43_W || H != H43_H || !ld_al_is_screen(target, W, H)) return 0;
++    ld_h43_frame();
++    h43_quad q;
++    if (!ld_h43_box(xf, W, H, &q)) return 0;
++    ld_h43_tex(&q.tw, &q.th);
++    const int rule = h43_place(&g_h43.st, &q, a);
++    if (rule) h43_clip(a, W, H, &xf[0], &xf[4], &xf[1], &xf[5]);
++    ld_h43_count(rule, &q, a);
++    return rule;
++}
++
++/* A draw Always left keeps for ld_al_resolve: what its place will need. */
++static void ld_h43_note_deferred(u32 target, float W, float H)
++{
++    if (W != H43_W || H != H43_H || !ld_al_is_screen(target, W, H)) { g_h43.tw = g_h43.th = ~0u; return; }
++    ld_h43_frame();
++    ld_h43_tex(&g_h43.tw, &g_h43.th);
++}
++static void ld_h43_pend_store(u32 i, const float xf[8])
++{
++    g_h43.pend_xf1[i] = xf[1]; g_h43.pend_xf5[i] = xf[5];
++    g_h43.pend_tw[i] = g_h43.tw; g_h43.pend_th[i] = g_h43.th;
++}
++/* ld_al_resolve placed a side draw (c: its viewport transform, mirrored or moved): the arcade place of the
++ * box it has now -- Always left first, then the 4:3 layout, which is the same on both sides. */
++static void ld_h43_pend_place(u32 i, float* c, const al_quad* q, int mir, float dx, h43_state* loc)
++{
++    if (g_h43.pend_tw[i] == ~0u) return;
++    const float x0 = mir ? -q->x1 : q->x0 + dx, x1 = mir ? -q->x0 : q->x1 + dx;
++    h43_quad hq = { (x0 + 1.0f) * H43_W * 0.5f, (1.0f - q->y1) * H43_H * 0.5f, (x1 + 1.0f) * H43_W * 0.5f,
++                    (1.0f - q->y0) * H43_H * 0.5f, g_h43.pend_tw[i], g_h43.pend_th[i] };
++    h43_aff a;
++    const int rule = h43_place(loc, &hq, &a);
++    if (rule) {
++        float k1 = g_h43.pend_xf1[i], k5 = g_h43.pend_xf5[i];
++        h43_clip(&a, H43_W, H43_H, &c[0], &c[4], &k1, &k5);
++        c[1] = k1; c[5] = k5;
++    }
++    ld_h43_count(rule, &hq, &a);
++}
++
+ /* sink_end_impl, after the deferred draw's constant block was written: keep it for ld_al_resolve, or -- a
+  * guest scissor narrower than the target, which cannot follow a later placement -- move it by half the width
+  * now (patch 0086's per-draw rule; never seen in Tekken 5 DR's HUD). -> the scissor's move in guest pixels. */
+@@ -11644,6 +11826,7 @@ static float ld_al_defer_commit(float* cxf, const float xf[8], int full_scissor,
+             g_al_pend.xf0[i] = xf[0];
+             g_al_pend.xf4[i] = xf[4];
+             g_al_pend.frame[i] = g_ld_frames;
++            if (ld_h43_on()) ld_h43_pend_store(i, xf);   /* patch 0134 */
+             ReleaseSRWLockExclusive(&g_al_pend.lock);
+             return 0.0f;
+         }
+@@ -11675,11 +11858,15 @@ static void ld_al_resolve(ld_flush_reason reason)
+     static uint8_t mir[AL_PEND_MAX];
+     static float dxs[AL_PEND_MAX];
+     al_hud_layout_frame(g_al_pend.q, g_al_pend.can_mirror, n, mir, dxs, placed, &n_placed, AL_PEND_MAX);
++    h43_state h43_loc = g_h43.st;         /* patch 0134: this list's side HUD, in its own order */
++    const int h43 = ld_h43_on();
++    h43_loc.bars = h43_loc.panels = 0;
+     const int trace = ld_al_trace_enabled();
+     for (u32 i = 0; i < n; i++) {
+         float* c = g_al_pend.cxf[i];
+         if (mir[i]) { c[0] = -g_al_pend.xf0[i]; c[4] = -g_al_pend.xf4[i]; g_al.mirrored++; }
+         else { c[4] = g_al_pend.xf4[i] + dxs[i]; g_al.moved++; }
++        if (h43) ld_h43_pend_place(i, c, &g_al_pend.q[i], mir[i], dxs[i], &h43_loc);
+         if (trace) {
+             const al_quad* q = &g_al_pend.q[i];
+             fprintf(stderr, "[always-left-trace] frame %u placed %u/%u x %.3f..%.3f y %.3f..%.3f tex %llx uflip %d -> %s"
+@@ -12518,6 +12705,13 @@ static void sink_end_impl(void* user, const rsx_dispatch* r)
+         xf[0] *= g_ld_3d_crop; xf[4] *= g_ld_3d_crop;
+         g_ld_3d_crop_draws++;
+     }
++    /* patch 0134, Arcade 4:3: a 2D draw goes to its place in the middle 4:3 (rsx_hud43.h) */
++    h43_aff h43_a = { 1.0f, 0.0f, 1.0f, 0.0f };
++    int h43_rule = 0;
++    if (ld_h43_on()) {
++        if (al_defer) ld_h43_note_deferred(target, W, H);
++        else if (!al_mirror) h43_rule = ld_h43_draw(target, W, H, xf, &h43_a);
++    }
+     /* The vertex constant block (8 KB + viewport) is re-uploaded per draw.
+      * When no constant was written since the previous draw and the viewport
+      * transform is the same, point this draw at the block already uploaded --
+@@ -12668,6 +12862,11 @@ static void sink_end_impl(void* user, const rsx_dispatch* r)
+         al_clip_scissor(W, al_dx_px, al_mirror, &l, &rr);
+         sc.left = (LONG)l; sc.right = (LONG)rr;
+     }
++    if (h43_rule && (sc.left > 0 || sc.top > 0 || sc.right < (LONG)W || sc.bottom < (LONG)H)) {
++        long l = sc.left, t = sc.top, r = sc.right, b = sc.bottom;   /* patch 0134: its scissor goes with it */
++        h43_scissor(&h43_a, &l, &t, &r, &b);
++        sc.left = (LONG)l; sc.top = (LONG)t; sc.right = (LONG)r; sc.bottom = (LONG)b;
++    }
+     if (ld_al_trace_enabled()) ld_al_trace_scissor(&al_sc_before, &sc, W, H, al_mirror, al_dx_px);
+     if (tscale != 1.0f) {   /* guest pixels -> host pixels */
+         sc.left = (LONG)ld_pxs((u32)sc.left, tscale);   sc.top = (LONG)ld_pxs((u32)sc.top, tscale);
+@@ -13793,12 +13992,294 @@ static void ld_test_backbuffer_shot(ID3D12Resource* bb)
+     rb->lpVtbl->Release(rb);
+ }
+ 
++/* ---- patch 0134: the sides of the screen beside a 4:3 picture (PS3_PICTURE=4:3 / arcade): a dark, strongly
++ * blurred, enlarged copy of the picture in place of black bars. PS3_PICTURE_SIDES=blur (default with those two
++ * formats) | black. Once per shown picture: the shown part of the picture shrunk to 128 x 96 (4 x 4 taps), to
++ * 32 x 24, blurred and mixed into a 32 x 24 history (an eighth per picture: a hit flash does not flicker
++ * there), and that history drawn enlarged over the window behind the picture -- only where the picture is
++ * not. Nothing is drawn when the picture fills the window. ---- */
++static struct {
++    int init, mode;                                  /* mode 1: blurred picture, 0: black */
++    ID3D12RootSignature* rootsig;
++    ID3D12PipelineState* pso_shrink;                 /* -> RGBA8, no blend */
++    ID3D12PipelineState* pso_mix;                    /* -> the history (RGBA16F), blended by alpha */
++    ID3D12PipelineState* pso_show;                   /* -> the backbuffer */
++    ID3D12DescriptorHeap* srv;
++    ID3D12DescriptorHeap* rtv;
++    UINT srv_step, rtv_step;
++    ID3D12Resource* tex[3];                          /* 128 x 96, 32 x 24, the history */
++    u32 last_frame;
++    int have;
++    u64 pictures;
++} g_sides;
++#define LD_SIDES_AW 128u
++#define LD_SIDES_AH 96u
++#define LD_SIDES_BW 32u
++#define LD_SIDES_BH 24u
++
++static int ld_sides_make(void)
++{
++    static const char vs_src[] =
++        "void main(uint id : SV_VertexID, out float4 pos : SV_Position,\n"
++        "          out float2 uv : TEXCOORD0) {\n"
++        "    uv = float2((id << 1) & 2, id & 2);\n"
++        "    pos = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);\n"
++        "}\n";
++    static const char ps_src[] =
++        "Texture2D src : register(t0);\n"
++        "SamplerState smp : register(s0);\n"
++        "cbuffer k : register(b0) { float4 r; float2 st; float mode; float gain; };\n"
++        "float3 S(float2 uv) { return src.SampleLevel(smp, uv, 0).rgb; }\n"
++        "float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target {\n"
++        "    const float2 c = r.xy + uv * r.zw;\n"
++        "#if PASS == 0\n"                                           /* shrink: 4 x 4 taps over the footprint */
++        "    float3 a = 0;\n"
++        "    for (int y = 0; y < 4; y++)\n"
++        "        for (int x = 0; x < 4; x++)\n"
++        "            a += S(c + st * (float2(x, y) - 1.5));\n"
++        "    return float4(a * (1.0 / 16.0), 1.0);\n"
++        "#elif PASS == 1\n"                                         /* blur 3 x 3, alpha = this picture's share */
++        "    float3 a = S(c) * 4.0\n"
++        "             + (S(c + st * float2(1, 0)) + S(c - st * float2(1, 0)) +\n"
++        "                S(c + st * float2(0, 1)) + S(c - st * float2(0, 1))) * 2.0\n"
++        "             + S(c + st) + S(c - st) + S(c + st * float2(1, -1)) + S(c + st * float2(-1, 1));\n"
++        "    return float4(a * (1.0 / 16.0), gain);\n"
++        "#else\n"                                                   /* the sides: one tap, dark, dithered */
++        "    const float n = frac(52.9829189 * frac(dot(pos.xy, float2(0.06711056, 0.00583715)))) - 0.5;\n"
++        "    return float4(S(c) * gain + n * (1.0 / 255.0), 1.0);\n"
++        "#endif\n"
++        "}\n";
++    /* one pixel shader per pass: the pass that fills the sides at the window's size is a single tap */
++    ID3DBlob *vs = NULL, *ps[3] = { NULL, NULL, NULL }, *err = NULL, *sig = NULL;
++    HRESULT hr = D3DCompile(vs_src, sizeof(vs_src) - 1, "sides_vs", NULL, NULL, "main", "vs_5_0",
++                            D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &vs, &err);
++    for (int i = 0; i < 3 && SUCCEEDED(hr); i++) {
++        const D3D_SHADER_MACRO def[2] = { { "PASS", i == 0 ? "0" : i == 1 ? "1" : "2" }, { NULL, NULL } };
++        hr = D3DCompile(ps_src, sizeof(ps_src) - 1, "sides_ps", def, NULL, "main", "ps_5_0",
++                        D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &ps[i], &err);
++    }
++    if (FAILED(hr)) {
++        fprintf(stderr, "[display] sides: shader compile failed: %s\n",
++                err ? (const char*)err->lpVtbl->GetBufferPointer(err) : "?");
++        goto out;
++    }
++    {
++        D3D12_DESCRIPTOR_RANGE range = {0};
++        range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
++        range.NumDescriptors = 1;
++        D3D12_ROOT_PARAMETER param[2] = {0};
++        param[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
++        param[0].DescriptorTable.NumDescriptorRanges = 1;
++        param[0].DescriptorTable.pDescriptorRanges = &range;
++        param[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
++        param[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
++        param[1].Constants.Num32BitValues = 8;
++        param[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
++        D3D12_STATIC_SAMPLER_DESC smp = {0};
++        smp.Filter = D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT;
++        smp.AddressU = smp.AddressV = smp.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
++        smp.MaxLOD = D3D12_FLOAT32_MAX;
++        smp.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
++        D3D12_ROOT_SIGNATURE_DESC rsd = {0};
++        rsd.NumParameters = 2; rsd.pParameters = param;
++        rsd.NumStaticSamplers = 1; rsd.pStaticSamplers = &smp;
++        hr = D3D12SerializeRootSignature(&rsd, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err);
++        if (SUCCEEDED(hr))
++            hr = g.dev->lpVtbl->CreateRootSignature(g.dev, 0, sig->lpVtbl->GetBufferPointer(sig),
++                                                    sig->lpVtbl->GetBufferSize(sig), &IID_ID3D12RootSignature,
++                                                    (void**)&g_sides.rootsig);
++    }
++    for (int i = 0; i < 3 && SUCCEEDED(hr); i++) {
++        D3D12_GRAPHICS_PIPELINE_STATE_DESC pd = {0};
++        pd.pRootSignature = g_sides.rootsig;
++        pd.VS.pShaderBytecode = vs->lpVtbl->GetBufferPointer(vs);
++        pd.VS.BytecodeLength = vs->lpVtbl->GetBufferSize(vs);
++        pd.PS.pShaderBytecode = ps[i]->lpVtbl->GetBufferPointer(ps[i]);
++        pd.PS.BytecodeLength = ps[i]->lpVtbl->GetBufferSize(ps[i]);
++        pd.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
++        if (i == 1) {
++            pd.BlendState.RenderTarget[0].BlendEnable = TRUE;
++            pd.BlendState.RenderTarget[0].SrcBlend = D3D12_BLEND_SRC_ALPHA;
++            pd.BlendState.RenderTarget[0].DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
++            pd.BlendState.RenderTarget[0].BlendOp = D3D12_BLEND_OP_ADD;
++            pd.BlendState.RenderTarget[0].SrcBlendAlpha = D3D12_BLEND_ONE;
++            pd.BlendState.RenderTarget[0].DestBlendAlpha = D3D12_BLEND_ZERO;
++            pd.BlendState.RenderTarget[0].BlendOpAlpha = D3D12_BLEND_OP_ADD;
++        }
++        pd.SampleMask = 0xFFFFFFFFu;
++        pd.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
++        pd.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
++        pd.RasterizerState.DepthClipEnable = TRUE;
++        pd.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
++        pd.NumRenderTargets = 1;
++        pd.RTVFormats[0] = i == 1 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM;
++        pd.SampleDesc.Count = 1;
++        hr = g.dev->lpVtbl->CreateGraphicsPipelineState(
++            g.dev, &pd, &IID_ID3D12PipelineState,
++            (void**)(i == 0 ? &g_sides.pso_shrink : i == 1 ? &g_sides.pso_mix : &g_sides.pso_show));
++    }
++    if (SUCCEEDED(hr)) {
++        D3D12_DESCRIPTOR_HEAP_DESC hd = {0};
++        hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
++        hd.NumDescriptors = 4;                         /* the picture, 128 x 96, 32 x 24, the history */
++        hd.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
++        hr = g.dev->lpVtbl->CreateDescriptorHeap(g.dev, &hd, &IID_ID3D12DescriptorHeap, (void**)&g_sides.srv);
++        g_sides.srv_step = g.dev->lpVtbl->GetDescriptorHandleIncrementSize(g.dev, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
++    }
++    if (SUCCEEDED(hr)) {
++        D3D12_DESCRIPTOR_HEAP_DESC hd = {0};
++        hd.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
++        hd.NumDescriptors = 3;
++        hr = g.dev->lpVtbl->CreateDescriptorHeap(g.dev, &hd, &IID_ID3D12DescriptorHeap, (void**)&g_sides.rtv);
++        g_sides.rtv_step = g.dev->lpVtbl->GetDescriptorHandleIncrementSize(g.dev, D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
++    }
++    for (u32 i = 0; i < 3 && SUCCEEDED(hr); i++) {
++        D3D12_HEAP_PROPERTIES hp = {0};
++        hp.Type = D3D12_HEAP_TYPE_DEFAULT;
++        D3D12_RESOURCE_DESC rd = {0};
++        rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
++        rd.Width = i == 0 ? LD_SIDES_AW : LD_SIDES_BW;
++        rd.Height = i == 0 ? LD_SIDES_AH : LD_SIDES_BH;
++        rd.DepthOrArraySize = 1; rd.MipLevels = 1;
++        rd.Format = i == 2 ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM;
++        rd.SampleDesc.Count = 1;
++        rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
++        D3D12_CLEAR_VALUE cv = {0};
++        cv.Format = rd.Format; cv.Color[3] = 1.0f;
++        hr = g.dev->lpVtbl->CreateCommittedResource(g.dev, &hp, D3D12_HEAP_FLAG_NONE, &rd,
++                                                    D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &cv,
++                                                    &IID_ID3D12Resource, (void**)&g_sides.tex[i]);
++        if (FAILED(hr)) break;
++        D3D12_CPU_DESCRIPTOR_HANDLE h;
++        g_sides.rtv->lpVtbl->GetCPUDescriptorHandleForHeapStart(g_sides.rtv, &h);
++        h.ptr += (SIZE_T)i * g_sides.rtv_step;
++        g.dev->lpVtbl->CreateRenderTargetView(g.dev, g_sides.tex[i], NULL, h);
++        g_sides.srv->lpVtbl->GetCPUDescriptorHandleForHeapStart(g_sides.srv, &h);
++        h.ptr += (SIZE_T)(i + 1u) * g_sides.srv_step;
++        g.dev->lpVtbl->CreateShaderResourceView(g.dev, g_sides.tex[i], NULL, h);
++    }
++out:
++    if (err) err->lpVtbl->Release(err);
++    if (sig) sig->lpVtbl->Release(sig);
++    if (vs) vs->lpVtbl->Release(vs);
++    for (int i = 0; i < 3; i++) if (ps[i]) ps[i]->lpVtbl->Release(ps[i]);
++    if (FAILED(hr)) fprintf(stderr, "[display] sides: set-up failed hr=0x%08lX; black bars\n", (unsigned long)hr);
++    return SUCCEEDED(hr) ? 0 : -1;
++}
++
++/* -> 1: the bars beside the picture get the blurred copy */
++static int ld_sides_wanted(int pic_mode, const rsx_pic_rect* pr, float bw, float bh)
++{
++    if (!g_sides.init) {
++        g_sides.init = 1;
++        const char* e = getenv("PS3_PICTURE_SIDES");
++        const int ask = e && *e ? (!strcmp(e, "blur") || !strcmp(e, "1") ? 1 : 0)
++                                : (pic_mode == RSX_PIC_43 || pic_mode == RSX_PIC_ARCADE);
++        g_sides.mode = ask && ld_sides_make() == 0;
++        if (ask) fprintf(stderr, "[display] sides of the screen: %s (PS3_PICTURE_SIDES)\n",
++                         g_sides.mode ? "blurred picture" : "black");
++    }
++    if (!g_sides.mode) return 0;
++    return pr->cl > 0 || pr->ct > 0 || (float)pr->cr + 0.5f < bw || (float)pr->cb + 0.5f < bh;
++}
++
++static void ld_sides_pass(ID3D12PipelineState* pso, D3D12_CPU_DESCRIPTOR_HANDLE rtv, u32 srv_slot, float w, float h,
++                          const D3D12_RECT* sc, const float k[8])
++{
++    D3D12_GPU_DESCRIPTOR_HANDLE gpu;
++    g_sides.srv->lpVtbl->GetGPUDescriptorHandleForHeapStart(g_sides.srv, &gpu);
++    gpu.ptr += (UINT64)srv_slot * g_sides.srv_step;
++    const D3D12_VIEWPORT vp = { 0.0f, 0.0f, w, h, 0.0f, 1.0f };
++    LDL->lpVtbl->OMSetRenderTargets(LDL, 1, &rtv, FALSE, NULL);
++    LDL->lpVtbl->SetGraphicsRootDescriptorTable(LDL, 0, gpu);
++    LDL->lpVtbl->SetGraphicsRoot32BitConstants(LDL, 1, 8, k, 0);
++    LDL->lpVtbl->SetPipelineState(LDL, pso);
++    LDL->lpVtbl->RSSetViewports(LDL, 1, &vp);
++    LDL->lpVtbl->RSSetScissorRects(LDL, 1, sc);
++    LDL->lpVtbl->DrawInstanced(LDL, 3, 1, 0, 0);
++}
++
++static void ld_sides_state(u32 i, D3D12_RESOURCE_STATES from, D3D12_RESOURCE_STATES to)
++{
++    D3D12_RESOURCE_BARRIER b = {0};
++    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
++    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
++    b.Transition.pResource = g_sides.tex[i];
++    b.Transition.StateBefore = from; b.Transition.StateAfter = to;
++    LDL->lpVtbl->ResourceBarrier(LDL, 1, &b);
++}
++
++/* In ld_present_copy: src (the picture) is a shader resource, the backbuffer (bb_rtv) a render target and
++ * cleared. The caller sets all of its own state afterwards. */
++static void ld_sides_draw(ID3D12Resource* src, const D3D12_RESOURCE_DESC* sd, D3D12_CPU_DESCRIPTOR_HANDLE bb_rtv,
++                          const rsx_pic_rect* pr, float bw, float bh)
++{
++    const D3D12_RESOURCE_STATES SR = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, RT = D3D12_RESOURCE_STATE_RENDER_TARGET;
++    D3D12_CPU_DESCRIPTOR_HANDLE cpu, rtv[3];
++    g_sides.srv->lpVtbl->GetCPUDescriptorHandleForHeapStart(g_sides.srv, &cpu);
++    D3D12_SHADER_RESOURCE_VIEW_DESC srv = {0};
++    srv.Format = sd->Format;
++    srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
++    srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
++    srv.Texture2D.MipLevels = 1;
++    g.dev->lpVtbl->CreateShaderResourceView(g.dev, src, &srv, cpu);
++    for (u32 i = 0; i < 3; i++) {
++        g_sides.rtv->lpVtbl->GetCPUDescriptorHandleForHeapStart(g_sides.rtv, &rtv[i]);
++        rtv[i].ptr += (SIZE_T)i * g_sides.rtv_step;
++    }
++    ld_bound_invalidate();
++    LDL->lpVtbl->SetDescriptorHeaps(LDL, 1, &g_sides.srv);
++    g_ld_heaps_main = 0;
++    LDL->lpVtbl->SetGraphicsRootSignature(LDL, g_sides.rootsig);
++    LDL->lpVtbl->IASetPrimitiveTopology(LDL, D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
++    /* the shown part of the picture, in its own texture coordinates */
++    const float u0 = ((float)pr->cl - pr->vx) / pr->vw, uw = (float)(pr->cr - pr->cl) / pr->vw;
++    const float v0 = ((float)pr->ct - pr->vy) / pr->vh, vh = (float)(pr->cb - pr->ct) / pr->vh;
++    const D3D12_RECT sa = { 0, 0, (LONG)LD_SIDES_AW, (LONG)LD_SIDES_AH }, sb = { 0, 0, (LONG)LD_SIDES_BW, (LONG)LD_SIDES_BH };
++    {
++        const float k[8] = { u0, v0, uw, vh, uw / (float)LD_SIDES_AW * 0.25f, vh / (float)LD_SIDES_AH * 0.25f, 0.0f, 1.0f };
++        ld_sides_state(0, SR, RT);
++        ld_sides_pass(g_sides.pso_shrink, rtv[0], 0, (float)LD_SIDES_AW, (float)LD_SIDES_AH, &sa, k);
++        ld_sides_state(0, RT, SR);
++    }
++    {
++        const float k[8] = { 0, 0, 1, 1, 0.25f / (float)LD_SIDES_BW, 0.25f / (float)LD_SIDES_BH, 0.0f, 1.0f };
++        ld_sides_state(1, SR, RT);
++        ld_sides_pass(g_sides.pso_shrink, rtv[1], 1, (float)LD_SIDES_BW, (float)LD_SIDES_BH, &sb, k);
++        ld_sides_state(1, RT, SR);
++    }
++    {
++        /* a history older than a quarter of a second (the sides were not shown) starts again from this picture */
++        const int fresh = !g_sides.have || g_ld_frames - g_sides.last_frame > 15u;
++        const float k[8] = { 0, 0, 1, 1, 1.0f / (float)LD_SIDES_BW, 1.0f / (float)LD_SIDES_BH, 1.0f, fresh ? 1.0f : 0.125f };
++        ld_sides_state(2, SR, RT);
++        ld_sides_pass(g_sides.pso_mix, rtv[2], 2, (float)LD_SIDES_BW, (float)LD_SIDES_BH, &sb, k);
++        ld_sides_state(2, RT, SR);
++        g_sides.have = 1; g_sides.last_frame = g_ld_frames;
++    }
++    {
++        float uv[4];
++        h43_cover(bw, bh, (float)(pr->cr - pr->cl), (float)(pr->cb - pr->ct), uv);
++        const float k[8] = { uv[0], uv[1], uv[2] - uv[0], uv[3] - uv[1], 0, 0, 2.0f, 0.40f };
++        /* the window without the picture: left, right, above, below */
++        const D3D12_RECT bars[4] = { { 0, 0, pr->cl, (LONG)bh }, { pr->cr, 0, (LONG)bw, (LONG)bh },
++                                     { pr->cl, 0, pr->cr, pr->ct }, { pr->cl, pr->cb, pr->cr, (LONG)bh } };
++        for (u32 i = 0; i < 4; i++)
++            if (bars[i].right > bars[i].left && bars[i].bottom > bars[i].top)
++                ld_sides_pass(g_sides.pso_show, bb_rtv, 3, bw, bh, &bars[i], k);
++    }
++    if (!g_sides.pictures++)
++        fprintf(stderr, "[display] sides: blurred picture beside %ld..%ld x %ld..%ld in a %.0fx%.0f window\n",
++                pr->cl, pr->cr, pr->ct, pr->cb, (double)bw, (double)bh);
++}
++
+ /* Replaces the present's CopyResource(bb, src). Same contract: src is in
+  * COPY_SOURCE, bb in COPY_DEST, and both are left that way. When the sizes
+  * match this IS that copy; otherwise src is drawn scaled into the backbuffer,
+  * aspect kept (aw:ah, the guest's display size) with black bars.
+  * Patch 0107: where it goes is rsx_picture_rect() (PS3_PICTURE): fit (the
+- * above), fill (no bars, the edges cut), stretch, 4:3 (the middle 4:3). The
++ * above), fill (no bars, the edges cut), stretch, 4:3 (the middle 4:3), arcade
++ * (patch 0134: the same rectangle; the 2D inside it is laid out for 4:3). The
+  * viewport may reach past the window; the scissor keeps the visible part. */
+ static void ld_present_copy(ID3D12Resource* bb, u32 bbi, ID3D12Resource* src, u32 aw, u32 ah)
+ {
+@@ -13860,6 +14341,7 @@ static void ld_present_copy(ID3D12Resource* bb, u32 bbi, ID3D12Resource* src, u3
+     if (pr.cl > 0 || pr.ct > 0 || (float)pr.cr + 0.5f < bw || (float)pr.cb + 0.5f < bh) {
+         static const float black[4] = { 0, 0, 0, 1 };
+         LDL->lpVtbl->ClearRenderTargetView(LDL, rtv, black, 0, NULL);
++        if (ld_sides_wanted(pic_mode, &pr, bw, bh)) ld_sides_draw(src, &sd, rtv, &pr, bw, bh);   /* patch 0134 */
+     }
+     ld_bound_invalidate();   /* patch 0062: the pass below records its own state */
+     LDL->lpVtbl->OMSetRenderTargets(LDL, 1, &rtv, FALSE, NULL);
+diff --git a/libs/video/rsx_live_draw.h b/libs/video/rsx_live_draw.h
+index 08bc90f..e62d756 100644
+--- a/libs/video/rsx_live_draw.h
++++ b/libs/video/rsx_live_draw.h
+@@ -66,6 +66,11 @@ void rsx_live_draw_seed_transform_constants(const u32* words, u32 count);
+  * Presentation only; the game calls it at the top of each frame. */
+ void rsx_live_draw_set_always_left(int on);
+ 
++/* Patch 0134, "Arcade 4:3" (PS3_PICTURE=arcade): the game says which screen is up -- 0 other, 1 a fight,
++ * 2 the character select, -1 when it cannot say (rsx_hud43.h; the renderer also tells a fight and the select
++ * by what is drawn). Host side only; any thread. */
++void rsx_live_draw_set_hud43_scene(int scene);
++
+ /* Register a scanout buffer from sys_rsx_context_attribute(0x104). A flip's
+  * argument indexes this table; it is not necessarily the current render
+  * target when the frame is submitted. */
+diff --git a/libs/video/rsx_picture_rect.h b/libs/video/rsx_picture_rect.h
+index 8e1c403..99a8517 100644
+--- a/libs/video/rsx_picture_rect.h
++++ b/libs/video/rsx_picture_rect.h
+@@ -21,7 +21,9 @@
+ 
+ #include <string.h>
+ 
+-enum { RSX_PIC_FIT = 0, RSX_PIC_FILL = 1, RSX_PIC_STRETCH = 2, RSX_PIC_43 = 3 };
++/* RSX_PIC_ARCADE (patch 0134): the rectangle of RSX_PIC_43; the renderer also lays the 2D out for it
++ * (rsx_hud43.h) */
++enum { RSX_PIC_FIT = 0, RSX_PIC_FILL = 1, RSX_PIC_STRETCH = 2, RSX_PIC_43 = 3, RSX_PIC_ARCADE = 4 };
+ 
+ typedef struct {
+     /* the viewport the whole source picture is drawn into, host pixels; may reach past the window (fill)
+@@ -44,6 +46,7 @@ static inline int rsx_picture_mode_parse(const char* s)
+     if (!strcmp(b, "fill") || !strcmp(b, "zoom") || !strcmp(b, "1")) return RSX_PIC_FILL;
+     if (!strcmp(b, "stretch") || !strcmp(b, "2")) return RSX_PIC_STRETCH;
+     if (!strcmp(b, "4:3") || !strcmp(b, "43") || !strcmp(b, "4x3") || !strcmp(b, "3")) return RSX_PIC_43;
++    if (!strcmp(b, "arcade") || !strcmp(b, "arcade4:3") || !strcmp(b, "4")) return RSX_PIC_ARCADE;
+     return RSX_PIC_FIT;
+ }
+ 
+@@ -58,7 +61,8 @@ static inline int rsx_picture_mode_env(void)
+ 
+ static inline const char* rsx_picture_mode_name(int mode)
+ {
+-    return mode == RSX_PIC_FILL ? "fill" : mode == RSX_PIC_STRETCH ? "stretch" : mode == RSX_PIC_43 ? "4:3" : "fit";
++    return mode == RSX_PIC_FILL ? "fill" : mode == RSX_PIC_STRETCH ? "stretch" : mode == RSX_PIC_43 ? "4:3" :
++           mode == RSX_PIC_ARCADE ? "arcade" : "fit";
+ }
+ 
+ /* the largest aw:ah rectangle inside w x h, centred at (x, y) + half the rest (the present's rounding: the
+@@ -90,7 +94,7 @@ static inline void rsx_picture_rect(int mode, unsigned bw, unsigned bh, unsigned
+         r->vx = -(float)(long)((r->vw - fw) * 0.5f + 0.5f);
+         r->vy = -(float)(long)((r->vh - fh) * 0.5f + 0.5f);
+         r->cl = 0; r->ct = 0; r->cr = (long)bw; r->cb = (long)bh;
+-    } else if (mode == RSX_PIC_43 && (float)aw * 3.0f > (float)ah * 4.0f + 0.5f) {
++    } else if ((mode == RSX_PIC_43 || mode == RSX_PIC_ARCADE) && (float)aw * 3.0f > (float)ah * 4.0f + 0.5f) {
+         /* the middle 4:3 of a wider picture, as large as the window allows */
+         const unsigned cw = (ah * 4u + 1u) / 3u;              /* 720 -> 960 */
+         float cx, cy, cwf, chf;

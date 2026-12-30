@@ -23,6 +23,8 @@
 000671E4  # rollback/rb_ktrace.cpp
 00080F10  # directfight/df_aspect.cpp
 000816D4  # directfight/df_aspect.cpp
+00081D34  # netplay/arcade43.cpp
+0008220C  # netplay/arcade43.cpp
 000A25A8  # rollback/rb_icall.cpp
 000A9140  # rollback/rb_rand.cpp
 000AAFEC  # directfight/df_arcade.cpp (optional music trace)
@@ -42,6 +44,7 @@
 00154898  # rollback/rb_icall.cpp
 001549D4  # rollback/rb_icall.cpp
 0015A3A0  # rollback/rb_shadowtrace.cpp
+0028AB40  # netplay/arcade43.cpp (test harness: recorded screen positions)
 0029E754  # directfight/df_unlock.cpp
 0029E7F4  # directfight/df_unlock.cpp
 002A732C  # directfight/df_unlock.cpp

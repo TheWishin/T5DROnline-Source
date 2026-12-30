@@ -134,6 +134,7 @@ extern "C" void t5_training_frame(ppu_context* ctx);   /* src/training/training.
 extern "C" void t5_rumble_frame(void);                /* US-only host feedback from live fight observations */
 void t5_net_line_frame();   /* net_line.cpp: the connection line (T5_NET_LINE / F3), read only */
 extern "C" void t5_always_left_frame(void);              /* always_left.cpp: "Always left" (T5_ALWAYS_LEFT) */
+extern "C" void t5_arcade43_boundary(ppu_context* ctx, int main_thread);   /* arcade43.cpp: the Arcade 4:3 picture's private camera */
 extern "C" void t5_always_left_pad_read(ppu_context* ctx);   /* always_left.cpp: offline port 2, mirrored */
 bool t5_always_left_enabled();
 bool t5_always_left_df_pads();
@@ -2512,6 +2513,9 @@ void offline_frame(ppu_context* ctx)
 
 void on_frame_start(ppu_context* ctx)
 {
+    /* "Arcade 4:3" (arcade43.cpp): every frame boundary, re-simulated ones too -- its private camera is kept
+     * per frame. Reads only; the renderer gets this PC's matrix. */
+    t5_arcade43_boundary(ctx, ctx->thread_id == (g_main_tid != ~0ull ? g_main_tid : 1) ? 1 : 0);
     /* A persistent host can leave online play for menus or offline play. Never
      * carry the preceding frame's throw policy across that boundary. */
     t5_throw_break_frame(false, 0);

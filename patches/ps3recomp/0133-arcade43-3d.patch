@@ -1,0 +1,318 @@
+diff --git a/libs/video/rsx_live_draw.c b/libs/video/rsx_live_draw.c
+--- a/libs/video/rsx_live_draw.c
++++ b/libs/video/rsx_live_draw.c
+@@ -171,6 +171,7 @@ int  rsx_live_draw_dwm_vblank(long long* v, long long* p) { (void)v; (void)p; re
+ int  rsx_live_draw_display_lockable(void) { return 0; }
+ void rsx_live_draw_set_display_lock(int on) { (void)on; }
+ void rsx_live_draw_set_always_left(int on) { (void)on; }
++void rsx_live_draw_set_arcade43(int on, const float* m) { (void)on; (void)m; }
+ void rsx_live_draw_set_movie_mode(int on) { (void)on; }
+ void rsx_live_draw_present_rgba(const uint8_t* r, u32 w, u32 h) { (void)r; (void)w; (void)h; }
+ u32  rsx_live_draw_get_frames(void) { return 0; }
+@@ -305,7 +306,7 @@ extern volatile unsigned long long g_yz_auto_start_tick;
+  * tables share entries, so this is 128 unique tables between GPU flushes. */
+ #define SMP_RING_TABLES  128
+ 
+-#define CB_BLOCK_BYTES   ((512 + 2) * 16)
++#define CB_BLOCK_BYTES   ((512 + 2 + 4) * 16)   /* patch 0133: + the Arcade 4:3 matrix (vp_a43) */
+ #define CB_BLOCK_ALIGNED ((CB_BLOCK_BYTES + 255) & ~255u)
+ #define CB_RING_BYTES    (CB_BLOCK_ALIGNED * SRV_RING_TABLES)
+ #define PS_CB_RING_BYTES CB_RING_BYTES
+@@ -7615,10 +7616,13 @@ typedef struct {
+     u64 vp_hash, fp_shash;
+     u32 fp_ctrl_key, cube_mask, vtex_mask, shadow_mask, shadow_linear, single_mask;
+     u32 masked, layout_mask, payload_stride, packed;
++    u32 a43, a43_pad;    /* patch 0133: the vertex shader with the Arcade 4:3 matrix */
+     u32 shadow_func[16];
+     render_state_t rs;
+ } ld_pso_key_in;
+ typedef struct { ld_pso_key_in in; u64 key; u32 valid; } ld_pso_key_memo;
++static int g_a43_draw;                       /* patch 0133: this draw's position goes through the Arcade 4:3 matrix */
++static int ld_a43_apply_vs(char* hlsl, size_t cap);
+ #define LD_PSO_KEY_MEMO_N 256u
+ static ld_pso_key_memo g_ld_pso_key_memo[LD_PSO_KEY_MEMO_N];
+ static u64 g_ld_pso_key_memo_hits;
+@@ -7853,6 +7857,7 @@ static ID3D12PipelineState* get_pso(
+         kin.vp_hash = vp_fast_hash; kin.fp_shash = fp_shash;
+         kin.fp_ctrl_key = fp_ctrl & 0x40u; kin.cube_mask = cube_mask; kin.vtex_mask = vtex_mask;
+         kin.shadow_mask = shadow_mask; kin.shadow_linear = shadow_linear; kin.single_mask = single_mask;
++        kin.a43 = (u32)g_a43_draw;
+         if (shadow_mask) memcpy(kin.shadow_func, shadow_func, sizeof(kin.shadow_func));
+         if (masked_layout) {
+             kin.masked = 1; kin.layout_mask = masked_layout->mask;
+@@ -7892,6 +7897,10 @@ static ID3D12PipelineState* get_pso(
+         key = fnv1a(&single_tag, sizeof(single_tag), key);
+         key = fnv1a(&single_mask, sizeof(single_mask), key);
+     }
++    if (g_a43_draw) {   /* patch 0133: baked into the vertex shader (ld_a43_apply_vs), so PSO identity */
++        static const u32 a43_tag = 0x31333441u; /* "A431" */
++        key = fnv1a(&a43_tag, sizeof(a43_tag), key);
++    }
+     if (masked_layout) {
+         static const u32 masked_layout_tag = 0x314B534Du; /* "MSK1" */
+         const u32 payload_stride =
+@@ -7979,12 +7988,13 @@ have_key:
+     const LONGLONG decompile_begin = ld_profile_qpc();
+ #endif
+     rsx_vp_set_branch_base(rsx_dsp_vp_start(&g.rsx));
+-    const int vi = masked_layout
++    const int vi0 = masked_layout
+         ? rsx_vp_decompile_compact_ex(
+             vp_uc, vp_instrs * 16, vtex_mask, masked_layout->mask,
+             vs_hlsl, sizeof(vs_hlsl))
+         : rsx_vp_decompile_ex(
+             vp_uc, vp_instrs * 16, vtex_mask, vs_hlsl, sizeof(vs_hlsl));
++    const int vi = (vi0 > 0 && g_a43_draw && ld_a43_apply_vs(vs_hlsl, sizeof(vs_hlsl)) < 0) ? -1 : vi0;
+     u32 decompiled_constant_count = 0;
+     int fi;
+     if (ld_fp_constants_buffered()) {
+@@ -11484,6 +11494,163 @@ static u32 ld_al_vertices(float (*v)[16][4])
+     return n;
+ }
+ 
++/* ---------------------------------------------------------------------------
++ * Patch 0133 (T5DR "Arcade 4:3", src/netplay/arcade43.cpp): the 3D picture as the game's own 4:3 camera
++ * frames it, enlarged, in the middle 4:3 of the 16:9 frame. The game still simulates and draws for 16:9; per
++ * frame it hands over one matrix M (row vectors: clip' = clip * M). M takes a clip-space position of the 16:9
++ * camera back to view space, moves it into the view space of the 4:3 camera (a camera the game side advances
++ * privately with the title's own camera code) and projects it with the 4:3 projection, enlarged, into the
++ * middle of the frame. With both cameras in the same place M is a plain scale of x and y.
++ *
++ *   which draws      every draw into a colour target larger than the screen both ways (the 2048 x 1440 3D
++ *                    target; not the 512 x 512 shadow map, the 128 x 128 glow buffers or a display buffer).
++ *                    Its vertex shader is a variant (ld_a43_apply_vs, PSO identity "A431") that puts the
++ *                    program's position through M before the viewport transform -- except a position with
++ *                    w == 1: that is a picture drawn straight in clip space (a filter kernel, a fade, a glow
++ *                    put back), not something seen by the camera; perspective geometry never has w == 1.
++ *   the copy         the 3D picture's copy onto the screen is cut to the middle 4:3 (ld_is_3d_copy), so what
++ *                    the wider target shows left and right of the 4:3 picture never reaches the screen.
++ *
++ * Host pixels only: no guest byte, no draw and no shader constant of the title changes; with the request off
++ * (the default) no shader, PSO key or constant block differs from before. The matrix of a frame is taken at
++ * that frame's first draw (the game sets it before it flushes the frame). RSX_ARCADE43_TRACE=1: one line per
++ * 600 frames and one per vertex program whose draws into the 3D target are all drawn flat (w == 1).
++ * RSX_ARCADE43_SIDES=0: the copy is not cut (to look at the whole target). -------------------------------*/
++static struct {
++    SRWLOCK lock;
++    int on;
++    u32 serial;
++    float m[16];
++} g_a43_req = { SRWLOCK_INIT };
++static volatile LONG g_a43_want;              /* the game's request is on (any thread) */
++static struct {
++    int on;                                   /* this renderer frame's draws use m */
++    u32 frame;                                /* g_ld_frames + 1 of the frame the request was taken for */
++    u32 serial;                               /* of m: a constant block holds the matrix of one serial (0: none) */
++    float m[16];
++    u64 frames, draws, flat, copies, shaders;
++} g_a43;
++
++void rsx_live_draw_set_arcade43(int on, const float* m)
++{
++    AcquireSRWLockExclusive(&g_a43_req.lock);
++    g_a43_req.on = on && m;
++    if (g_a43_req.on) memcpy(g_a43_req.m, m, sizeof(g_a43_req.m));
++    if (++g_a43_req.serial == 0) g_a43_req.serial = 1;
++    ReleaseSRWLockExclusive(&g_a43_req.lock);
++    InterlockedExchange(&g_a43_want, on && m ? 1 : 0);
++}
++
++static int ld_a43_trace(void)
++{
++    static int v = -1;
++    if (v < 0) { const char* e = getenv("RSX_ARCADE43_TRACE"); v = e && *e && *e != '0'; }
++    return v;
++}
++
++/* Once per renderer frame, on the walker thread, at the frame's first draw. */
++static void ld_a43_frame(void)
++{
++    if (g_a43.frame == g_ld_frames + 1u) return;
++    g_a43.frame = g_ld_frames + 1u;
++    AcquireSRWLockShared(&g_a43_req.lock);
++    const int on = g_a43_req.on;
++    if (on && g_a43.serial != g_a43_req.serial) {
++        memcpy(g_a43.m, g_a43_req.m, sizeof(g_a43.m));
++        g_a43.serial = g_a43_req.serial;
++    }
++    ReleaseSRWLockShared(&g_a43_req.lock);
++    if (on != g_a43.on) {
++        fprintf(stderr, "[arcade43] %s at frame %u (patch 0133; so far %llu frames, %llu draws through the 4:3 "
++                        "camera, %llu pictures cut to 4:3, %llu shader variants)\n",
++                on ? "on: the 3D picture of the 4:3 camera in the middle 4:3 of the frame" : "off", g_ld_frames,
++                (unsigned long long)g_a43.frames, (unsigned long long)g_a43.draws,
++                (unsigned long long)g_a43.copies, (unsigned long long)g_a43.shaders);
++        g_a43.on = on;
++    }
++    if (on) {
++        g_a43.frames++;
++        if (ld_a43_trace() && g_a43.frames % 600 == 0)
++            fprintf(stderr, "[arcade43-trace] frame %u: %llu frames, %llu draws through the matrix (%llu of them "
++                            "evaluated flat on the CPU), %llu copies cut, %llu shader variants; m = %.5f %.5f %.5f "
++                            "%.5f | %.5f %.5f %.5f %.5f | %.5f %.5f %.5f %.5f | %.5f %.5f %.5f %.5f\n",
++                    g_ld_frames, (unsigned long long)g_a43.frames, (unsigned long long)g_a43.draws,
++                    (unsigned long long)g_a43.flat, (unsigned long long)g_a43.copies,
++                    (unsigned long long)g_a43.shaders,
++                    g_a43.m[0], g_a43.m[1], g_a43.m[2], g_a43.m[3], g_a43.m[4], g_a43.m[5], g_a43.m[6], g_a43.m[7],
++                    g_a43.m[8], g_a43.m[9], g_a43.m[10], g_a43.m[11], g_a43.m[12], g_a43.m[13], g_a43.m[14],
++                    g_a43.m[15]);
++    }
++}
++
++/* Does this draw go into the 3D target? From the surface registers (before the surface is resolved). */
++static int ld_a43_classify(void)
++{
++    if (!g_a43_want && !g_a43.on) return 0;
++    ld_a43_frame();
++    if (!g_a43.on) return 0;
++    rsx_dsp_surface sf;
++    rsx_dsp_get_surface(&g.rsx, &sf);
++    return sf.clip_w > g.width && sf.clip_h > g.height;
++}
++
++/* The vertex shader with the matrix: vp_a43 after the viewport transform in the constant block, the
++ * program's position through it. -1 = the decompiler's text is not what this expects. */
++static int ld_a43_apply_vs(char* hlsl, size_t cap)
++{
++    static const char decl[] = "    float4 vp_posoffset;\n";
++    static const char decl_add[] = "    float4 vp_a43[4];\n";
++    static const char pos[] = "    float4 _p = o[0];\n";
++    static const char pos_add[] =
++        "    if (_p.w != 1.0) _p = _p.x * vp_a43[0] + _p.y * vp_a43[1] + _p.z * vp_a43[2] + _p.w * vp_a43[3];\n";
++    const size_t used = strlen(hlsl);
++    if (used + sizeof(decl_add) + sizeof(pos_add) >= cap) return -1;
++    char* d = strstr(hlsl, decl);
++    if (!d || strstr(d + 1, decl)) return -1;
++    d += sizeof(decl) - 1;
++    memmove(d + sizeof(decl_add) - 1, d, strlen(d) + 1);
++    memcpy(d, decl_add, sizeof(decl_add) - 1);
++    char* p = strstr(hlsl, pos);
++    if (!p || strstr(p + 1, pos)) return -1;
++    p += sizeof(pos) - 1;
++    memmove(p + sizeof(pos_add) - 1, p, strlen(p) + 1);
++    memcpy(p, pos_add, sizeof(pos_add) - 1);
++    g_a43.shaders++;
++    return 0;
++}
++
++static u32 ld_al_vertices(float (*v)[16][4]);
++/* RSX_ARCADE43_TRACE: is this draw flat (every vertex w == 1)? Evaluated on the CPU, 64 vertices at most. */
++static void ld_a43_trace_draw(void)
++{
++    static float v[64][16][4];
++    static u64 seen_flat[64], seen_persp[64]; static u32 n_flat, n_persp;
++    const u32 n = ld_al_vertices(v);
++    const u32 start = rsx_dsp_vp_start(&g.rsx);
++    if (!n || start >= RSX_DSP_VP_INSTR) return;
++    const u8* uc = (const u8*)(g.rsx.vp + start * 4);
++    int flat = 1; float lo[4] = { 1e30f, 1e30f, 1e30f, 1e30f }, hi[4] = { -1e30f, -1e30f, -1e30f, -1e30f };
++    for (u32 k = 0; k < n; k++) {
++        float o[16][4];
++        if (!al_vp_eval(uc, (RSX_DSP_VP_INSTR - start) * 16, (const float (*)[4])v[k],
++                        (const uint32_t (*)[4])g.rsx.constants, o)) return;
++        if (o[0][3] != 1.0f) flat = 0;
++        for (u32 c = 0; c < 4; c++) { if (o[0][c] < lo[c]) lo[c] = o[0][c]; if (o[0][c] > hi[c]) hi[c] = o[0][c]; }
++    }
++    if (flat) g_a43.flat++;
++    const u64 key = g_ld_current_pso.vp_hash;
++    u64* seen = flat ? seen_flat : seen_persp; u32* cnt = flat ? &n_flat : &n_persp;
++    for (u32 i = 0; i < *cnt; i++) if (seen[i] == key) return;
++    if (*cnt < 64) seen[(*cnt)++] = key;
++    rsx_dsp_texture t0; rsx_dsp_get_texture(&g.rsx, 0, &t0);
++    fprintf(stderr, "[arcade43-trace] frame %u: vertex program %016llx draws %s into the 3D target (%u vertices; "
++                    "x %.3f..%.3f y %.3f..%.3f z %.3f..%.3f w %.3f..%.3f; blend %u, depth test %u, texture 0 "
++                    "%u:%X %ux%u)\n", g_ld_frames, (unsigned long long)key,
++            flat ? "FLAT (w == 1: left where it is)" : "in perspective", n, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2],
++            lo[3], hi[3], rsx_dsp_reg(&g.rsx, M_BLEND_ENABLE) & 1u, rsx_dsp_reg(&g.rsx, 0x0A74) & 1u,
++            t0.enabled ? t0.location : 0u, t0.enabled ? t0.offset : 0u, t0.width, t0.height);
++}
++
+ /* One draw while the fight is shown mirrored: changes xf (the viewport transform the vertex shader applies:
+  * clip x = o0.x * xf[0] + o0.w * xf[4]) and says how the scissor follows -- *mirror, or a move by *dx_px
+  * guest pixels. */
+@@ -11858,6 +12025,7 @@ static void sink_end_impl(void* user, const rsx_dispatch* r)
+     LD_PF_PHASE(ph_upload_ticks);
+     }   /* inline fetch */
+ 
++    g_a43_draw = ld_a43_classify();   /* patch 0133: its vertex shader variant, before the PSO is looked up */
+     ID3D12PipelineState* pso = get_pso(
+         ld_vertex_mask_signature() ? &used_layout : NULL,
+         ld_vertex_compact_payload());
+@@ -12526,6 +12694,7 @@ static void sink_end_impl(void* user, const rsx_dispatch* r)
+     static u32 s_cb_gen = 0, s_cb_after = 0, s_cb_offset = 0;
+     static u64 s_cb_mask[8] = { ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull };   /* patch 0123 */
+     static float s_cb_xf[8];
++    static u32 s_cb_a43;                  /* patch 0133: the serial of the matrix in that block (0: none) */
+     static const u64 k_all[8] = { ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull, ~0ull };
+     const u64* need = k_all;
+     if (ld_vp_const_range_on()) {
+@@ -12537,7 +12706,8 @@ static void sink_end_impl(void* user, const rsx_dispatch* r)
+     u32 cb_offset = g.cb_used;
+     const int cb_reuse = !al_defer && s_cb_after != 0 && g.cb_used == s_cb_after &&
+                          g.rsx.constants_gen == s_cb_gen && !missing &&
+-                         memcmp(xf, s_cb_xf, sizeof(xf)) == 0;
++                         memcmp(xf, s_cb_xf, sizeof(xf)) == 0 &&
++                         (!g_a43_draw || s_cb_a43 == g_a43.serial);
+     if (cb_reuse) {
+         cb_offset = s_cb_offset;
+     } else {
+@@ -12560,6 +12730,10 @@ static void sink_end_impl(void* user, const rsx_dispatch* r)
+         }
+         memcpy(cbdst + 512 * 16, xf, sizeof(xf));
+         g_ld_cb_bytes += bytes + (u32)sizeof(xf);
++        if (g_a43_draw) {                 /* patch 0133: vp_a43 */
++            memcpy(cbdst + 514 * 16, g_a43.m, sizeof(g_a43.m));
++            g_ld_cb_bytes += (u32)sizeof(g_a43.m);
++        }
+     }
+     LD_PF_PHASE(ph_cbcopy_ticks);
+ 
+@@ -12611,6 +12785,11 @@ static void sink_end_impl(void* user, const rsx_dispatch* r)
+         s_cb_gen = g.rsx.constants_gen;
+         memcpy(s_cb_mask, need, sizeof(s_cb_mask));
+         memcpy(s_cb_xf, xf, sizeof(xf));
++        s_cb_a43 = g_a43_draw ? g_a43.serial : 0;
++    }
++    if (g_a43_draw) {
++        g_a43.draws++;
++        if (ld_a43_trace()) ld_a43_trace_draw();
+     }
+     if (al_defer) s_cb_after = 0;         /* patch 0086: its block gets its own transform later -- never shared */
+ 
+@@ -12650,6 +12829,20 @@ static void sink_end_impl(void* user, const rsx_dispatch* r)
+             if (sc.bottom < sc.top)      sc.bottom = sc.top;
+         }
+     }
++    if (g_a43.on && g_a43.frame == g_ld_frames + 1u && !g_a43_draw &&
++        ld_is_3d_copy(target, surf_used, n_surf_used, view_big, W, H)) {
++        /* patch 0133: the Arcade 4:3 picture is the middle 4:3 of the frame; left and right of it the
++         * screen keeps what it was cleared to */
++        static int sides = -1;
++        if (sides < 0) { const char* e = getenv("RSX_ARCADE43_SIDES"); sides = !(e && *e == '0'); }
++        if (sides) {
++            const LONG half = (LONG)(H * (2.0f / 3.0f) + 0.5f), mid = (LONG)(W * 0.5f);
++            if (sc.left < mid - half) sc.left = mid - half;
++            if (sc.right > mid + half) sc.right = mid + half;
++            if (sc.right < sc.left) sc.right = sc.left;
++        }
++        g_a43.copies++;
++    }
+     const D3D12_RECT al_sc_before = sc;  /* effective guest scissor, before any display transform */
+     {   /* patch 0106: the part of the target this frame's draws can reach (ld_kernel_edge) */
+         surface_t* es = &g.surfaces[target];
+diff --git a/libs/video/rsx_live_draw.h b/libs/video/rsx_live_draw.h
+--- a/libs/video/rsx_live_draw.h
++++ b/libs/video/rsx_live_draw.h
+@@ -66,6 +66,12 @@ void rsx_live_draw_seed_transform_constants(const u32* words, u32 count);
+  * Presentation only; the game calls it at the top of each frame. */
+ void rsx_live_draw_set_always_left(int on);
+ 
++/* Patch 0133 (T5DR "Arcade 4:3", the 3D view): on = the draws into the 3D target of the frames from now on
++ * get their clip-space position multiplied by m (16 floats, row i = m[i*4 .. i*4+3], position as a row vector)
++ * and the copy of the 3D target onto the screen keeps to the frame's middle 4:3. The game sends the matrix of
++ * each displayed frame before the frame's flush (T5DR src/netplay/arcade43.cpp). Presentation only. */
++void rsx_live_draw_set_arcade43(int on, const float* m);
++
+ /* Register a scanout buffer from sys_rsx_context_attribute(0x104). A flip's
+  * argument indexes this table; it is not necessarily the current render
+  * target when the frame is submitted. */

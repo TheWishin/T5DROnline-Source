@@ -2802,8 +2802,8 @@ MESSAGES = {
     "As dealt": "배정된 대로",
     "Always left": "항상 왼쪽",
     "Always right": "항상 오른쪽",
-    "Casual matches only: show your fighter on the chosen side and swap left/right controls when mirrored. Ranked and Quick matches keep the dealt side. Offline: Versus previews the chosen side.":
-        "일반 매치 전용: 선택한 쪽에 내 캐릭터를 표시하고 화면 반전 시 좌우 조작도 바꿉니다. Ranked와 Quick Match는 배정된 쪽을 유지합니다. 오프라인: Versus에서 선택한 쪽을 미리 볼 수 있습니다.",
+    "Casual matches only: show your fighter on the chosen side and swap left/right controls when mirrored. The mirrored picture also swaps the fighters' arms and legs: a throw with the left arm looks like one with the right arm, but you still break it with 1. Ranked and Quick matches keep the dealt side. Offline nothing is mirrored.":
+        "일반 매치 전용: 선택한 쪽에 내 캐릭터를 표시하고 화면 반전 시 좌우 조작도 바꿉니다. 반전된 화면에서는 캐릭터의 팔다리도 좌우가 바뀌어 보입니다. 왼팔 잡기가 오른팔 잡기처럼 보이지만 잡기 풀기는 그대로 1입니다. Ranked와 Quick Match는 배정된 쪽을 유지합니다. 오프라인에서는 반전되지 않습니다.",
     "Graphics compatibility warning": "그래픽 호환성 경고",
     "Could not stop the shader warm-up": "셰이더 워밍업을 중지하지 못했습니다",
     "This PC lists older Intel graphics ({gpus}). Intel HD 4400-class graphics may lack a working Direct3D 12 driver and may not run the game. Building the game does not add graphics support. If this PC has another graphics card, select it in Windows Graphics settings. Continue building?":

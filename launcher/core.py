@@ -2263,7 +2263,9 @@ MATCH_SOUND_PROBLEMS = {
 SCREEN_SIDES = {"dealt": N_("As dealt"), "left": N_("Always left"), "right": N_("Always right")}
 SCREEN_SIDE_HELP = N_(
     "Casual matches only: show your fighter on the chosen side and swap left/right controls when mirrored. "
-    "Ranked and Quick matches keep the dealt side. Offline: Versus previews the chosen side.")
+    "The mirrored picture also swaps the fighters' arms and legs: a throw with the left arm looks like one with "
+    "the right arm, but you still break it with 1. Ranked and Quick matches keep the dealt side. Offline "
+    "nothing is mirrored.")
 # Kept for older callers embedding the launcher.
 ALWAYS_LEFT_HELP = N_(
     "Casual matches only (challenges, friends' invites, rooms): when you are P2, your screen shows the fight mirrored "

@@ -15,7 +15,9 @@ CATALOGS = ("de", "es", "fr", "ja", "ko", "pt_br")
 REQUIRED = {
     "Screen side", "As dealt", "Always left", "Always right",
     "Casual matches only: show your fighter on the chosen side and swap left/right controls when mirrored. "
-    "Ranked and Quick matches keep the dealt side. Offline: Versus previews the chosen side.",
+    "The mirrored picture also swaps the fighters' arms and legs: a throw with the left arm looks like one with "
+    "the right arm, but you still break it with 1. Ranked and Quick matches keep the dealt side. Offline "
+    "nothing is mirrored.",
     "Launcher button bindings and macros take priority over the game's Controller Setup. "
     "Set them in Settings > Set up controllers… in the launcher.",
     "Graphics compatibility warning",

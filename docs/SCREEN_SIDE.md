@@ -7,6 +7,10 @@ costumes, stage lettering or handedness. Set the separate **Screen side** prefer
 it does not reflect the camera image. It chooses the starting side, not a promise to remain
 on that side after the fighters move past one another.
 
+What "handedness" means for play: the mirrored picture (Always left / Always right) swaps the fighters' arms
+and legs. A throw with the left arm (break with 1) looks like a throw with the right arm (break with 2); the
+game does not change, so it is still broken with 1.
+
 The integrated 1.2.0 launcher offers **As dealt / Always left / Always right** through
 `screen_side` and `T5_SCREEN_SIDE=dealt/left/right`. Always left mirrors actual P2; Always
 right mirrors actual P1. The old `always_left` checkbox migrates to the new preference; it

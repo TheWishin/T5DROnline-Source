@@ -1132,6 +1132,17 @@ challenges, invites and rooms, never in Quick or Ranked. How they work:
 [ONLINE.md "Training rooms and the health handicap"](ONLINE.md#training-rooms-and-the-health-handicap)
 and ["Sides and stages by choice"](ONLINE.md#sides-and-stages-by-choice).
 
+### A throw shows the other arm (Screen side: Always left or Always right)
+
+Settings -> Screen side -> **Always left** or **Always right** shows a casual
+match as a mirrored picture when the game put you on the other side. A mirror
+also swaps the fighters' arms and legs: a throw with the **left** arm (break
+with 1) looks like a throw with the **right** arm (break with 2). The game
+itself does not change, so you still break it with 1. If you read the arm to
+break throws, think the other way round in a mirrored match, or choose
+**As dealt**. Ranked, Quick, tournament and offline fights are never mirrored.
+More: [ONLINE.md "Sides and stages by choice"](ONLINE.md#sides-and-stages-by-choice).
+
 ### Play by IP: my friend cannot connect
 
 Play by IP (1.2.5, Online tab -> **Play by IP**) needs no server, but the

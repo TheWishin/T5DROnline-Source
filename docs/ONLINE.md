@@ -842,7 +842,8 @@ only the bar's text had it, which the redesigned card does not show), and the ma
 **Always see me on the left** (1.1.9, under the two choices; the same setting as Settings -> Screen side): in these
 casual matches only, a player who is P2 sees the fight mirrored with themselves on the left -- on their own PC; the
 sides, the opponent's picture and the game stay as they are (docs/NETPLAY.md "Always left"). Never in Ranked, Quick
-or a tournament set.
+or a tournament set. A mirrored picture also swaps the fighters' arms and legs: a throw with the left arm (break
+with 1) looks like one with the right arm, and it is still broken with 1.
 
 **Ranked and Quick** (and their rematches, ranked rooms, tournament sets) keep the server's sides and a random stage;
 a quick match's rematch has no Swap sides. The server's sides are a coin since 1.1.7 (each queue match, each new

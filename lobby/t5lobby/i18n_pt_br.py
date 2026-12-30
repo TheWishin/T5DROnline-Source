@@ -2857,8 +2857,8 @@ MESSAGES = {
     "As dealt": "Conforme atribuído",
     "Always left": "Sempre à esquerda",
     "Always right": "Sempre à direita",
-    "Casual matches only: show your fighter on the chosen side and swap left/right controls when mirrored. Ranked and Quick matches keep the dealt side. Offline: Versus previews the chosen side.":
-        "Somente partidas casuais: mostra seu lutador no lado escolhido e inverte os controles de esquerda/direita quando a imagem é espelhada. Ranked e Quick Match mantêm o lado atribuído. Offline: Versus permite visualizar o lado escolhido.",
+    "Casual matches only: show your fighter on the chosen side and swap left/right controls when mirrored. The mirrored picture also swaps the fighters' arms and legs: a throw with the left arm looks like one with the right arm, but you still break it with 1. Ranked and Quick matches keep the dealt side. Offline nothing is mirrored.":
+        "Somente partidas casuais: mostra seu lutador no lado escolhido e inverte os controles de esquerda/direita quando a imagem é espelhada. A imagem espelhada também troca os braços e as pernas dos lutadores: um agarrão com o braço esquerdo parece feito com o direito, mas você continua escapando com 1. Ranked e Quick Match mantêm o lado atribuído. Offline nada é espelhado.",
     "Graphics compatibility warning": "Aviso de compatibilidade gráfica",
     "Could not stop the shader warm-up": "Não foi possível interromper o aquecimento de shaders",
     "This PC lists older Intel graphics ({gpus}). Intel HD 4400-class graphics may lack a working Direct3D 12 driver and may not run the game. Building the game does not add graphics support. If this PC has another graphics card, select it in Windows Graphics settings. Continue building?":

@@ -23,7 +23,8 @@ for right with that player's pad mirrored, which players with the setting on rep
 The direction swap stays in `sample_local` before network exchange. Both PCs simulate the same exchanged
 input; no fighter, camera or battle-state guest field is written by the screen-side code. Offline only the
 selected pad's returned data is transformed. This choice changes presentation and how local directions are
-translated, never the shared simulation rules.
+translated, never the shared simulation rules. The mirrored picture also swaps the fighters' arms and legs: a
+throw with the left arm (break with 1) looks like one with the right arm, and it is still broken with 1.
 
 Added regression: `tests/test_screen_side.py` builds/runs the pure C++ policy matrix in
 `tests/c/screen_side_test.cpp`; the old header cannot compile these new choice tests. It also checks the

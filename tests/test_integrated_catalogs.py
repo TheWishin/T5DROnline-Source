@@ -27,7 +27,9 @@ FEATURE_TEXTS = (
     "Always left",
     "Always right",
     "Casual matches only: show your fighter on the chosen side and swap left/right controls when mirrored. "
-    "Ranked and Quick matches keep the dealt side. Offline: Versus previews the chosen side.",
+    "The mirrored picture also swaps the fighters' arms and legs: a throw with the left arm looks like one with "
+    "the right arm, but you still break it with 1. Ranked and Quick matches keep the dealt side. Offline "
+    "nothing is mirrored.",
     "Graphics compatibility warning",
     "Could not stop the shader warm-up",
     "This PC lists older Intel graphics ({gpus}). Intel HD 4400-class graphics may lack a working Direct3D 12 "

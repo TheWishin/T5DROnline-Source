@@ -15,6 +15,7 @@
 #include "netplay.h"
 #include "../rollback/rb_net.h"
 #include "rsx_overlay.h"    /* ps3recomp patches 0045 (overlay), 0089 (layers), 0115 (status layer) */
+#include "rsx_picture_rect.h"   /* patch 0107: the picture formats */
 
 namespace {
 
@@ -64,6 +65,20 @@ void hide()
     g.last_text.clear();
 }
 
+/* The lower edge of the shown picture in canvas units. The overlay's 16:9 canvas lies in the middle of a 4:3 picture (720 is
+ * then 90 lines above the picture's edge, right on the game's "WIN: n"); the line belongs below that text in every format. */
+float picture_bottom()
+{
+    static float bottom = 0.0f;
+    if (bottom <= 0.0f) {
+        rsx_pic_rect r;
+        rsx_picture_rect(rsx_picture_mode_env(), 1280, 720, 1280, 720, &r);
+        bottom = r.oh > 0.0f ? ((float)r.cb - r.oy) * RSX_OVERLAY_CANVAS_H / r.oh : RSX_OVERLAY_CANVAS_H;
+        if (bottom < RSX_OVERLAY_CANVAS_H) bottom = RSX_OVERLAY_CANVAS_H;
+    }
+    return bottom;
+}
+
 void publish(const np::LineInfo& li, double fps, double rb_per_s, uint32_t deepest)
 {
     char ping[32], delay[48], rb[48], path[24], speed[24];
@@ -86,7 +101,7 @@ void publish(const np::LineInfo& li, double fps, double rb_per_s, uint32_t deepe
     /* the ping in its colour, the rest white, on a dark band at the bottom of the picture */
     const std::string rest = std::string("  |  ") + delay + "  |  " + rb + "  |  " + path + "  |  " + speed;
     const float wp = rsx_overlay_text_width(ping, kPx), wr = rsx_overlay_text_width(rest.c_str(), kPx);
-    const float w = wp + wr + 24.0f, x0 = 640.0f - w / 2.0f, y = 690.0f;
+    const float w = wp + wr + 24.0f, x0 = 640.0f - w / 2.0f, y = picture_bottom() - 30.0f;
     rsx_overlay_begin_layer(kLayer);
     rsx_overlay_rect(x0, y - 5.0f, w, 26.0f, RSX_OVL_RGBA(0, 0, 0, 160));
     rsx_overlay_text(x0 + 12.0f, y, kPx, ping_colour(li.rtt_ms), RSX_OVL_SHADOW, ping);

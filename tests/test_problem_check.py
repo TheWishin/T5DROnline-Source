@@ -100,7 +100,7 @@ class BuildTest(Base):
         title, seen, fix = found[0].text()
         self.assertEqual(title, "Your package is the European Online edition (version 02.01)")
         self.assertIn("press BUILD GAME", fix)
-        self.assertIn("online against other European Online games", fix)
+        self.assertIn("online against US and European Online players", fix)
         de = found[0].text(lambda s, **v: pc_tr("de", s, **v))
         self.assertNotEqual(de[0], title)
 

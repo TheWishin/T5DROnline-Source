@@ -383,6 +383,8 @@ MESSAGES = {
     "not tested; copy it to a local drive.":
         "このフォルダーはネットワーク共有上にあります。そこからのビルドとプレイは遅く、テストもされていません。ローカ"
         "ルドライブにコピーしてください。",
+    "The last build was not finished. Click BUILD GAME: it continues with what is already there.":
+        "前回のビルドは完了していません。BUILD GAME を押すと、できているところから続けます。",
     "The game is not built yet. Open the Build tab, choose your .pkg and .rap, press "
     "BUILD GAME.":
         "ゲームはまだビルドされていません。ビルドタブを開き、.pkg と .rap を選んで BUILD GAME を押してください。",
@@ -490,8 +492,8 @@ MESSAGES = {
         '画面いっぱい（黒帯なし・左右の端が切れる）',
     'Stretch to the screen (no bars; fighters look wider)':
         '画面に合わせて引き伸ばす（黒帯なし・キャラが横に広がる）',
-    '4:3 (the middle of the picture, bars left and right)':
-        '4:3（画面の中央、左右に黒帯）',
+    '4:3 (the middle of the picture; the sides are cut off)':
+        '4:3（画面の中央、左右は切り取り）',
     'Arcade 4:3 (like the arcade machine: a 4:3 picture, life bars at its edges)':
         'アーケード 4:3（アーケード筐体と同じ：4:3 の画面、体力ゲージは画面の端）',
     'Arcade 4:3 shows the game like the arcade machine did: a 4:3 picture with larger life bars at its edges, offline and online.':
@@ -653,8 +655,8 @@ MESSAGES = {
     "Package (.pkg)": "パッケージ (.pkg)",
     "License (.rap)": "ライセンス (.rap)",
     "Browse…": "参照…",
-    "Supported: Tekken 5: Dark Resurrection Online, PS3 PSN (US), NPUB30009 version 01.00 (online and offline); Tekken 5: Dark Resurrection Online, PS3 PSN (Europe), NPEA00019 version 02.00 or 02.01 (offline, and online against other European Online games); TEKKEN 5 DARK RESURRECTION, PS3 PSN (Europe), NPEA00019 version 01.00 (offline only) -- the package file and the license (.rap) from your own account. Nothing leaves this PC.":
-        "対応：Tekken 5: Dark Resurrection Online、PS3 PSN（北米）、NPUB30009 バージョン 01.00（オンラインとオフライン）；Tekken 5: Dark Resurrection Online、PS3 PSN（欧州）、NPEA00019 バージョン 02.00 または 02.01（オフライン、および他の欧州オンライン版とのオンライン）；TEKKEN 5 DARK RESURRECTION、PS3 PSN（欧州）、NPEA00019 バージョン 01.00（オフラインのみ） -- 自分のアカウントのパッケージファイルとライセンス（.rap）。このPCの外には何も送られません。",
+    "Supported: Tekken 5: Dark Resurrection Online, PS3 PSN (US), NPUB30009 version 01.00 (online and offline); Tekken 5: Dark Resurrection Online, PS3 PSN (Europe), NPEA00019 version 02.00 or 02.01 (offline, and online against US and European Online players); TEKKEN 5 DARK RESURRECTION, PS3 PSN (Europe), NPEA00019 version 01.00 (offline only) -- the package file and the license (.rap) from your own account. Nothing leaves this PC.":
+        "対応：Tekken 5: Dark Resurrection Online、PS3 PSN（北米）、NPUB30009 バージョン 01.00（オンラインとオフライン）；Tekken 5: Dark Resurrection Online、PS3 PSN（欧州）、NPEA00019 バージョン 02.00 または 02.01（オフライン、および北米版・欧州オンライン版のプレイヤーとのオンライン）；TEKKEN 5 DARK RESURRECTION、PS3 PSN（欧州）、NPEA00019 バージョン 01.00（オフラインのみ） -- 自分のアカウントのパッケージファイルとライセンス（.rap）。このPCの外には何も送られません。",
     "Build tools on this PC": "このPCのビルドツール",
     "Needed": "必要",
     "Found": "検出",
@@ -1974,8 +1976,8 @@ MESSAGES = {
         "{id}  （{size} バイト） -- 欧州オンライン版：オフラインで遊べ、北米版および欧州オンライン版のプレイヤーとオンライン対戦できます（1.2.1 からのクロスプレイ）。",
     "Your package is the European Online edition (version {version})":
         "パッケージは欧州オンライン版です（バージョン {version}）",
-    "Earlier versions of the launcher did not build it. This one does: choose the package and its license on the Build tab and press BUILD GAME. It plays offline, and online against other European Online games.":
-        "以前のランチャーはこれをビルドしませんでした。このバージョンはビルドできます：Build タブでパッケージとそのライセンスを選び、BUILD GAME を押してください。オフラインで遊べ、他の欧州オンライン版とオンライン対戦できます。",
+    "Earlier versions of the launcher did not build it. This one does: choose the package and its license on the Build tab and press BUILD GAME. It plays offline, and online against US and European Online players.":
+        "以前のランチャーはこれをビルドしませんでした。このバージョンはビルドできます：Build タブでパッケージとそのライセンスを選び、BUILD GAME を押してください。オフラインで遊べ、北米版および欧州オンライン版のプレイヤーとオンライン対戦できます。",
     "build.log: an earlier build refused the European Online edition (version {version}).":
         "build.log：以前のビルドが欧州オンライン版（バージョン {version}）を拒否しました。",
     "Your game is the European Online edition":

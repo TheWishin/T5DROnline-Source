@@ -1176,8 +1176,8 @@ def step_decrypt(a):
              f"{cid} (program SHA-1 {got[:12]}...). The port builds: {SUPPORTED_TEXT}.")
     print(f"  program OK: SHA-1 {got} ({have['title_id']} v{have['version']}, {have['region']})")
     if have["key"].startswith("eu_online"):
-        print(f"  note: {have['name']}: it plays offline, and online against other European Online games and "
-              "US games of this release (docs/EU.md)")
+        print(f"  note: {have['name']}: it plays offline, and online against US and European Online players "
+              "with this release (docs/EU.md)")
     elif not have["online"]:
         print(f"  note: {have['title_id']} v{have['version']} is another build of the game than the US one -- it "
               "plays offline only; online play, the practice tools and the training overlay need the US version "

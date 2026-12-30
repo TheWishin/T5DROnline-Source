@@ -126,8 +126,8 @@ def check_build(out_dir):
         out.append(Finding(
             "eu_online_refused", N_("Your package is the European Online edition (version {version})"),
             N_("Earlier versions of the launcher did not build it. This one does: choose the package and its license "
-               "on the Build tab and press BUILD GAME. It plays offline, and online against other European Online "
-               "games."),
+               "on the Build tab and press BUILD GAME. It plays offline, and online against US and European "
+               "Online players."),
             N_("build.log: an earlier build refused the European Online edition (version {version})."),
             {"version": eu_online}, kind="hint"))
         return out

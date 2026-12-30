@@ -620,8 +620,8 @@ void set_phase(Ph ph, const char* name, uint32_t f)
  * confirmed already -- its presses come through the exchange -- so P1's record
  * says nothing about this PC's readiness. Waiting for P1's record to read 3
  * (the old test) never ended on P2 when P1 had confirmed before P2's command
- * came: no FIGHT START, both games at the select screen for good (1.0.0, room
- * "JinFury vs Wishin", rematch in session 2; tools/fight_flow_test.py
+ * came: no FIGHT START, both games at the select screen for good (1.0.0, the
+ * rematch in session 2; tools/fight_flow_test.py
  * --same-chars --skew 1.5: the rematch keeps the characters, P1's cursor sits on
  * its cell and confirms within ~10 frames). */
 bool select_live()

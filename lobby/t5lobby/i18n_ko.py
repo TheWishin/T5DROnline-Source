@@ -381,6 +381,8 @@ MESSAGES = {
     "not tested; copy it to a local drive.":
         "이 폴더는 네트워크 공유에 있습니다. 거기서 빌드하고 플레이하면 느리고, 테스트도 되지 않았습니다. 로컬 드라이"
         "브로 복사하세요.",
+    "The last build was not finished. Click BUILD GAME: it continues with what is already there.":
+        "지난번 빌드가 끝나지 않았습니다. BUILD GAME을 누르면 이미 된 부분부터 이어서 합니다.",
     "The game is not built yet. Open the Build tab, choose your .pkg and .rap, press "
     "BUILD GAME.":
         "게임이 아직 빌드되지 않았습니다. 빌드 탭을 열고 .pkg와 .rap를 고른 뒤 BUILD GAME을 누르세요.",
@@ -488,8 +490,8 @@ MESSAGES = {
         '화면 채우기 (검은 띠 없음; 왼쪽과 오른쪽 가장자리가 잘림)',
     'Stretch to the screen (no bars; fighters look wider)':
         '화면에 맞게 늘이기 (검은 띠 없음; 캐릭터가 넓어 보임)',
-    '4:3 (the middle of the picture, bars left and right)':
-        '4:3 (화면 가운데, 왼쪽과 오른쪽에 검은 띠)',
+    '4:3 (the middle of the picture; the sides are cut off)':
+        '4:3 (화면 가운데, 왼쪽과 오른쪽은 잘림)',
     'Arcade 4:3 (like the arcade machine: a 4:3 picture, life bars at its edges)':
         '아케이드 4:3 (오락실 기기처럼: 4:3 화면, 체력 게이지는 화면 가장자리)',
     'Arcade 4:3 shows the game like the arcade machine did: a 4:3 picture with larger life bars at its edges, offline and online.':
@@ -649,8 +651,8 @@ MESSAGES = {
     "Package (.pkg)": "패키지 (.pkg)",
     "License (.rap)": "라이선스 (.rap)",
     "Browse…": "찾아보기…",
-    "Supported: Tekken 5: Dark Resurrection Online, PS3 PSN (US), NPUB30009 version 01.00 (online and offline); Tekken 5: Dark Resurrection Online, PS3 PSN (Europe), NPEA00019 version 02.00 or 02.01 (offline, and online against other European Online games); TEKKEN 5 DARK RESURRECTION, PS3 PSN (Europe), NPEA00019 version 01.00 (offline only) -- the package file and the license (.rap) from your own account. Nothing leaves this PC.":
-        "지원: Tekken 5: Dark Resurrection Online, PS3 PSN (미국), NPUB30009 버전 01.00 (온라인 및 오프라인); Tekken 5: Dark Resurrection Online, PS3 PSN (유럽), NPEA00019 버전 02.00 또는 02.01 (오프라인, 그리고 다른 유럽 온라인판과 온라인); TEKKEN 5 DARK RESURRECTION, PS3 PSN (유럽), NPEA00019 버전 01.00 (오프라인 전용) -- 본인 계정의 패키지 파일과 라이선스(.rap). 아무것도 이 PC 밖으로 나가지 않습니다.",
+    "Supported: Tekken 5: Dark Resurrection Online, PS3 PSN (US), NPUB30009 version 01.00 (online and offline); Tekken 5: Dark Resurrection Online, PS3 PSN (Europe), NPEA00019 version 02.00 or 02.01 (offline, and online against US and European Online players); TEKKEN 5 DARK RESURRECTION, PS3 PSN (Europe), NPEA00019 version 01.00 (offline only) -- the package file and the license (.rap) from your own account. Nothing leaves this PC.":
+        "지원: Tekken 5: Dark Resurrection Online, PS3 PSN (미국), NPUB30009 버전 01.00 (온라인 및 오프라인); Tekken 5: Dark Resurrection Online, PS3 PSN (유럽), NPEA00019 버전 02.00 또는 02.01 (오프라인, 그리고 미국판 및 유럽 온라인판 플레이어와 온라인); TEKKEN 5 DARK RESURRECTION, PS3 PSN (유럽), NPEA00019 버전 01.00 (오프라인 전용) -- 본인 계정의 패키지 파일과 라이선스(.rap). 아무것도 이 PC 밖으로 나가지 않습니다.",
     "Build tools on this PC": "이 PC의 빌드 도구",
     "Needed": "필요",
     "Found": "확인",
@@ -1952,8 +1954,8 @@ MESSAGES = {
         "{id}  ({size} 바이트) -- 유럽 온라인판: 오프라인으로, 그리고 미국판 및 유럽 온라인판 플레이어와 온라인으로 플레이합니다(1.2.1부터 크로스플레이).",
     "Your package is the European Online edition (version {version})":
         "패키지가 유럽 온라인판입니다 (버전 {version})",
-    "Earlier versions of the launcher did not build it. This one does: choose the package and its license on the Build tab and press BUILD GAME. It plays offline, and online against other European Online games.":
-        "이전 버전의 런처는 이것을 빌드하지 않았습니다. 이 버전은 빌드합니다: Build 탭에서 패키지와 라이선스를 고르고 BUILD GAME을 누르세요. 오프라인으로, 그리고 다른 유럽 온라인판과 온라인으로 플레이합니다.",
+    "Earlier versions of the launcher did not build it. This one does: choose the package and its license on the Build tab and press BUILD GAME. It plays offline, and online against US and European Online players.":
+        "이전 버전의 런처는 이것을 빌드하지 않았습니다. 이 버전은 빌드합니다: Build 탭에서 패키지와 라이선스를 고르고 BUILD GAME을 누르세요. 오프라인으로, 그리고 미국판 및 유럽 온라인판 플레이어와 온라인으로 플레이합니다.",
     "build.log: an earlier build refused the European Online edition (version {version}).":
         "build.log: 이전 빌드가 유럽 온라인판(버전 {version})을 거부했습니다.",
     "Your game is the European Online edition":

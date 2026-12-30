@@ -383,6 +383,8 @@ MESSAGES = {
     "not tested; copy it to a local drive.":
         "Esta pasta está em um compartilhamento de rede. Compilar e jogar a partir dela é lento e não foi testado; "
         "copie-a para um disco local.",
+    "The last build was not finished. Click BUILD GAME: it continues with what is already there.":
+        "A última compilação não terminou. Clique em BUILD GAME: ela continua com o que já está pronto.",
     "The game is not built yet. Open the Build tab, choose your .pkg and .rap, press "
     "BUILD GAME.":
         "O jogo ainda não foi compilado. Abra a aba Compilar, escolha seu .pkg e .rap e aperte BUILD GAME.",
@@ -493,8 +495,8 @@ MESSAGES = {
         'Preencher a tela (sem barras; corta as bordas esquerda e direita)',
     'Stretch to the screen (no bars; fighters look wider)':
         'Esticar para a tela (sem barras; os lutadores parecem mais largos)',
-    '4:3 (the middle of the picture, bars left and right)':
-        '4:3 (o centro da imagem, barras à esquerda e à direita)',
+    '4:3 (the middle of the picture; the sides are cut off)':
+        '4:3 (o centro da imagem; os lados são cortados)',
     'Arcade 4:3 (like the arcade machine: a 4:3 picture, life bars at its edges)':
         'Arcade 4:3 (como a máquina de fliperama: imagem 4:3, barras de vida nas bordas)',
     'Arcade 4:3 shows the game like the arcade machine did: a 4:3 picture with larger life bars at its edges, offline and online.':
@@ -648,7 +650,7 @@ MESSAGES = {
     "Cross / Circle": "X / Bola",
     "Mouse": "Mouse",
     "Online tab: accept / decline": "Aba Online: aceitar / recusar",
-    "native Windows build  ·  launcher {version}": "build nativa para Windows  ·  launcher {version}",
+    "native Windows build  ·  launcher {version}": "build para Windows  ·  launcher {version}",
     "Build": "Compilar",
     "Play offline": "Jogar offline",
     "Settings": "Configurações",
@@ -658,8 +660,8 @@ MESSAGES = {
     "Package (.pkg)": "Pacote (.pkg)",
     "License (.rap)": "Licença (.rap)",
     "Browse…": "Procurar…",
-    "Supported: Tekken 5: Dark Resurrection Online, PS3 PSN (US), NPUB30009 version 01.00 (online and offline); Tekken 5: Dark Resurrection Online, PS3 PSN (Europe), NPEA00019 version 02.00 or 02.01 (offline, and online against other European Online games); TEKKEN 5 DARK RESURRECTION, PS3 PSN (Europe), NPEA00019 version 01.00 (offline only) -- the package file and the license (.rap) from your own account. Nothing leaves this PC.":
-        "Suportado: Tekken 5: Dark Resurrection Online, PS3 PSN (EUA), NPUB30009 versão 01.00 (online e offline); Tekken 5: Dark Resurrection Online, PS3 PSN (Europa), NPEA00019 versão 02.00 ou 02.01 (offline, e online contra outras edições Online europeias); TEKKEN 5 DARK RESURRECTION, PS3 PSN (Europa), NPEA00019 versão 01.00 (só offline) -- o arquivo do pacote e a licença (.rap) da sua própria conta. Nada sai deste PC.",
+    "Supported: Tekken 5: Dark Resurrection Online, PS3 PSN (US), NPUB30009 version 01.00 (online and offline); Tekken 5: Dark Resurrection Online, PS3 PSN (Europe), NPEA00019 version 02.00 or 02.01 (offline, and online against US and European Online players); TEKKEN 5 DARK RESURRECTION, PS3 PSN (Europe), NPEA00019 version 01.00 (offline only) -- the package file and the license (.rap) from your own account. Nothing leaves this PC.":
+        "Suportado: Tekken 5: Dark Resurrection Online, PS3 PSN (EUA), NPUB30009 versão 01.00 (online e offline); Tekken 5: Dark Resurrection Online, PS3 PSN (Europa), NPEA00019 versão 02.00 ou 02.01 (offline, e online contra jogadores dos EUA e da edição Online europeia); TEKKEN 5 DARK RESURRECTION, PS3 PSN (Europa), NPEA00019 versão 01.00 (só offline) -- o arquivo do pacote e a licença (.rap) da sua própria conta. Nada sai deste PC.",
     "Build tools on this PC": "Ferramentas de compilação neste PC",
     "Needed": "Necessário",
     "Found": "Encontrado",
@@ -1983,8 +1985,8 @@ MESSAGES = {
         "{id}  ({size} bytes) -- a edição Online europeia: joga offline, e online contra jogadores dos EUA e da edição Online europeia (jogo cruzado desde a 1.2.1).",
     "Your package is the European Online edition (version {version})":
         "Seu pacote é a edição Online europeia (versão {version})",
-    "Earlier versions of the launcher did not build it. This one does: choose the package and its license on the Build tab and press BUILD GAME. It plays offline, and online against other European Online games.":
-        "Versões anteriores do launcher não a compilavam. Esta compila: escolha o pacote e sua licença na aba Build e pressione BUILD GAME. Joga offline, e online contra outras edições Online europeias.",
+    "Earlier versions of the launcher did not build it. This one does: choose the package and its license on the Build tab and press BUILD GAME. It plays offline, and online against US and European Online players.":
+        "Versões anteriores do launcher não a compilavam. Esta compila: escolha o pacote e sua licença na aba Build e pressione BUILD GAME. Joga offline, e online contra jogadores dos EUA e da edição Online europeia.",
     "build.log: an earlier build refused the European Online edition (version {version}).":
         "build.log: uma compilação anterior recusou a edição Online europeia (versão {version}).",
     "Your game is the European Online edition":

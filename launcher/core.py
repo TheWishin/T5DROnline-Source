@@ -1091,6 +1091,10 @@ def game_state(out):
             info = json.load(f)
     except (OSError, ValueError):
         pass
+    if not os.path.exists(stamp):       # the build writes it last: the first build was stopped on the way
+        st["needs_rebuild"] = True
+        st["text"] = t("The last build was not finished. Click BUILD GAME: it continues with what is already there.")
+        return st
     if info.get("code_id") != build_game.code_id():
         st["needs_rebuild"] = True
         st["text"] = t("Build the game once (about 2 minutes): this version of the launcher changes the game code. "
@@ -2561,7 +2565,7 @@ PICTURE_FORMATS = {      # English; t(label) where it is shown
     "fit": N_("Whole picture (16:9, black bars on other screens; default)"),
     "fill": N_("Fill the screen (no bars; cuts the left and right edges)"),
     "stretch": N_("Stretch to the screen (no bars; fighters look wider)"),
-    "4:3": N_("4:3 (the middle of the picture, bars left and right)"),
+    "4:3": N_("4:3 (the middle of the picture; the sides are cut off)"),
     ARCADE_43: N_("Arcade 4:3 (like the arcade machine: a 4:3 picture, life bars at its edges)"),
 }
 PICTURE_43 = ("4:3", ARCADE_43)       # the formats that leave the sides of a wider screen free

@@ -502,7 +502,7 @@ class App(tk.Tk):
         ttk.Label(files, style="Muted.TLabel", wraplength=820, justify="left", text=t(
             "Supported: Tekken 5: Dark Resurrection Online, PS3 PSN (US), NPUB30009 version 01.00 (online and offline); "
             "Tekken 5: Dark Resurrection Online, PS3 PSN (Europe), NPEA00019 version 02.00 or 02.01 (offline, and "
-            "online against other European Online games); TEKKEN 5 DARK RESURRECTION, PS3 PSN (Europe), NPEA00019 "
+            "online against US and European Online players); TEKKEN 5 DARK RESURRECTION, PS3 PSN (Europe), NPEA00019 "
             "version 01.00 (offline only) -- the package file and the license (.rap) from your own account. "
             "Nothing leaves this PC.")).grid(
             row=4, column=0, columnspan=3, sticky="w", pady=(2, 0))

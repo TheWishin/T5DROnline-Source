@@ -179,7 +179,7 @@ class Steps(unittest.TestCase):
         self.assertIs(self.bg.built_program(), self.bg.PROGRAMS[E201_SHA1])
         out = self.out.getvalue()
         self.assertIn("version 01.00 (VERSION 02.01)", out)
-        self.assertIn("it plays offline, and online against other European Online games", out)
+        self.assertIn("it plays offline, and online against US and European Online players", out)
         self.assertNotIn("practice tools and the training overlay need the US version", out)
 
     def test_v0201_needs_its_rap(self):

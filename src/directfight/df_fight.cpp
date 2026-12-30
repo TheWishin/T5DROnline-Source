@@ -90,18 +90,18 @@ namespace df {
 bool drives(int p) { return !(netplay_on() && t5_netplay_lockstep_active()) || p == t5_netplay_local_slot(); }
 
 /* ---- guest addresses (NPUB30009 v01.00) ---------------------------------- */
-const uint32_t kFnStartGame  = T5A(0x0004E9DC);   /* (game_type, player_mask) -> config + select mode */
-const uint32_t kConfig       = T5A(0x1008EBAC);   /* battle config: +0 game type (4 = VS) */
-const uint32_t kRoundsToWin  = T5A(0x1008EBD4);   /* u8 */
-const uint32_t kLifeP1       = T5A(0x1008EBF4);   /* u32: P1's health handicap in percent (100 after the select's bar) */
-const uint32_t kLifeP2       = T5A(0x1008EBF8);   /* u32: P2's; the game mode's set-up scales both fighters' health by them */
-const uint32_t kMatchOver    = T5A(0x1008EBD5);   /* u8: non-zero once the match is decided */
-const uint32_t kWinsP1       = np::MatchScore::round_wins_p1();   /* u8: rounds P1 won (fighter block +0xA1) */
-const uint32_t kWinsP2       = np::MatchScore::round_wins_p2();   /* u8: rounds P2 won */
-const uint32_t kWinnerIdx    = T5A(0x1008EBD6);   /* u8: 0 = P1, 1 = P2, set together with kMatchOver (seen in the dry run) */
-const uint32_t kSelectState  = T5A(0x1008F070);   /* select mode: 1,2,3 (choosing), 4 (stage confirmed), 5 (leaving); fight phases after */
-const uint32_t kStageId      = T5A(0x1008F088);   /* chosen stage, written at the stage confirm, read by the game-mode loader */
-const uint32_t kRecord       = T5A(0x10093F58);   /* per-player select records, 0x78 apart */
+const t5game::Addr kFnStartGame  = T5K(0x0004E9DC);   /* (game_type, player_mask) -> config + select mode */
+const t5game::Addr kConfig       = T5K(0x1008EBAC);   /* battle config: +0 game type (4 = VS) */
+const t5game::Addr kRoundsToWin  = T5K(0x1008EBD4);   /* u8 */
+const t5game::Addr kLifeP1       = T5K(0x1008EBF4);   /* u32: P1's health handicap in percent (100 after the select's bar) */
+const t5game::Addr kLifeP2       = T5K(0x1008EBF8);   /* u32: P2's; the game mode's set-up scales both fighters' health by them */
+const t5game::Addr kMatchOver    = T5K(0x1008EBD5);   /* u8: non-zero once the match is decided */
+const t5game::Addr& kWinsP1    = np::MatchScore::kRoundWinsP1;   /* u8: rounds P1 won (fighter block +0xA1) */
+const t5game::Addr& kWinsP2    = np::MatchScore::kRoundWinsP2;   /* u8: rounds P2 won */
+const t5game::Addr kWinnerIdx    = T5K(0x1008EBD6);   /* u8: 0 = P1, 1 = P2, set together with kMatchOver (seen in the dry run) */
+const t5game::Addr kSelectState  = T5K(0x1008F070);   /* select mode: 1,2,3 (choosing), 4 (stage confirmed), 5 (leaving); fight phases after */
+const t5game::Addr kStageId      = T5K(0x1008F088);   /* chosen stage, written at the stage confirm, read by the game-mode loader */
+const t5game::Addr kRecord       = T5K(0x10093F58);   /* per-player select records, 0x78 apart */
 constexpr uint32_t kRecordStride = 0x78;
 constexpr uint32_t kRecCell      = 0x00;         /* cursor cell */
 constexpr uint32_t kRecFace      = 0x08;         /* portrait id under the cursor */
@@ -339,7 +339,7 @@ bool parse_fight(const char* s0, Fight& out)
  * 34-36 all show the Dark Lord badge). Nothing in a fight reads them, and they
  * are outside the netplay state hash; both PCs write the same values anyway
  * (the lobby's P1/P2 names and tiers), at the same frame in lockstep. */
-const uint32_t kTocCustomData = T5A(0x0046ECD0);
+const t5game::Addr kTocCustomData = T5K(0x0046ECD0);
 constexpr uint32_t kCustomStride  = 0x1F4;
 constexpr uint32_t kCustomRank    = 0x11C;
 constexpr uint32_t kCustomName    = 0x134;
@@ -543,7 +543,7 @@ CtlCmd g_cmd;                   /* the pending "fight" (g_pending_cmd) */
 bool g_cmd_rematch = false;
 bool g_reset_titles = true;     /* T5_DF_RESET=0: a new opponent starts from the select screen as it is */
 uint32_t g_stage_wait = 30;     /* T5_DF_STAGE_WAIT: frames from both fighters confirmed to the first stage confirm (was 90) */
-const uint32_t kFnModeRequest = T5A(0x0025DA54); /* (mode, param): the mode manager's request */
+const t5game::Addr kFnModeRequest = T5K(0x0025DA54); /* (mode, param): the mode manager's request */
 
 /* per-player press scheduling: a press is `buttons` held for kHold frames then
  * released for kGap frames before the next one */
@@ -839,9 +839,9 @@ void start_rematch(uint32_t f)
  * it found no difference after fights). Also, the copy is taken and put back
  * only once the reader has nothing queued (reader_idle), so both games run
  * start VS from a title whose loads are done. */
-const uint32_t kReader = T5A(0x1009FE28u), kReaderPool = T5A(0x1009FF68u), kReaderPoolEnd = T5A(0x100A0968u);
-const uint32_t kReaderData = T5A(0x1009FE20u), kReaderDataEnd = T5A(0x100A0988u);
-const uint32_t kDecoderSemPtr = T5A(0x1054AD58u), kAsyncSemPtr = T5A(0x106CD858u);   /* the other loader threads' semaphore ids */
+const t5game::Addr kReader = T5K(0x1009FE28u), kReaderPool = T5K(0x1009FF68u), kReaderPoolEnd = T5K(0x100A0968u);
+const t5game::Addr kReaderData = T5K(0x1009FE20u), kReaderDataEnd = T5K(0x100A0988u);
+const t5game::Addr kDecoderSemPtr = T5K(0x1054AD58u), kAsyncSemPtr = T5K(0x106CD858u);   /* the other loader threads' semaphore ids */
 extern "C" int32_t t5_sem_count(uint32_t id);   /* src/netplay/t5_hooks.cpp: a kernel semaphore's count, -1 none */
 bool reader_idle() { return rd32(kReader + 8) == 0 && rd32(kReader + 0x14) == 0; }
 bool g_reader_guard = true;      /* T5_DF_READER_GUARD=0: the reader's data copied like the rest, no wait for it (old) */

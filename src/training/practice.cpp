@@ -73,19 +73,19 @@ using practice::Settings;
 using practice::Restart;
 
 /* ---- guest memory (NPUB30009 v01.00) ------------------------------------------ */
-const uint32_t kPhase    = T5A(0x1008F070);   /* 17 = the fight runs */
-const uint32_t kGameType = T5A(0x1008EBAC);   /* 10 = Practice */
+const t5game::Addr kPhase    = T5K(0x1008F070);   /* 17 = the fight runs */
+const t5game::Addr kGameType = T5K(0x1008EBAC);   /* 10 = Practice */
 constexpr uint32_t kGtPractice = 10;
-const uint32_t kRunning  = T5A(0x1008F083);   /* u8: 1 while the fight runs, 0 while the pause menu is open (and in its first frame) */
-const uint32_t kDummySetting = T5A(0x1008EFF0);   /* low byte (0x1008EFF3): the Practice menu's TRAINING DUMMY (Dummy::setting) */
+const t5game::Addr kRunning  = T5K(0x1008F083);   /* u8: 1 while the fight runs, 0 while the pause menu is open (and in its first frame) */
+const t5game::Addr kDummySetting = T5K(0x1008EFF0);   /* low byte (0x1008EFF3): the Practice menu's TRAINING DUMMY (Dummy::setting) */
 /* ... and where the menu puts it when it closes (traced: both 9 after "backward roll", both 10 after
  * CONTROLLER, then the dummy plays P2's pad): the dummy acts on these, the menu shows the one above */
-const uint32_t kDummyApplied[2] = { T5A(0x1008EC60), T5A(0x1008EC64) };   /* low bytes 0x1008EC63, 0x1008EC67 */
-const uint32_t kFighter[2] = { T5A(0x10090030), T5A(0x10090900) };
-const uint32_t kRoundState = T5A(0x1009322C);   /* the round's state machine (read for the log: 17 in Practice, rewritten every frame) */
+const t5game::Addr kDummyApplied[2] = { T5K(0x1008EC60), T5K(0x1008EC64) };   /* low bytes 0x1008EC63, 0x1008EC67 */
+const t5game::Addr kFighter[2] = { T5K(0x10090030), T5K(0x10090900) };
+const t5game::Addr kRoundState = T5K(0x1009322C);   /* the round's state machine (read for the log: 17 in Practice, rewritten every frame) */
 /* the dummy's character, for its recordings' file: the fighter objects (df_costume.cpp kTocFighters), +0x40 the
  * item character index 0..34 (set by the game mode's set-up; read once the fight runs) */
-const uint32_t kTocFighters = T5A(0x0046EE20);
+const t5game::Addr kTocFighters = T5K(0x0046EE20);
 constexpr uint32_t kFighterItemChar = 0x40;
 
 inline uint32_t rd32(uint32_t a) { uint32_t v; memcpy(&v, vm_base + a, 4); return _byteswap_ulong(v); }
@@ -257,8 +257,8 @@ constexpr int kSnapTries = 120;
  * 0x1008EC63 / 67). The fight does not run while that menu is open, so every word of these two areas that
  * differs when it closes from what it was when it opened is the menu's doing: kept here, written again after
  * each reset. */
-struct OptArea { uint32_t at, len; };
-const OptArea kOptArea[2] = { { T5A(0x1008EBF0), 0x90 }, { T5A(0x1008EFE0), 0x30 } };
+struct OptArea { t5game::Addr at; uint32_t len; };
+const OptArea kOptArea[2] = { { T5K(0x1008EBF0), 0x90 }, { T5K(0x1008EFE0), 0x30 } };
 constexpr int kOptWords = (0x90 + 0x30) / 4;
 uint32_t g_opt_seen[kOptWords];        /* the areas at the last frame the fight ran */
 uint32_t g_opt_value[kOptWords];       /* a word the game's menu changed ... */

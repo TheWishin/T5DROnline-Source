@@ -1,7 +1,7 @@
 """1.2.1: the EU Online address table (src/platform/t5_addr.h, t5_addr_eu_online.inc; docs/EU.md "EU Online").
 
 * The table is sorted, its spans do not overlap, every region has a length.
-* Every US address src/ hands to T5A() / T5R() / T5REG() has a span (or a region) for the EU Online program: a missing
+* Every US address src/ hands to T5A() / T5R() / T5REG() or makes a constant of (T5K() / T5KR()) has a span (or a region) for the EU Online program: a missing
   one would stop the game with a FATAL line the first time it is asked for.
 * The modules that run for EU Online use no game address outside T5A(): a bare US address in them would touch some
   other variable of the EU program (the developer tracers that are US-only say so with t5game::us_only()).
@@ -21,7 +21,7 @@ INC = os.path.join(ROOT, "src", "platform", "t5_addr_eu_online.inc")
 STRIP = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
 # modules that know only the US program (t5game::us_only) or hold no game address
 US_ONLY = {"rb_ktrace.cpp", "rb_shadowtrace.cpp", "rb_test.cpp", "rb_measure.cpp", "rb_wft.cpp", "rb_rft.cpp",
-           "rb_trace.cpp", "rb_sample.cpp"}
+           "rb_trace.cpp", "rb_sample.cpp", "rb_cutaudit.cpp"}
 # constants in game-address ranges that are no addresses (lengths, masks, bounds of the data segment)
 NOT_ADDRESSES = {0x10000, 0x10094, 0x10098, 0x1009C, 0x11000, 0x17000, 0x20000, 0x218C0, 0x30000, 0x58000, 0x6E000,
                  0xF0000, 0x100000, 0x10FFFF, 0x19660D, 0x340000, 0x400000, 0x710000, 0x770000, 0x800000,
@@ -71,14 +71,14 @@ class Table(unittest.TestCase):
             return i >= 0 and a + n <= spans[i][0] + spans[i][1]
         missing, uses = [], 0
         for name, code in sources():
-            for m in re.finditer(r"T5A\(\s*(0x[0-9A-Fa-f]+)[uUlL]*(?:\s*([+-])\s*(0x[0-9A-Fa-f]+)[uUlL]*)?\s*\)", code):
+            for m in re.finditer(r"T5[AK]\(\s*(0x[0-9A-Fa-f]+)[uUlL]*(?:\s*([+-])\s*(0x[0-9A-Fa-f]+)[uUlL]*)?\s*\)", code):
                 a = int(m.group(1), 16)
                 if m.group(2):
                     a = a + int(m.group(3), 16) if m.group(2) == "+" else a - int(m.group(3), 16)
                 uses += 1
                 if not covered(a, 1):
                     missing.append("%s: T5A(0x%08X)" % (name, a))
-            for m in re.finditer(r"(?:T5(R|REG)|t5game::(region))\(\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,\s*(0x[0-9A-Fa-f]+|\d+)"
+            for m in re.finditer(r"(?:T5K?(R|REG)|t5game::(region))\(\s*(0x[0-9A-Fa-f]+)[uUlL]*\s*,\s*(0x[0-9A-Fa-f]+|\d+)"
                                  r"[uUlL]*\s*\)", code):
                 kind = m.group(1) or "REG"
                 a, n = int(m.group(3), 16), int(m.group(4), 0)
@@ -100,7 +100,7 @@ class Table(unittest.TestCase):
                 continue
             code = re.sub(r"static constexpr uint32_t kGameUS\[\] = \{.*?\};", "", code, flags=re.S)
             code = re.sub(r'"(?:\\.|[^"\\])*"', '""', code)
-            code = re.sub(r"(?:T5(?:A|R|REG|_US)|t5game::region)\(\s*0x[0-9A-Fa-f]+[uUlL]*", "T5A(", code)
+            code = re.sub(r"(?:T5(?:A|R|REG|_US|K|KR)|t5game::region)\(\s*0x[0-9A-Fa-f]+[uUlL]*", "T5A(", code)
             for m in re.finditer(r"\b0x([0-9A-Fa-f]{5,8})[uUlL]*\b", code):
                 v = int(m.group(1), 16)
                 if v in NOT_ADDRESSES:

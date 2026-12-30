@@ -16,8 +16,8 @@
 extern "C" uint8_t* vm_base;
 
 namespace {
-const uint32_t kEvaluate = T5A(0x000EF7BC);
-const uint32_t kFighter[2] = { T5A(0x10090040), T5A(0x10090910) };
+const t5game::Addr kEvaluate = T5K(0x000EF7BC);
+const t5game::Addr kFighter[2] = { T5K(0x10090040), T5K(0x10090910) };
 constexpr uint32_t kRole = 0x148;
 constexpr uint32_t kGuestLimit = 0x80000000;
 rb::GuestFn original = nullptr;
@@ -89,7 +89,7 @@ extern "C" void t5_throw_break_install(void)
     if (!t5game::hooks_ok("online throw breaks")) return;
     installed = rb::detour(kEvaluate, evaluate, &original);
     np::note("throw breaks: timed input-command endpoint rule %s (evaluator 0x%08X)",
-             installed ? "installed" : "UNAVAILABLE", kEvaluate);
+             installed ? "installed" : "UNAVAILABLE", (uint32_t)kEvaluate);
 }
 
 extern "C" int t5_throw_break_ready(void) { return installed ? 1 : 0; }

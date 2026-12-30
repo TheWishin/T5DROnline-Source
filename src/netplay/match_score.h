@@ -35,8 +35,12 @@
 namespace np {
 
 struct MatchScore {
-    static uint32_t round_wins_p1() { return T5A(0x100900D1); }   /* u8: P1's fighter block 0x10090030 + 0xA1 */
-    static uint32_t round_wins_p2() { return T5A(0x100909A1); }   /* u8: P2's fighter block 0x10090900 + 0xA1 */
+    /* u8: the rounds a fighter won in this match, in its block (0x10090030 / 0x10090900 + 0xA1). Constants of the
+     * kind t5_addr.h describes: in the image, never filled in by a static constructor (a reader that copied the
+     * old dynamic values at start once froze zeros). */
+    static inline const t5game::Addr kRoundWinsP1 = T5K(0x100900D1), kRoundWinsP2 = T5K(0x100909A1);
+    static uint32_t round_wins_p1() { return kRoundWinsP1; }
+    static uint32_t round_wins_p2() { return kRoundWinsP2; }
 
     unsigned p1 = 0, p2 = 0;
     bool counted = false;        /* the fighters' round counts (false: made up from the decided byte) */

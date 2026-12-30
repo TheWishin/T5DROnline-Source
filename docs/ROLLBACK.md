@@ -2614,3 +2614,195 @@ input at RTT 0 and at RTT 120 +-20 ms, ~1,100 rollbacks per side):
 Cost: re-simulated frames 1.10-1.12 ms of game time against 1.09-1.12 before; the displayed frame time p99
 stayed at 18.5 / 19.0 ms (the whole cut off: 4.0 ms and 26.5 ms). 0 mismatching frames in every run; the cut
 never changed the gameplay hash, and it is local to each PC, so 1.1.9 plays 1.1.8 the same as before.
+
+## 36. The skip lists that were empty (1.2.8)
+
+A developer of another rollback project measured the released 1.2.5 and wrote: the draw skips do not take effect,
+because the lists in `src/rollback/rb_icall.cpp` are built with `T5A()`, so they are filled in during start, and
+the installs run before that and read zeros. He was right about the two big lists. This section is what we found,
+what changed, and the rule the skips now follow.
+
+### The fault
+
+A re-simulated frame is never shown, so it does not have to draw. Three lists say what it leaves out (sections 6,
+11, 26): `kDrawCut` (vtable targets the main thread calls: stage, effect, shadow and HUD passes), `kDrawCut2`
+(packet handlers of the draw thread) and `kDetourCut` (functions reached by direct calls, cut at their entry).
+
+Up to 1.2.0 the lists were plain numbers. 1.2.1 taught `src/` the European Online edition: every US address goes
+through `T5A()`, which looks it up for the program that is loaded. `T5A()` became a function call, and with it
+every `const uint32_t k = T5A(0x...)` and every list of them at namespace scope stopped being a constant: the
+file's static initialiser fills it in at start, in the order the linker put the files. `rb_hooks.cpp` has a static
+object whose constructor calls `icall_install()`, `sound_install()` and `dcut_install()`. It ran before
+`rb_icall.cpp`'s initialiser, read zeros, and `icall_install()` -- which runs once -- added nothing.
+
+| list | released game (runtime exe + game DLL), 1.2.1 .. 1.2.7 | a single-exe build from source |
+|---|---|---|
+| `kDrawCut`, 20 vtable targets | **empty** (`draw cut: 0 built-in targets`) | empty |
+| `kDrawCut2`, 18 draw-thread handlers | **empty** (`draw-thread cut: 0 built-in targets`) | empty |
+| `kDetourCut`, 6 functions | complete: installed again when the loop starts, the lifted code is loaded by then | would read zeros (from the code; not run) |
+| sound hooks (`rb_sound.cpp`), sound heap (`rb_sndheap.cpp`), random generators (`rb_rand.cpp`) | complete, for the same reason | would read zeros (from the code; not run) |
+
+Checked on the released 1.2.6 runtime with its game DLL, a rollback pair at RTT 100 +-10 ms: the log has the two
+`0 built-in targets` lines at start, `direct-call cut in re-simulated frames: 6 function(s)` at the loop's start
+and its hit counter running; 2 of 2 matches, 1,707 and 1,613 frames compared, 0 mismatching, equal result hashes.
+So the released games were in sync; they were slow in re-simulated frames. The log never claimed success -- it
+said 0 -- but nothing treated 0 as a fault. No other code read such a constant during start.
+
+A list given by hand (`T5_RB_CUT=...`) was never affected, which is why the measurements of section 35 held.
+
+### The fix
+
+* `t5game::Addr` (`src/platform/t5_addr.h`, "addresses as constants") holds the US address, is constant-initialised
+  and translates on first read. A constant at namespace scope is `const t5game::Addr k = T5K(0x...)` (`T5KR` for a
+  range). `T5A` / `T5R` / `T5REG` are statement expressions now: they compile inside a function only. The region
+  lists of `rb_state.cpp` are function-local. No address of the game depends on the order of static constructors.
+* `tests/test_addr_const.py`: a scanner over `src/` (translations only inside functions), the old forms as small
+  files that must not compile, a reader and a list file linked in both orders for the US and the EU program (the
+  old kind reads zeros in one order, `t5game::Addr` never), and `-Wglobal-constructors` over `src/`.
+* An install says what it took. A zero, a repeated or an unknown address makes a `FAULT` line with the counts, and
+  `skips_check()` prints one verdict when the loop starts: `skips: all in -- draw cut 17/17, draw-thread cut
+  18/18, direct-call cut 5/5, sound hooks, sound heap, random generators`, or `SKIPS NOT COMPLETE: ...` with
+  what is missing. `tests/test_skip_lists.py` holds the source to that.
+
+### The safety rule: a function that can draw a random number, or moves something on, is never skipped
+
+His second point: one of his replays went out of sync from the `kDetourCut` skips alone, because a skipped call
+can advance the game's random numbers. So before the big lists went back in, every skipped function was checked.
+
+The game's generators (found by their constants in all 23,059 lifted functions): the Mersenne Twister
+(`0x66784` / `0x667E4` / `0x66950`, state `0x10095168`), C `rand()` (`0x369228`, state `0x1074F218`, with
+`0x3692A0` / `0x369330`), a second LCG (`0x1621D0`), the TLS generator (`0x3AFC3C`), the fight's generator
+(`0xE859C`, state `0x1008F0D0`) and the scene's LCG word `0x1008F0C4`.
+
+`T5_RB_CUT_AUDIT=1` (`rb_cutaudit.cpp`) wraps every skip target on live frames and counts each entry into a
+generator below it. All 33 stages, 176,784 frames, both sides mashing with moves:
+
+| target | calls | calls that drew | from |
+|---|---|---|---|
+| `0x0A25A8` (direct-call list): the stage's effect emitter | 2,066,414 | 970,238 | 1,940,476 draws of the TLS generator |
+| `0x09DC04` (vtable list): calls the emitter | 691,134 | 653,116 | 1,306,232 draws of the TLS generator |
+| `0x264220` (vtable list): can reach the emitter | 316,769 | 0 | (by the call graph only) |
+| the other 18 vtable targets | 2.1 billion | 0 | |
+| the 18 draw-thread handlers | 1.0 billion | 0 | |
+| the other 5 direct-call functions | 9.4 million | 0 | (`0x2AAD50`: 9,671 calls in 2 stages only) |
+| the 12 sound hooks | 241,375 | 0 | |
+
+The call graph of the lifted code (direct calls and tail jumps) agrees: only those three reach a generator. The
+first audit missed the emitter altogether: a lifted function that ends in a tail jump returns to its caller with
+the jump still pending, so a wrapper around `orig(ctx)` saw it "return" before its body ran. The audit drains the
+pending jump first (`cut_audit_drain`); anything that wraps a lifted function has to.
+
+All of those draws come from *private* streams: since the TLS generator was found (section 32, `rb_rand.cpp`), a
+draw on the main thread outside the scene task takes its number from a host-side stream of its call site, so
+effects cannot move the scene's sequence. That is why skipping the emitter never showed in the state hash here.
+It is also why it was not safe: with the streams shared (`T5_TLS_RAND=0`, or the test mode `T5_RB_MODE=test`,
+which does not install them) the skipped draws are the scene's. Shown on one scripted fight (stage 20, 6,600
+frames, forced 4-frame rollbacks every 30 frames, `T5_TLS_RAND=0`), every frame's state hash against the run
+without rollbacks: old lists 5,810 of 6,600 frames different, the old direct-call list alone 5,789 of 6,599, the new
+lists 0 of 6,599. His replay was right about the cause.
+
+What 1.2.8 does:
+
+* `0x0A25A8`, `0x09DC04`, `0x264220` and `0x1EC6FC` (next part) are out of the lists and in `kNeverCut`. A list from
+  the environment that names one is refused for that entry and says so (`T5_RB_CUT_UNSAFE=1`: a developer's
+  measurement only). `kDrawCut` has 17 targets, `kDrawCut2` 18, `kDetourCut` 5.
+* The private streams are part of what a rollback puts back: `rand_streams_save()` at every frame boundary (32
+  kept), `rand_streams_restore()` with the state. A re-simulated frame draws what the frame it repeats drew
+  (`T5_RB_RAND_STREAMS=0`: as before).
+* A new entry in a list needs the audit, the call graph and the state check below first; the test pins the three
+  lists' sizes.
+
+### What a skipped frame leaves different: the state check
+
+The hash the peers compare covers the match, not everything a rollback restores. `T5_RB_NET_SELFCHECK` (with
+`T5_RB_NET_FORCE`, tests only) looks at all of it in one process: every page of the saved state is hashed at the
+boundary where a rollback is forced, and again when the re-simulation of the same frames with the same inputs is back
+there. `=2`: every second rollback runs with the skips off, `=3:n`: the last n re-simulated frames of the others run
+whole, `=4:n`: one skip target at a time; `T5_RB_NET_SELFCHECK_PAGES=addr,...` writes the differing words down
+(game memory: local files only).
+
+8-frame rollbacks every 30 frames, 3,400 frames of a fight on stage 30 (Kuma against Panda) and on stage 20 (Devil
+Jin against Kazuya), the last 4 re-simulated frames whole, so that what a frame rebuilds is rebuilt:
+
+* two words differed after every rollback with the skips on and never with them off. `=4` named the functions:
+  * the float `0x10432D94` counts frames up from the start of the fight and stood n frames back after a rollback that
+    skipped n frames. Target `0x1EC6FC`: the draw call of an effect animation (`0x2B81E0` -> `0x2ADAB8`) that moves
+    the animation on while it draws it -- the same kind of fault as the health bars of section 35. Out of the list.
+  * the counter `0x106D4D80` (`0x31F778`, `0x2AAD50`): how often the main thread waited for the draw manager
+    (`0x383FC8` adds one; nothing reads it). It stays behind; nothing depends on it.
+* the rest is what the renderer keeps from one drawn frame to the next: the draw nodes of the two display lists
+  (`0x43D00000`, `0x43EA0000`), the constants of the three frame buffers (`0x42C3C000`, `0x4313C000`, `0x4363C000`)
+  and the last matrices of objects that were off the screen in the whole frames. Every live frame writes what it
+  draws.
+
+### Eye and ear
+
+* Pictures at the same 103 frames of a whole fight on stage 30 (three rounds, knock-outs and round changes among
+  them), seven runs: two without rollbacks, two with a forced 4-frame and one with a forced 8-frame rollback every 30
+  frames, two with 4-frame rollbacks and the skips off. 84 of the 103 pictures are the same in all of them (within 10
+  of 255). In the others that were looked at, the only difference is the crack in the floor after a fall: some runs
+  draw it at a frame and others do not. **Open, and not from the skips:** the two runs without rollbacks differ in it, and the
+  4-frame runs with the skips on and off miss the same crack for 230 frames.
+* Health bars (`tools/hp_bar_check.py`'s measurement, a pair at RTT 120 +-20 ms against one at RTT 0): 0 of 1,182
+  frames differ.
+* Sounds (`T5_RB_SNDTRACE=1`, `tools/rollback_sound_compare.py`, stage 20, 6,600 frames, 207 forced 4-frame or 309
+  forced 8-frame rollbacks): with the skips on and off every sound starts at the same frame, none twice, all 385
+  sound effects of the run without rollbacks. **Open, and not from the skips:** of its 179 voices and hit sounds on a
+  fighter's channel 4 (4-frame) and 20 (8-frame) never start in either kind of run, with the old lists too.
+* The frame data of the training overlay (`T5_TRAINING_LOG`, 2,582 lines) is the same file in all of those runs.
+
+### Measured: released 1.2.6 against 1.2.8
+
+One scripted fight (Kuma against Panda, stage 30, 1080p), a forced rollback every 30 frames (243 per run), both programs
+started together on equal halves of one processor die (all: no limit); Ryzen 9 7950X, RTX 3090, a shared PC. Times in
+ms, median / worst. "Frame after" is the displayed frame the rollback happened in. All 30 runs ended with the same
+result hash.
+
+| logical processors | frames back | rollback 1.2.6 | rollback 1.2.8 | frame after 1.2.6 | frame after 1.2.8 | fps 1.2.6 | fps 1.2.8 |
+|---|---|---|---|---|---|---|---|
+| all 32 | 1 | 3.22 / 4.8 | 1.77 / 2.9 | 19.5 / 23.4 | 18.4 / 21.0 | 59.0 | 59.0 |
+| all 32 | 4 | 11.05 / 17.0 | 5.05 / 8.0 | 27.9 / 34.0 | 21.6 / 26.3 | 59.0 | 59.1 |
+| all 32 | 8 | 20.17 / 27.2 | 8.55 / 14.1 | 36.8 / 44.1 | 24.9 / 31.3 | 57.9 | 58.9 |
+| 8 | 1 | 2.94 / 4.6 | 1.73 / 3.0 | 19.5 / 23.5 | 18.2 / 21.3 | 59.1 | 59.2 |
+| 8 | 4 | 9.10 / 15.3 | 4.26 / 7.0 | 26.1 / 32.2 | 20.8 / 27.4 | 59.1 | 59.1 |
+| 8 | 8 | 17.86 / 26.4 | 7.65 / 11.6 | 34.9 / 42.8 | 24.0 / 28.6 | 58.4 | 59.2 |
+| 8, swapped | 1 | 2.87 / 4.2 | 1.81 / 2.8 | 19.2 / 22.8 | 18.2 / 22.3 | 59.2 | 59.1 |
+| 8, swapped | 4 | 9.61 / 19.2 | 5.05 / 9.2 | 26.3 / 34.6 | 21.2 / 29.6 | 59.0 | 59.0 |
+| 8, swapped | 8 | 17.07 / 26.1 | 7.63 / 12.1 | 33.8 / 42.4 | 24.0 / 29.0 | 58.4 | 59.1 |
+| 4 | 1 | 3.11 / 6.3 | 1.57 / 2.3 | 19.7 / 24.5 | 18.1 / 20.5 | 59.1 | 59.2 |
+| 4 | 4 | 10.06 / 17.5 | 4.20 / 6.0 | 27.4 / 35.1 | 20.7 / 24.4 | 59.0 | 59.2 |
+| 4 | 8 | 25.97 / 41.6 | 8.50 / 16.0 | 42.7 / 57.8 | 24.8 / 32.8 | 56.9 | 59.1 |
+| 4, swapped | 1 | 2.82 / 4.2 | 1.67 / 2.6 | 19.6 / 23.1 | 18.2 / 21.8 | 59.1 | 59.1 |
+| 4, swapped | 4 | 10.70 / 16.4 | 4.80 / 8.7 | 28.0 / 35.9 | 21.3 / 27.7 | 59.1 | 59.2 |
+| 4, swapped | 8 | 20.94 / 32.8 | 8.69 / 14.2 | 37.9 / 48.4 | 25.0 / 30.8 | 57.9 | 59.1 |
+
+In a real pair (RTT 150 +-20 ms, 3 % loss, one match, both sides mashing) a rollback took 3.1 ms instead of 7.2, a
+re-simulated game frame 0.94 ms instead of 2.29.
+
+### Proof of sync
+
+Rollback pairs, both sides mashing, 3 % loss, other fighters and stages in every match, the final program:
+
+| pair | matches | frames compared | mismatching | result hashes |
+|---|---|---|---|---|
+| RTT 60 +-10 ms | 7 | 32,909 | 0 | equal |
+| RTT 150 +-20 ms | 7 | 38,014 | 0 | equal |
+| RTT 250 +-30 ms | 7 | 36,668 | 0 | equal |
+| RTT 150, one side with `T5_RB_CUT=none T5_RB_CUT2=none T5_RB_DCUT=none` | 4 | 19,481 | 0 | equal |
+| RTT 100, US against EU Online | 3 | 14,170 | 0 | equal |
+| RTT 100, 1.2.8 against the released 1.2.6 | 3 | 12,324 | 0 | equal |
+
+Kuma, Panda, Devil Jin, a Kuma mirror and stages 30, 20, 27 and 24 are among them. The same matrix ran before
+`0x1EC6FC` came out of the list (28 matches, 141,869 frames, 0).
+
+Replays, each played back from its start (hashes every 60 frames and the results): 20 files of the two matrices, 56
+matches, 9,916 hashes, and 2 files recorded by the released 1.2.6 (2 matches, 332 hashes): 0 different. A spectator
+who watched a two-match session live ended with the same hashes as the players.
+
+Rollback against lockstep on the same scripts cannot be compared frame by frame: the two start their first
+frame differently, and a script press lands one frame apart. A replay is that comparison: it feeds the confirmed
+inputs of a rollback match to a game that never rolls back, and compares the hashes.
+
+One thing seen once, in the first matrix, on the side with the skips *off*: the FIFO walker hit an unmapped jump and
+resynced (one stalled flip). The match stayed in sync. The likely reason, not proven: without the skips a re-simulated
+frame writes into the command ring; with them nearly nothing does.

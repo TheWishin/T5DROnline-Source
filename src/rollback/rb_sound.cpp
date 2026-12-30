@@ -76,8 +76,8 @@ extern "C" uint8_t* vm_base;
 namespace rb {
 
 namespace {
-const uint32_t kGamePlaySE = T5A(0x000AC594);   /* game sound manager: play(group, id, ch, flags, pos, handle_out) */
-const uint32_t kLibTick    = T5A(0x0032819C);   /* sound library: per-frame update of the 192 tracks */
+const t5game::Addr kGamePlaySE = T5K(0x000AC594);   /* game sound manager: play(group, id, ch, flags, pos, handle_out) */
+const t5game::Addr kLibTick    = T5K(0x0032819C);   /* sound library: per-frame update of the 192 tracks */
 GuestFn o_play = nullptr, o_tick = nullptr;
 SoundMode g_mode = SoundMode::Skip;
 bool g_installed = false, g_trace_on = false;
@@ -155,7 +155,8 @@ void h_play(ppu_context* ctx)
             return;
         }
     }
-    o_play(ctx);
+    if (!g_resim && cut_audit_on()) { cut_audit_enter(kGamePlaySE, 3, ctx); o_play(ctx); cut_audit_leave(); }
+    else o_play(ctx);
     if (g_resim) g_st.started_resim++; else g_st.started_live++;
     if (L.n < kPerFrame) {
         Entry& e = L.e[L.n++];
@@ -178,18 +179,18 @@ void h_play(ppu_context* ctx)
  * of the same frame got for the same handle, so the re-simulated frame sees
  * the sound as it was at that frame, not as it is now. */
 enum class Kind { Stop, Query, Event };
-struct ApiFn { uint32_t addr; int nargs; Kind kind; const char* name; };
+struct ApiFn { t5game::Addr addr; int nargs; Kind kind; const char* name; };
 const ApiFn kApi[] = {
-    { T5A(0x00328CC4), 1, Kind::Stop,  "stop group" },        /* from 0xACABC / 0xAD1C8 (round transitions, throws) */
-    { T5A(0x00328D68), 1, Kind::Stop,  "stop handle" },       /* from 0xAC798 */
-    { T5A(0x00326C34), 1, Kind::Query, "status of handle" },  /* from 0xAC83C */
-    { T5A(0x003349B0), 2, Kind::Event, "stream event" },      /* from 0xAAF44 (music) */
-    { T5A(0x00334628), 2, Kind::Event, "stream event" },      /* from 0xAAE74 */
-    { T5A(0x0033465C), 1, Kind::Event, "stream event" },      /* from 0xA9C18 / 0xAAE74 (r3 only) */
-    { T5A(0x003271DC), 2, Kind::Event, "bank event" },        /* from 0xAA4C0 */
-    { T5A(0x00329158), 1, Kind::Event, "bank event" },        /* from 0xAA344 / 0xAADE0 (r3 only: r4 is whatever the last call left) */
-    { T5A(0x00331E20), 1, Kind::Event, "bank event" },        /* from 0xA99F0 / 0xA9CC4 (r3, r5 = 0) */
-    { T5A(0x003270E0), 1, Kind::Event, "bank event" },        /* from 0xA99F0 / 0xA9CC4 (r3 and f1) */
+    { T5K(0x00328CC4), 1, Kind::Stop,  "stop group" },        /* from 0xACABC / 0xAD1C8 (round transitions, throws) */
+    { T5K(0x00328D68), 1, Kind::Stop,  "stop handle" },       /* from 0xAC798 */
+    { T5K(0x00326C34), 1, Kind::Query, "status of handle" },  /* from 0xAC83C */
+    { T5K(0x003349B0), 2, Kind::Event, "stream event" },      /* from 0xAAF44 (music) */
+    { T5K(0x00334628), 2, Kind::Event, "stream event" },      /* from 0xAAE74 */
+    { T5K(0x0033465C), 1, Kind::Event, "stream event" },      /* from 0xA9C18 / 0xAAE74 (r3 only) */
+    { T5K(0x003271DC), 2, Kind::Event, "bank event" },        /* from 0xAA4C0 */
+    { T5K(0x00329158), 1, Kind::Event, "bank event" },        /* from 0xAA344 / 0xAADE0 (r3 only: r4 is whatever the last call left) */
+    { T5K(0x00331E20), 1, Kind::Event, "bank event" },        /* from 0xA99F0 / 0xA9CC4 (r3, r5 = 0) */
+    { T5K(0x003270E0), 1, Kind::Event, "bank event" },        /* from 0xA99F0 / 0xA9CC4 (r3 and f1) */
 };
 constexpr int kApiN = (int)(sizeof kApi / sizeof kApi[0]);
 GuestFn o_api[kApiN];
@@ -221,21 +222,22 @@ void api_call(int i, ppu_context* ctx)
             hit->used = true;
             ctx->gpr[3] = hit->ret;
             if (fn.kind == Kind::Stop) g_st.stops_kept++; else if (fn.kind == Kind::Query) g_st.queries_replayed++; else g_st.events_kept++;
-            if (g_trace) fprintf(g_trace, "R %u %s %06X %llx %llx -> %llx (an earlier run's)\n", g_frame, fn.name, fn.addr, (unsigned long long)a[0], (unsigned long long)a[1], (unsigned long long)hit->ret);
+            if (g_trace) fprintf(g_trace, "R %u %s %06X %llx %llx -> %llx (an earlier run's)\n", g_frame, fn.name, (uint32_t)fn.addr, (unsigned long long)a[0], (unsigned long long)a[1], (unsigned long long)hit->ret);
             return;
         }
         if (fn.kind == Kind::Stop) {
             g_st.stops_suppressed++;
             ctx->gpr[3] = 0;
-            if (g_trace) fprintf(g_trace, "S %u %s %06X %llx not applied (re-simulated frame)\n", g_frame, fn.name, fn.addr, (unsigned long long)a[0]);
+            if (g_trace) fprintf(g_trace, "S %u %s %06X %llx not applied (re-simulated frame)\n", g_frame, fn.name, (uint32_t)fn.addr, (unsigned long long)a[0]);
             return;
         }
         if (fn.kind == Kind::Event) g_st.events_new++;
     }
-    o_api[i](ctx);
+    if (!g_resim && cut_audit_on()) { cut_audit_enter(fn.addr, 3, ctx); o_api[i](ctx); cut_audit_leave(); }
+    else o_api[i](ctx);
     if (L.n < kCallsPerFrame) { Call& c = L.c[L.n++]; c.fn = (uint8_t)i; c.used = true; c.a[0] = a[0]; c.a[1] = a[1]; c.ret = ctx->gpr[3]; }
     else g_st.log_full++;
-    if (g_trace) fprintf(g_trace, "%c %u %s %06X %llx %llx -> %llx\n", g_resim ? 'n' : 'g', g_frame, fn.name, fn.addr, (unsigned long long)a[0], (unsigned long long)a[1], (unsigned long long)ctx->gpr[3]);
+    if (g_trace) fprintf(g_trace, "%c %u %s %06X %llx %llx -> %llx\n", g_resim ? 'n' : 'g', g_frame, fn.name, (uint32_t)fn.addr, (unsigned long long)a[0], (unsigned long long)a[1], (unsigned long long)ctx->gpr[3]);
 }
 template <int I> void api_hook(ppu_context* ctx) { api_call(I, ctx); }
 template <int... I> constexpr std::array<GuestFn, sizeof...(I)> make_api_hooks(std::integer_sequence<int, I...>) { return { &api_hook<I>... }; }
@@ -248,9 +250,18 @@ void h_tick(ppu_context* ctx)
         return;
     }
     if (g_trace && ctx->thread_id == main_tid()) fprintf(g_trace, "U %u %d\n", g_frame, g_resim ? 1 : 0);
-    o_tick(ctx);
+    if (!g_resim && ctx->thread_id == main_tid() && cut_audit_on()) { cut_audit_enter(kLibTick, 3, ctx); o_tick(ctx); cut_audit_leave(); }
+    else o_tick(ctx);
 }
+bool g_asked_resim = false;   /* the mode asked for was "resim": anything else in use is a fall-back */
 } // namespace
+
+bool sound_hooks_ok(const char** what)
+{
+    if (g_asked_resim && g_mode != SoundMode::Resim) { *what = "sound hooks (play/tick/stop detours not installed: the sound update is skipped in re-simulated frames)"; return false; }
+    if (g_mode == SoundMode::Resim) for (int i = 0; i < kApiN; i++) if (!g_api_on[i]) { *what = "sound hooks (an event entry has no detour: it may be issued twice)"; return false; }
+    return true;
+}
 
 SoundMode sound_mode() { return g_mode; }
 
@@ -280,6 +291,7 @@ void sound_install()
             g_api_on[i] = detour(kApi[i].addr, hooks[i], &o_api[i]);
             if (!g_api_on[i] && kApi[i].kind != Kind::Event) g_installed = false;   /* stops and the query are required; an event we cannot see is logged */
         }
+        g_asked_resim = g_mode == SoundMode::Resim;
         if (!g_installed && g_mode == SoundMode::Resim) {
             g_mode = SoundMode::Skip;
             note("sound: the play/tick detours could not be installed -- falling back to skipping the sound update in re-simulated frames");

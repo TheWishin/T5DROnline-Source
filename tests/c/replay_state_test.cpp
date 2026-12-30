@@ -152,8 +152,8 @@ static int dirty_checkpoints() {
 int main() {
     vm_base = (unsigned char*)VirtualAlloc(nullptr, 0x50000000ull, MEM_RESERVE | MEM_WRITE_WATCH, PAGE_READWRITE);
     CHECK(vm_base);
-    for (size_t i = 0; i < rb::kSaveN; ++i)
-        CHECK(VirtualAlloc(vm_base + rb::kSave[i].base, rb::kSave[i].len, MEM_COMMIT, PAGE_READWRITE));
+    for (const rb::Range& r : rb::state_save_ranges())
+        CHECK(VirtualAlloc(vm_base + r.base, r.len, MEM_COMMIT, PAGE_READWRITE));
     {
     // Mixed hashing compares a relocated root's identity AND its scalar state.
     auto be = [](unsigned char* p, uint32_t x) { p[0] = (unsigned char)(x >> 24); p[1] = (unsigned char)(x >> 16); p[2] = (unsigned char)(x >> 8); p[3] = (unsigned char)x; };

@@ -43,8 +43,8 @@ extern "C" int __llvm_profile_write_file(void);   /* clang_rt.profile */
 namespace {
 
 constexpr uint32_t NID_cellGcmSetFlip = 0xDC09357E;
-const uint32_t kFrameSemPtr = T5A(0x106D4A30);
-const uint32_t kScenePtr = T5A(0x10532DF0);
+const t5game::Addr kFrameSemPtr = T5K(0x106D4A30);
+const t5game::Addr kScenePtr = T5K(0x10532DF0);
 constexpr int SC_SEM_WAIT = 92;
 constexpr uint32_t NID_cellGcmSetWaitFlip = 0x983FB9AA, NID_cellGcmSetWaitFlipUnsafe = 0xDF6476BD;
 /* main-thread blocking, by kind, accumulated in QPC ticks since the last flip */

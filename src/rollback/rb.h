@@ -13,8 +13,8 @@ namespace rb {
 enum class Mode { Off, Measure, Test, Net };   /* Net: T5_RB_MODE=net, the rollback netplay loop (rb_net.cpp) */
 
 /* guest addresses (NPUB30009 v01.00; see np's t5_hooks.cpp) */
-inline const uint32_t kFrameSemPtr = T5A(0x106D4A30);   /* graphics object + 0x30: per-frame semaphore id */
-inline const uint32_t kFrameClock  = T5A(0x106D4D88);   /* u64 frame clock, +8 vblank count */
+inline const t5game::Addr kFrameSemPtr = T5K(0x106D4A30);   /* graphics object + 0x30: per-frame semaphore id */
+inline const t5game::Addr kFrameClock  = T5K(0x106D4D88);   /* u64 frame clock, +8 vblank count */
 
 struct PadInput {
     uint16_t buttons;
@@ -80,6 +80,11 @@ uint64_t main_tid();                               /* guest thread id of the mai
  * Installed at static init (exe) or the first frame boundary (game DLL). */
 void     rand_install();
 void     tls_rand_reseed(uint32_t tls_base, uint32_t seed, bool streams = true);
+/* The private streams (and the ambient sound task's LCG copy) are host memory: the rollback loop keeps a copy per
+ * frame boundary and puts it back with the state, so a re-simulated frame draws what the original frame drew
+ * (docs/ROLLBACK.md section 36). T5_RB_RAND_STREAMS=0: as 1.2.7 and before (they run on across a rollback). */
+void     rand_streams_save(uint32_t f);
+void     rand_streams_restore(uint32_t f);
 uint64_t rand_private_draws();                        /* draws made by other threads from their own generators */
 uint32_t guest_of_host(uintptr_t host_pc, uint32_t* off);   /* lifted function containing a host address, 0 if none */
 uint32_t guest_at_host(uintptr_t host_fn);                  /* lifted function whose entry IS this host address, 0 if none */
@@ -92,9 +97,28 @@ void     sample_reset();
 /* indirect-call interposer (rb_icall.cpp): draw cut + per-target timing */
 void     icall_install();
 void     cut_set(bool on);                         /* route the cut set to stubs (re-simulating) */
+void     cut_only(uint32_t target);                /* T5_RB_NET_SELFCHECK=4 (tests): skip this target alone; 0 = every target */
+uint32_t cut_target(uint32_t i);                   /* the i-th installed target of the three lists; 0 past the last */
 uint64_t cut_hits();
 void     dcut_install();                           /* the direct-call cut (entry detours, rb_icall.cpp kDetourCut / T5_RB_DCUT) */
 uint64_t dcut_hits();
+/* The skips, checked when the rollback loop starts and the lifted code is loaded (docs/ROLLBACK.md section 36): every
+ * target of the three draw lists is a lifted function of this game program, the built-in lists went in whole, and the
+ * sound hooks, the sound heap and the random generators' detours are in. One "skips:" line; "SKIPS NOT COMPLETE"
+ * with what is missing when not -- never a silent zero. */
+bool     skips_check();
+bool     sound_hooks_ok(const char** what);        /* rb_sound.cpp: the mode asked for is the mode in use */
+bool     sndheap_ok(const char** what);            /* rb_sndheap.cpp */
+bool     rand_ok(const char** what);               /* rb_rand.cpp */
+/* T5_RB_CUT_AUDIT=1 (rb_cutaudit.cpp): on live frames, what each skipped function does to the random generators */
+void     cut_audit_install();
+bool     cut_audit_on();
+void     cut_audit_enter(uint32_t target, int list, ppu_context* ctx);   /* list: 0 cut, 1 cut2, 2 dcut, 3 sound */
+void     cut_audit_drain(ppu_context* ctx);   /* run the target's pending tail jump inside the audit */
+void     cut_audit_leave();
+void     cut_audit_gen(int gen, ppu_context* ctx);
+void     cut_audit_tls(bool priv, ppu_context* ctx);
+void     cut_audit_dump(bool force);
 void     icall_timing_start();
 void     icall_timing_stop(const char* tag);
 

@@ -38,7 +38,7 @@ static void check_keyread(bool eu)
         {0x3C6F00u, 0x3D7684u},                 // frame lock import
         {0x3C6F20u, 0x3D76A4u},                 // frame unlock import
     };
-    for (const auto& pair : pairs) CHECK(T5A(pair[0]) == pair[eu ? 1 : 0]);
+    for (const auto& pair : pairs) CHECK(t5game::addr(pair[0]) == pair[eu ? 1 : 0]);
 }
 
 static void write_elf(const char* name, uint64_t entry, size_t size)

@@ -8,13 +8,14 @@
 #include <string>
 #include <vector>
 
-// Like the real modules, initialize these before main and before hooks_ok(). Only EU Online
-// should reject the unmapped address. Its region override must also stay off for other games.
+// Like the real modules: constants at namespace scope (in the image, translated when they are read) and range lists
+// as function-local statics. Only EU Online should reject the unmapped address, and only when it is asked for. Its
+// region override must also stay off for other games.
 static constexpr uint32_t kMissing = 0x00010000;
-static const uint32_t kAddress = T5A(kMissing);
-static const uint32_t kRange = T5R(kMissing, 4);
-static const t5game::Range32 kRegion = { T5REG(kMissing, 4) };
-static const t5game::Range32 kOverride = { T5REG(0x1008E000, 0xB80) };
+static const t5game::Addr kAddress = T5K(kMissing);
+static const t5game::Addr kRange = T5KR(kMissing, 4);
+static const t5game::Range32& region_missing() { static const t5game::Range32 k = { T5REG(kMissing, 4) }; return k; }
+static const t5game::Range32& region_override() { static const t5game::Range32 k = { T5REG(0x1008E000, 0xB80) }; return k; }
 
 static int g_checks = 0, g_fail = 0;
 #define CHECK(c) do { g_checks++; if (!(c)) { g_fail++; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -41,8 +42,8 @@ int main(int argc, char** argv)
         printf("game %d %s hooks %s\n", (int)t5game::game(), t5game::game_name(), ok ? "on" : "off");
         CHECK(kAddress == kMissing);
         CHECK(kRange == kMissing);
-        CHECK(kRegion.addr == kMissing && kRegion.len == 4);
-        CHECK(kOverride.addr == 0x1008E000 && kOverride.len == 0xB80);
+        CHECK(region_missing().addr == kMissing && region_missing().len == 4);
+        CHECK(region_override().addr == 0x1008E000 && region_override().len == 0xB80);
         return g_fail ? 1 : 0;
     }
     const char* n = nullptr;

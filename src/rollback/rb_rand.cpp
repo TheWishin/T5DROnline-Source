@@ -83,9 +83,9 @@ extern "C" uint32_t t5_df_mode_next(void);
 namespace rb {
 
 namespace {
-const uint32_t kRand = T5A(0x369228u);        /* C library rand(): traced only */
-const uint32_t kTlsRand = T5A(0x3AFC3Cu);     /* the TLS generator */
-const uint32_t kSceneTask = T5A(0x10BD8u);    /* the scene task's update: menus, game mode, fight */
+const t5game::Addr kRand = T5K(0x369228u);        /* C library rand(): traced only */
+const t5game::Addr kTlsRand = T5K(0x3AFC3Cu);     /* the TLS generator */
+const t5game::Addr kSceneTask = T5K(0x10BD8u);    /* the scene task's update: menus, game mode, fight */
 constexpr uint32_t kTlsSeeded = 0x10094u, kTlsLast = 0x10098u, kTlsTable = 0x1009Cu;
 constexpr uint32_t kA = 0x19660Du, kC = 0x3C6EF35Fu;
 
@@ -235,7 +235,7 @@ void h_scene(ppu_context* ctx)
  * 0x100A0990 / 0x100A3B10 / 0x100A3B90 apart from ~1,000-2,000 frames into the
  * fight, no rollback near). The task now steps a private copy: the scene's
  * word is swapped out while it runs. */
-const uint32_t kSoundTask = T5A(0xA9140u), kSceneLcg = T5A(0x1008F0C4u);
+const t5game::Addr kSoundTask = T5K(0xA9140u), kSceneLcg = T5K(0x1008F0C4u);
 GuestFn o_sound_task = nullptr;
 uint32_t g_sound_lcg = 0;
 bool g_sound_lcg_init = false;
@@ -259,6 +259,7 @@ void h_tls_rand(ppu_context* ctx)
 {
     const bool priv = g_isolating && t_scene == 0 && ctx->thread_id == main_tid();
     if (g_trace) trace_tls(ctx, priv);
+    cut_audit_tls(priv, ctx);   /* T5_RB_CUT_AUDIT=1: a skipped function drew (rb_cutaudit.cpp); nothing otherwise */
     if (g_lcg_log)
         fprintf(g_lcg_log, "%u TLS %c t%llu s%d lr %08X %s\n", sim_frame(), priv ? 'P' : 'S', (unsigned long long)ctx->thread_id, t_scene,
                 (uint32_t)ctx->lr, guest_backtrace(10).c_str());
@@ -273,11 +274,11 @@ void h_tls_rand(ppu_context* ctx)
 /* T5_RAND_TRACE=4: every draw of the 48-bit-style LCG 0xE859C (state * 0xDEECE66D
  * + 0xB; the scene's generator at 0x1008F0D0 and any other state word), with
  * the frame, the state before and the caller chain (rb_lcg.log) */
-const uint32_t kLcg3 = T5A(0xE859Cu);
+const t5game::Addr kLcg3 = T5K(0xE859Cu);
 GuestFn o_lcg3 = nullptr;
 /* the actor each enclosing fight function was called for (r3), logged with a draw */
-const uint32_t kCtxFns[] = { T5A(0x15A40u), T5A(0x1958Cu), T5A(0x19944u), T5A(0xFD094u), T5A(0xEF688u), T5A(0x14618u), T5A(0xF4690u), T5A(0xF1A74u),
-                                 T5A(0xE9284u), T5A(0xDB2A4u), T5A(0xEF7BCu), T5A(0xF0594u), T5A(0x39964u), T5A(0x17768u) };
+const t5game::Addr kCtxFns[] = { T5K(0x15A40u), T5K(0x1958Cu), T5K(0x19944u), T5K(0xFD094u), T5K(0xEF688u), T5K(0x14618u), T5K(0xF4690u), T5K(0xF1A74u),
+                                 T5K(0xE9284u), T5K(0xDB2A4u), T5K(0xEF7BCu), T5K(0xF0594u), T5K(0x39964u), T5K(0x17768u) };
 constexpr int kCtxN = (int)(sizeof kCtxFns / sizeof kCtxFns[0]);
 GuestFn o_ctx[kCtxN];
 struct CtxE { uint32_t fn, r3; };
@@ -343,7 +344,7 @@ void rand_install()
     done = true;
     { const char* e = getenv("T5_TLS_RAND"); g_on = !(e && *e == '0'); }
     { const char* e = getenv("T5_RAND_TRACE"); g_trace = (e && *e >= '1' && *e <= '4') ? *e - '0' : 0; }
-    if (g_trace == 4) { note("LCG 0x%06X: draws traced (rb_lcg.log): %s", kLcg3, detour(kLcg3, h_lcg3, &o_lcg3) ? "yes" : "not detourable");
+    if (g_trace == 4) { note("LCG 0x%06X: draws traced (rb_lcg.log): %s", (uint32_t)kLcg3, detour(kLcg3, h_lcg3, &o_lcg3) ? "yes" : "not detourable");
                       g_lcg_log = fopen("rb_lcg.log", "w");
                       note("  0x17744 %d, 0xF1A28 %d", detour(T5A(0x17744u), h_res, &o_res), detour(T5A(0xF1A28u), h_react, &o_react));
                       install_ctx(std::make_integer_sequence<int, kCtxN>{}); g_trace = 0; }
@@ -355,7 +356,7 @@ void rand_install()
     const bool sound = g_isolating && detour(kSoundTask, h_sound_task, &o_sound_task);
     note("TLS random generator: %s; the scene's LCG 0x%08X: %s", g_isolating ? "the scene's own stream; effect and stage draws from private ones, one per call site (T5_TLS_RAND=0: shared)"
                                      : !g_on ? "shared (T5_TLS_RAND=0)" : "the detours could not be installed -- one shared stream (desyncs possible)",
-         kSceneLcg, sound ? "the ambient sound task steps its own copy" : "shared with the ambient sound task");
+         (uint32_t)kSceneLcg, sound ? "the ambient sound task steps its own copy" : "shared with the ambient sound task");
 }
 
 /* Netplay's sync points (frame 0 of a session, every scene barrier): the TLS
@@ -374,6 +375,67 @@ void tls_rand_reseed(uint32_t tls_base, uint32_t seed, bool streams)
 }
 
 uint64_t rand_private_draws() { return g_private_draws.load(); }
+
+/* ---- the private streams under a rollback ---- */
+namespace {
+struct StreamSnap {
+    uint32_t tag = 0;                        /* frame + 1 */
+    uint32_t seed = 0, used = 0, sound_lcg = 0;
+    bool sound_init = false;
+    uint64_t pending = 0;
+    Shuffle overflow;
+    Site sites[kSites];
+};
+constexpr uint32_t kStreamHist = 32;         /* boundaries kept: the rollback window is 8 frames, the early one a few more */
+StreamSnap* g_stream_hist = nullptr;
+int g_streams_on = -1;
+std::atomic<uint64_t> g_streams_restored{ 0 }, g_streams_missed{ 0 };
+bool streams_on()
+{
+    if (g_streams_on < 0) {
+        const char* e = getenv("T5_RB_RAND_STREAMS");
+        g_streams_on = !(e && *e == '0');
+        if (g_streams_on) g_stream_hist = new StreamSnap[kStreamHist];
+        note("private random streams: %s", g_streams_on ? "saved at every frame boundary and put back by a rollback"
+                                                       : "not rolled back (T5_RB_RAND_STREAMS=0)");
+    }
+    return g_streams_on != 0;
+}
+} // namespace
+
+void rand_streams_save(uint32_t f)
+{
+    if (!g_isolating || !streams_on()) return;
+    StreamSnap& s = g_stream_hist[f % kStreamHist];
+    s.tag = f + 1;
+    s.seed = g_site_seed; s.used = g_sites_used; s.sound_lcg = g_sound_lcg; s.sound_init = g_sound_lcg_init;
+    s.pending = g_site_reseed.load(std::memory_order_relaxed);
+    s.overflow = g_overflow;
+    memcpy(s.sites, g_sites, sizeof g_sites);
+}
+
+void rand_streams_restore(uint32_t f)
+{
+    if (!g_isolating || !streams_on()) return;
+    const StreamSnap& s = g_stream_hist[f % kStreamHist];
+    if (s.tag != f + 1) {                    /* older than the history: the streams run on, as before 1.2.8 */
+        if (g_streams_missed.fetch_add(1, std::memory_order_relaxed) < 3) note("private random streams: no copy of boundary %u -- not put back", f);
+        return;
+    }
+    if (g_site_reseed.load(std::memory_order_relaxed)) return;   /* a sync point's seed waits: the next draw starts every stream over anyway */
+    g_site_seed = s.seed; g_sites_used = s.used; g_sound_lcg = s.sound_lcg; g_sound_lcg_init = s.sound_init;
+    g_site_reseed.store(s.pending, std::memory_order_relaxed);
+    g_overflow = s.overflow;
+    memcpy(g_sites, s.sites, sizeof g_sites);
+    g_streams_restored.fetch_add(1, std::memory_order_relaxed);
+}
+
+bool rand_ok(const char** what)
+{
+    if (!g_on || g_isolating) return true;   /* T5_TLS_RAND=0 is a choice, not a fault */
+    *what = "random generators (the scene task / TLS generator detours are not installed: one shared stream)";
+    return false;
+}
 
 bool rand_capture(std::vector<uint8_t>* out)
 {

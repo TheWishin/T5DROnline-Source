@@ -17,11 +17,11 @@
 
 #include "../../src/netplay/match_score.h"
 
-/* These are the exact namespace-scope aliases used by both real readers.
- * T5A makes the header values dynamic: copying an inline variable here used
- * to freeze zero before that variable's initialization in the native build. */
-static const uint32_t kReaderWinsP1 = np::MatchScore::round_wins_p1();
-static const uint32_t kReaderWinsP2 = np::MatchScore::round_wins_p2();
+/* These are the exact namespace-scope aliases used by both real readers: references to the header's constants,
+ * which are in the image (t5_addr.h "addresses as constants"). The first version copied a value a static constructor
+ * filled in and froze zero when its own turn came first. */
+static const t5game::Addr& kReaderWinsP1 = np::MatchScore::kRoundWinsP1;
+static const t5game::Addr& kReaderWinsP2 = np::MatchScore::kRoundWinsP2;
 
 static int g_checks = 0;
 #define CHECK(c) do { g_checks++; if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); exit(1); } } while (0)

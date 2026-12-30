@@ -78,10 +78,10 @@ class Wiring(unittest.TestCase):
         order = [tail.index(s) for s in ("copy_out(g_priv);", "copy_in(g_post);", "memcpy(vm_base + sp - kStackBelow, g_stack.data()",
                                          "*ctx = out;")]
         self.assertEqual(order, sorted(order))
-        # the only stores into guest memory: the range copies, the stack copy and the two developer tools
+        # the only stores into guest memory: wr32 and its body, the range copies, the stack copy, and the two developer tools
         # (the check's put-back of a leaked word, the recorded screen positions of the reference playback)
         stores = re.findall(r"memcpy\(vm_base \+[^;]*;|wr32\([^;]*;", self.src)
-        self.assertEqual(len(stores), 5, stores)
+        self.assertEqual(len(stores), 6, stores)
 
     def test_matrix_reaches_the_renderer_only_for_shown_frames(self):
         self.assertIn("if (!resim) rsx_live_draw_set_arcade43(1, g_matrix);", self.src)

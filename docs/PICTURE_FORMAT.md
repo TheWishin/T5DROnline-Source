@@ -50,18 +50,18 @@ showed the whole 16:9 picture. The game log says once which format is used:
 
 Windows only: the macOS (Metal) present keeps its own letterbox.
 
-## Arcade 4:3 (1.2.8, ps3recomp patch 0134)
+## Arcade 4:3 (1.2.8, ps3recomp patches 0133 and 0134)
 
 `PS3_PICTURE=arcade` shows the middle 4:3 of the game's 16:9 picture, as `4:3` does, and lays the game's 2D out
 for that 4:3 picture. The game keeps simulating and drawing its 16:9 screen: no guest byte, no command and no
 timing changes, so it plays online against every other picture format, records and plays replays and works for
-spectators like any other format. Three parts make the arcade picture; this patch is the second and third:
+spectators like any other format. Three parts make the arcade picture:
 
-1. the 3D view: the game's own 4:3 camera, zoomed (patch 0133, its own section). Until that is merged the
-   3D picture is the 16:9 camera's, cut to its middle 4:3.
-2. the HUD and every other 2D draw, placed for the 4:3 picture (`libs/video/rsx_hud43.h`, the layout alone,
+1. the 3D view: the game's own 4:3 camera, enlarged by 1.084 (patch 0133, `src/netplay/arcade43.cpp`; its own
+   section below).
+2. the HUD and every other 2D draw, placed for the 4:3 picture (patch 0134, `libs/video/rsx_hud43.h`, the layout alone,
    plain C; `ld_h43_*` in `rsx_live_draw.c`).
-3. the sides of a wider screen (`ld_sides_*`).
+3. the sides of a wider screen (patch 0134, `ld_sides_*`).
 
 ### How the 2D is placed
 
@@ -82,6 +82,7 @@ right-hand quad gets the left-hand rule mirrored about x = 640. First match wins
 | rank plate | texture 192 x 96 | `sx 0.8889, tx 127.49, ty -9.70` |
 | texts above the bars (STAGE and time, FREE PLAY, PRESS START, PRACTICE, CHAMPION / CHALLENGER) | bottom edge <= y 46 while bars are up | `sx 0.8889, tx 136.00, ty -11.90` |
 | PLAYER DATA panel and its text (wins, losses, rate) | texture 868 x 108 below y 500; text on it | `sx 0.8889, tx 130.40`: where the game's own 4:3 mode puts it |
+| WIN: n and its number | texture 200 x 60 at y 585..650, and small quads beside it | `sx 0.8889, tx 178.50`: where the game's own 4:3 mode puts it |
 | everything else: ROUND n, READY, FIGHT, K.O., DOUBLE K.O., TIME UP, PERFECT, GREAT, YOU WIN / LOSE, combo and counter texts, damage and command displays of Practice, the pause menu, continue and game over, the versus screen's texts, the character select, the main menu and every sub-menu, the item shop and customisation, save messages, PRESS START over a movie | no rule above | scaled in x about the middle by the screen's factor ("fit"), y untouched |
 
 On the versus screen the name band, rank plate and letters move in x only (`ty 0`).
@@ -151,6 +152,46 @@ go to every game the launcher starts: offline, online, replays, watching. The la
 ### Results (2026-12-30, this PC, RTX 3090 and the 7950X's Radeon; other agents' games were running)
 
 RESULTS_PLACEHOLDER
+
+## Arcade 4:3: the 3D view
+
+The game's 4:3 mode does not cut its 16:9 picture: its camera stands elsewhere (closer: minimum distance 4200 in
+place of 5000 / 5400, other limits), so the background moves against the fighters. The arcade picture is that camera's,
+enlarged by 1.084. The simulation reads the camera (the fighters' screen x decides who counts as left), so the
+game's own camera must stay the 16:9 one on every PC. With `PS3_PICTURE=arcade` there are therefore two cameras:
+
+- **The game's**, untouched: camera logic `0x81D34` and apply `0x8220C` (the body of `0x821E8`).
+- **A private one** (`src/netplay/arcade43.cpp`). After each of the two functions ran for the game, the hook runs it
+  a second time: it puts the private camera's memory in place (`kRanges`: every byte the two functions write), with
+  what the 4:3 mode has differently (minimum distance, aspect 4/3, the screen's shape factor) and the random
+  generator as the game's pass found it, keeps the result, and puts back byte for byte what the game's own pass had
+  left -- the ranges, the stack and the registers. Both functions only read and write guest memory (no system call,
+  no call through a pointer). A word the fight wrote since the last pass (a cut, a new scene) takes the game's value, so
+  a cut is a cut for the private camera too and has no old smoothing.
+- **Rollback**: the private memory is kept per frame counter; a re-simulated frame goes on from the frame before it,
+  never from one that was thrown away, and hands nothing to the renderer.
+
+The renderer (patch 0133) gets one matrix per shown frame, `inverse(P169) * inverse(V169) * V43 * P43 * placement`, and
+multiplies the clip position of every draw into the 3D target (the colour target larger than the screen) with it: exact
+for every point of the world, whatever the vertex program does. Not touched: positions with `w == 1` (filters, fades,
+glow put back), the shadow map, the glow buffers. The 3D copy is cut to the middle 4:3. The 3D target keeps its
+resolution, so the picture is sharp at every internal resolution. A frame in which the fight's camera did not run
+(menus, select screen, movies) gets the plain 4:3 scale.
+
+**What differs from the game's own 4:3 mode.** What the game places with its camera outside these two functions
+follows the 16:9 camera: the far background ring of the open stages (distant hills and sky) stands a little to the side,
+and flat effects (sparks, dust, blood-red hit flashes) are turned to the 16:9 camera (the two directions differ by less
+than a degree). Objects the game leaves out because its 16:9 camera does not see them stay out; the 4:3 view lies inside
+the 16:9 one except above and below in some close shots; no gap was seen in the pictures looked at. The private camera
+is for the US program (`t5game::us_only`): the European copy shows the 16:9 camera's picture scaled into the 4:3 frame,
+with the same HUD and sides.
+
+Developer switches: `T5_ARCADE43_CHECK=1` (after every private pass compare TLS, stack, data and bss with what the
+game's pass left), `T5_ARCADE43_HASHLOG=file` (a hash of every 4 KB per frame, to compare two runs),
+`T5_ARCADE43_CAMLOG=file`, `T5_ARCADE43_TRACE=1`, `T5_ARCADE43_CAMERA=0` (without the private camera),
+`RSX_ARCADE43_TRACE=1`.
+
+RESULTS3D_PLACEHOLDER
 
 ## The game's own 4:3 mode ("True 4:3" until 1.2.7)
 

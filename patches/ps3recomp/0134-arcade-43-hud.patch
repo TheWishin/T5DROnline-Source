@@ -1,9 +1,9 @@
 diff --git a/libs/video/rsx_hud43.h b/libs/video/rsx_hud43.h
 new file mode 100644
-index 0000000..83565eb
+index 0000000..435db34
 --- /dev/null
 +++ b/libs/video/rsx_hud43.h
-@@ -0,0 +1,332 @@
+@@ -0,0 +1,341 @@
 +/* rsx_hud43.h -- "Arcade 4:3" (patch 0134): where the game's 2D draws go when the middle 4:3 of its 16:9
 + * picture is shown (PS3_PICTURE=arcade).
 + *
@@ -54,13 +54,13 @@ index 0000000..83565eb
 +
 +enum {
 +    H43_LEAVE = 0, H43_FIT, H43_BAR, H43_TIMER, H43_MARK, H43_NAMEPLATE, H43_RANK, H43_NAMETEXT, H43_LABEL,
-+    H43_PANEL, H43_PANELTEXT, H43_RULES
++    H43_PANEL, H43_PANELTEXT, H43_WIN, H43_RULES
 +};
 +
 +static inline const char* h43_rule_name(int r)
 +{
 +    static const char* const n[H43_RULES] = { "leave", "fit", "bar", "timer", "mark", "nameplate", "rank",
-+                                              "nametext", "label", "panel", "paneltext" };
++                                              "nametext", "label", "panel", "paneltext", "win" };
 +    return r >= 0 && r < H43_RULES ? n[r] : "?";
 +}
 +
@@ -85,6 +85,7 @@ index 0000000..83565eb
 +    int hold;             /* frames a fight is still assumed */
 +    int cells, sel_hold;  /* grid cells drawn this frame; frames the select is still assumed */
 +    int bars, panels;     /* this frame already showed a life bar / a PLAYER DATA panel */
++    int wins, was_wins;   /* "WIN: n" was drawn this frame / in a frame just before (frames left) */
 +    int was_bars, was_panels;   /* ... or a frame just before did: frames left (a text may outlast its panel) */
 +    int n_bands, n_was;   /* the name bands of this frame and of the one before: a letter on one is a name */
 +    struct { float x0, y0, x1, y1, ty; } band[4], was[4];
@@ -109,6 +110,7 @@ index 0000000..83565eb
 +    s->hint = hint; s->hold = 0; s->cells = s->sel_hold = 0;
 +    s->ext = 0.0f; s->ext_x0 = s->ext_x1 = 0.0f; s->ext_tw = s->ext_th = 0; s->ext_whole = 0;
 +    s->bars = s->panels = 0; s->was_bars = s->was_panels = 0; s->n_bands = s->n_was = 0;
++    s->wins = s->was_wins = 0;
 +}
 +
 +/* The fit a screen needs whose 2D reaches `ext` from the middle. */
@@ -164,7 +166,8 @@ index 0000000..83565eb
 +    /* half a second: while a panel fades its text is still drawn */
 +    s->was_bars = s->bars ? 30 : s->was_bars > 0 ? s->was_bars - 1 : 0;
 +    s->was_panels = s->panels ? 30 : s->was_panels > 0 ? s->was_panels - 1 : 0;
-+    s->bars = s->panels = 0;
++    s->was_wins = s->wins ? 2 : s->was_wins > 0 ? s->was_wins - 1 : 0;
++    s->bars = s->panels = s->wins = 0;
 +    s->n_was = s->n_bands; s->n_bands = 0;
 +    for (int i = 0; i < s->n_was; i++) s->was[i] = s->band[i];
 +    return s->fit != old || s->scene != old_scene;
@@ -193,6 +196,7 @@ index 0000000..83565eb
 +static const h43_aff H43_A_NAMETEXT  = { 0.8889f, 124.04f, 1.0f,     -1.60f };
 +static const h43_aff H43_A_LABEL     = { 0.8889f, 136.00f, 1.0f,    -11.90f };  /* texts above the bar */
 +static const h43_aff H43_A_PANEL     = { 0.8889f, 130.40f, 1.0f,      0.00f };  /* as the game's own 4:3 */
++static const h43_aff H43_A_WIN       = { 0.8889f, 178.50f, 1.0f,      0.00f };  /* "WIN: n", as the game's own 4:3 */
 +
 +/* -> the rule (H43_LEAVE: draw it where it is); *a is the place. Counts what the fit has to hold. */
 +static inline int h43_place(h43_state* s, const h43_quad* q, h43_aff* a)
@@ -242,6 +246,10 @@ index 0000000..83565eb
 +                s->band[s->n_bands++].ty = cy < 140.0f ? H43_A_NAMETEXT.ty : 0.0f;
 +            }
 +        }
++        else if (side && q->y0 >= 585.0f && q->y1 <= 650.0f && q->tw == 200 && q->th == 60) { rule = H43_WIN; s->wins = 1; }
++        else if ((s->wins || s->was_wins) && side && q->y0 >= 585.0f && q->y1 <= 650.0f && w <= 70.0f &&
++                 (right ? q->x0 >= 940.0f : q->x1 <= 340.0f))
++            rule = H43_WIN;                                               /* its number */
 +        else if (q->tw == 192 && q->th == 96 && side) { rule = H43_RANK; ty = cy < 200.0f ? H43_A_RANK.ty : 0.0f; }
 +        else if (s->bars && side && q->y0 >= 38.0f && q->y1 <= 90.0f && h >= 20.0f && !letter)
 +            rule = H43_BAR;                                               /* anything else drawn on a bar */
@@ -272,6 +280,7 @@ index 0000000..83565eb
 +    case H43_LABEL:     *a = H43_A_LABEL; break;
 +    case H43_PANEL:
 +    case H43_PANELTEXT: *a = H43_A_PANEL; break;
++    case H43_WIN:       *a = H43_A_WIN; break;
 +    default: {
 +        /* what the fit has to hold: not big art (full height, or wider than the shown part), which may
 +         * reach past the edges as it does in the game's own 4:3 mode, not the sparks that fly over menus,

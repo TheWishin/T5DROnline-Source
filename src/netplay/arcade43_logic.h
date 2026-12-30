@@ -16,6 +16,7 @@
  */
 #pragma once
 #include <math.h>
+#include <cmath>
 #include <stdint.h>
 #include <string.h>
 
@@ -63,7 +64,7 @@ inline bool inverse(const M4& a, M4* out)
     double w[4][8];
     for (int i = 0; i < 4; i++)
         for (int j = 0; j < 4; j++) {
-            if (!isfinite(a.m[i * 4 + j])) return false;
+            if (!std::isfinite(a.m[i * 4 + j])) return false;
             w[i][j] = a.m[i * 4 + j]; w[i][j + 4] = (i == j) ? 1.0 : 0.0;
         }
     for (int c = 0; c < 4; c++) {
@@ -142,7 +143,7 @@ inline bool clip_matrix(const M4& v16, const M4& p16, const M4& v43, const M4& p
     if (inverse(v16, &vi) && inverse(p16, &pi)) {
         const M4 r = mul(mul(mul(pi, mul(vi, v43)), p43), placement(zoom));
         ok = true;
-        for (int i = 0; i < 16; i++) if (!isfinite(r.m[i]) || fabs(r.m[i]) > 1e12) ok = false;
+        for (int i = 0; i < 16; i++) if (!std::isfinite(r.m[i]) || fabs(r.m[i]) > 1e12) ok = false;
         if (ok) c = r;
     }
     for (int i = 0; i < 16; i++) out[i] = (float)c.m[i];

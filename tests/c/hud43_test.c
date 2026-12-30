@@ -136,6 +136,18 @@ static void fight_hud(void)
     CHECK(h43_place(&s, &q, &b) == H43_PANELTEXT, "panel text without its panel");
     CHECK(px(&b, 1196.7f) < 960.0f, "its last letter is in the picture: %.1f", px(&b, 1196.7f));
 
+    /* "WIN: n": as the game's own 4:3 (110..234 of 960), its number with it, the right side mirrored; a small
+     * quad at that height without a WIN text is no number of it */
+    q = Q(205.0f, 598.0f, 248.0f, 636.0f, 64, 60);
+    CHECK(h43_place(&s, &q, &a) == H43_FIT, "a small quad without a WIN text");
+    q = Q(98.0f, 596.0f, 231.3f, 636.0f, 200, 60);
+    CHECK(h43_place(&s, &q, &a) == H43_WIN && near(px(&a, 98.0f), 107.0f, 5.0f), "WIN x %.1f", px(&a, 98.0f));
+    q = Q(205.0f, 598.0f, 248.0f, 636.0f, 64, 60);
+    CHECK(h43_place(&s, &q, &a) == H43_WIN && near(px(&a, 248.0f), 236.0f, 5.0f), "its number %.1f", px(&a, 248.0f));
+    q = Q(1048.7f, 596.0f, 1182.0f, 636.0f, 200, 60);
+    CHECK(h43_place(&s, &q, &a) == H43_WIN && near(px(&a, 1182.0f), 960.0f - 107.0f, 5.0f), "WIN on the right");
+    h43_frame_end(&s); h43_frame_end(&s); h43_frame_end(&s);
+
     /* big texts in the middle: the width the game's own 4:3 mode gives them (8/9), the height kept */
     q = Q(437.4f, 246.8f, 704.0f, 305.4f, 400, 88);
     CHECK(h43_place(&s, &q, &a) == H43_FIT, "ROUND rule");

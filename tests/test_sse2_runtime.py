@@ -279,6 +279,9 @@ class Launcher(unittest.TestCase):
         with mock.patch.object(core.build_game, "prebuilt_host_sse2", return_value=True),                 mock.patch.object(core, "this_pc_runtime", return_value="sse2"),                 mock.patch.object(core, "game_exe", return_value=__file__),                 mock.patch.object(core.build_game, "sha1", return_value="abc"),                 mock.patch.dict(core.build_game.PROGRAMS, {"abc": {"title_id": "NPUB30009", "version": "01.00"}}),                 mock.patch.object(core.build_game, "code_id", return_value="cid"):
             os.makedirs(os.path.join(self.tmp, "game"))
             open(os.path.join(self.tmp, "game", "EBOOT.elf"), "wb").close()
+            st = core.game_state(self.tmp)                  # no stamp: the first build was stopped on the way
+            self.assertTrue(st["needs_rebuild"])
+            self.assertIn("The last build was not finished", st["text"])
             self.stamp(code_id="cid", runtime="sse41")
             st = core.game_state(self.tmp)
             self.assertTrue(st["needs_rebuild"])

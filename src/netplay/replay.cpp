@@ -238,13 +238,13 @@ struct Reader {
     bool bytes(uint8_t* out, size_t len) { if (i + len > n) { bad = true; return false; } memcpy(out, p + i, len); i += len; return true; }
 };
 
-/* the playback's fight lines (df_fight.cpp): characters 0..35, stage -1 (random) or a stage id 0..34
+/* the playback's fight lines (df_fight.cpp): characters 0..35, stage -1 (random) or a stage id: 0..34 or 37
  * written into the game as it is -- anything else would hang or break the playback (a file, or a live
  * stream from another player's launcher) */
 bool match_ok(const Match& m)
 {
     return m.ft.chr[0] >= 0 && m.ft.chr[0] <= 35 && m.ft.chr[1] >= 0 && m.ft.chr[1] <= 35 && m.ft.stage >= -1 &&
-           m.ft.stage <= 34;
+           (m.ft.stage <= 34 || m.ft.stage == 37);   /* 37: Inferno; 35 and 36 are no stages */
 }
 
 /* The playback indexes the two players by the slot and fills the input ring up to the delay

@@ -999,7 +999,8 @@ class GameCodeTest(unittest.TestCase):
                  "broken header (input delay)": dict(delay=31),
                  "broken header (input delay) ": dict(rb_delay=200),
                  "broken match table": dict(matches=[dict(good[0], p2=36)]),
-                 "broken match table ": dict(matches=[dict(good[0], stage=35)])}
+                 "broken match table ": dict(matches=[dict(good[0], stage=35)]),
+                 "broken match table  ": dict(matches=[dict(good[0], stage=38)])}
         for why, kw in cases.items():
             p = os.path.join(self.tmp, "hdr" + replays.EXT)
             make_file(p, ins, kw.pop("matches", good), **kw)
@@ -1012,6 +1013,10 @@ class GameCodeTest(unittest.TestCase):
         code, out = self.run_exe("read", p)
         self.assertEqual(code, 0, out)
         self.assertIn("SLOT 1 DELAY 30", out)
+        # Inferno (37) is a stage of the game like 0..34
+        make_file(p, ins, [dict(good[0], stage=37)])
+        code, out = self.run_exe("read", p)
+        self.assertEqual(code, 0, out)
 
     def test_a_slower_load_renumbers_the_frames(self):
         """A sync point this game reaches later than the recording continues at its own frame; the recorded

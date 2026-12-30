@@ -1,6 +1,6 @@
 # T5DR 1.2.0 remaining-list working-tree report
 
-This is the `codex/rest` branch-scope report, carried into the integrated tree.
+This is the `rest` branch-scope report, carried into the integrated tree.
 The current integration sequence, combined acceptance checklist and agents for
 this run are recorded in [INTEGRATION_1.2.0.md](INTEGRATION_1.2.0.md).
 
@@ -8,7 +8,7 @@ Changes are left in this clone for maintainer review. No build, test program,
 launcher, game, diagnostic capture, server or network request was run. Git was
 used for inspection only; nothing was committed, pushed, merged or released.
 No addresses or missing game ABI fields were invented. This branch did not
-change private chat; the later `codex/waiting` integration has its own review.
+change private chat; the later `waiting` integration has its own review.
 
 "Done" below means implemented or documented in this working tree, **not proven
 in a build or game**. Confidence describes source inspection. Every added test
@@ -46,7 +46,7 @@ Integration renumbered the branch's patches to **0104 low-end** and
 Items using existing runtime sources or already-present behavior needed no
 additional patch number. Patch application and a real build remain unchecked.
 
-The original `codex/rest` implementation used twelve sub-agents with separate
+The original `rest` implementation used twelve sub-agents with separate
 file ownership; these names describe that branch's work, not this integration run:
 `screen_side`, `compat_lobby`, `shader_warmup`, `rollback_feel`, `crt_picture`,
 `low_end`, `gpu_warning`, `macro_hint`, `practice`, `moonlit`, `catalogs_tests`

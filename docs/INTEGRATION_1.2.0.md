@@ -20,10 +20,10 @@ Edits landed in branch **name order**, with shared files released between stages
 
 | Order | Branch | Inspected revision | Disposition |
 | --- | --- | --- | --- |
-| 1 | `codex/practice-tip` | `9c36d2ac2027ac688076696a068b0d18444cdfdf` | Shadow advantage logic/reader, opt-in offline comparison, synthetic regressions and training evidence/limits. |
-| 2 | `codex/rest` | `c29a44bcfb093e522ba72d82de39de5668f8e4d1` | Three-way screen side, hidden background warmup, controls guidance, GPU advisory, explicit compatibility groups, frozen initial jitter delay, experimental SIMD and request audits. |
-| 3 | `codex/waiting` | `1c890a90f51675d7e3a8cbcd57e80d3dd6d4d061` | Private chat/reporting, START/device-loss diagnostics, conservative address mapping and EU review tooling/docs. |
-| 4 | `codex/discord3` | `e1798f9536eed7e5c6ae4c2fe37e2f89016bd85c` | Reconciled reset-chord suppression, reflected-copy/HUD screen-side fixes and picture-format investigation with the integrated rules and diagnostics. Compatibility and real-pair gates remain below. |
+| 1 | `practice-tip` | `9c36d2ac2027ac688076696a068b0d18444cdfdf` | Shadow advantage logic/reader, opt-in offline comparison, synthetic regressions and training evidence/limits. |
+| 2 | `rest` | `c29a44bcfb093e522ba72d82de39de5668f8e4d1` | Three-way screen side, hidden background warmup, controls guidance, GPU advisory, explicit compatibility groups, frozen initial jitter delay, experimental SIMD and request audits. |
+| 3 | `waiting` | `1c890a90f51675d7e3a8cbcd57e80d3dd6d4d061` | Private chat/reporting, START/device-loss diagnostics, conservative address mapping and EU review tooling/docs. |
+| 4 | `discord3` | `e1798f9536eed7e5c6ae4c2fe37e2f89016bd85c` | Reconciled reset-chord suppression, reflected-copy/HUD screen-side fixes and picture-format investigation with the integrated rules and diagnostics. Compatibility and real-pair gates remain below. |
 
 No branch was merged or applied wholesale over the integrated files. Additive changes were reconciled
 with the existing behavior; new files were copied only after their diffs were read.

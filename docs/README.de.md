@@ -732,7 +732,6 @@ Online-Spiel wird unsere eigene Lobby benutzen.
   (Apache-2.0 mit LLVM-Ausnahme). Die Lizenztexte liegen in `LICENSES\`.
 - Das Spiel selbst ist das Werk von Bandai Namco und dem ursprünglichen
   Tekken-Team.
-- Entwickelt mit Hilfe von Claude (Anthropic), einem KI-Assistenten.
 
 ## Rechtliches
 

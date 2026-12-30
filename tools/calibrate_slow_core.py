@@ -110,7 +110,7 @@ class TimingSlots:
                     with handle as f:
                         st = os.fstat(f.fileno())
                         self.incomplete[lock] = (st.st_dev, st.st_ino)
-                        f.write('Codex-perf122-calibration pid=%d token=%s %s %s\n' %
+                        f.write('perf122-calibration pid=%d token=%s %s %s\n' %
                                 (os.getpid(), self.token,
                                  datetime.datetime.now(datetime.timezone.utc).isoformat(), self.label))
                     self.incomplete.pop(lock, None)

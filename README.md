@@ -699,7 +699,6 @@ will use our own lobby.
 - The release zip also carries Python (PSF license) and LLVM clang-cl / lld-link
   (Apache-2.0 with LLVM exception). Their license texts are in `LICENSES\`.
 - The game itself is the work of Bandai Namco and the original Tekken team.
-- Developed with the help of Claude (Anthropic), an AI assistant.
 
 ## Legal
 

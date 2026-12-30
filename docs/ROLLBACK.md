@@ -2696,7 +2696,10 @@ All of those draws come from *private* streams: since the TLS generator was foun
 draw on the main thread outside the scene task takes its number from a host-side stream of its call site, so
 effects cannot move the scene's sequence. That is why skipping the emitter never showed in the state hash here.
 It is also why it was not safe: with the streams shared (`T5_TLS_RAND=0`, or the test mode `T5_RB_MODE=test`,
-which does not install them) the skipped draws are the scene's.
+which does not install them) the skipped draws are the scene's. Shown on one scripted fight (stage 20, 6,600
+frames, forced 4-frame rollbacks every 30 frames, `T5_TLS_RAND=0`), every frame's state hash against the run
+without rollbacks: old lists 5,810 of 6,600 frames different, the old direct-call list alone 5,789 of 6,599, the new
+lists 0 of 6,599. His replay was right about the cause.
 
 What 1.2.8 does:
 
@@ -2730,4 +2733,76 @@ Jin against Kazuya), the last 4 re-simulated frames whole, so that what a frame 
 * the rest is what the renderer keeps from one drawn frame to the next: the draw nodes of the two display lists
   (`0x43D00000`, `0x43EA0000`), the constants of the three frame buffers (`0x42C3C000`, `0x4313C000`, `0x4363C000`)
   and the last matrices of objects that were off the screen in the whole frames. Every live frame writes what it
-  draws; frame-exact pictures below.
+  draws.
+
+### Eye and ear
+
+* Pictures at the same 103 frames of a whole fight on stage 30 (three rounds, knock-outs and round changes among
+  them), seven runs: two without rollbacks, two with a forced 4-frame and one with a forced 8-frame rollback every 30
+  frames, two with 4-frame rollbacks and the skips off. Fighters, stage, shadows, bars and hit sparks are the same in
+  all of them; what differs (19 of the 103 pictures) is the crack in the floor after a fall: some runs draw it at a
+  frame and others do not. **Open, and not from the skips:** the two runs without rollbacks differ in it, and the
+  4-frame runs with the skips on and off miss the same crack for 230 frames.
+* Health bars (`tools/hp_bar_check.py`'s measurement, a pair at RTT 120 +-20 ms against one at RTT 0): 0 of 1,182
+  frames differ.
+* Sounds (`T5_RB_SNDTRACE=1`, `tools/rollback_sound_compare.py`, stage 20, 6,600 frames, 207 forced 4-frame or 309
+  forced 8-frame rollbacks): with the skips on and off every sound starts at the same frame, none twice, all 385
+  sound effects of the run without rollbacks. **Open, and not from the skips:** of its 179 voices and hit sounds on a
+  fighter's channel 4 (4-frame) and 20 (8-frame) never start in either kind of run, with the old lists too.
+* The frame data of the training overlay (`T5_TRAINING_LOG`, 2,582 lines) is the same file in all of those runs.
+
+### Measured: released 1.2.6 against 1.2.8
+
+One scripted fight (Kuma against Panda, stage 30, 1080p), a forced rollback every 30 frames (243 per run), both programs
+started together on equal halves of one processor die (all: no limit); Ryzen 9 7950X, RTX 3090, a shared PC. Times in
+ms, median / worst. "Frame after" is the displayed frame the rollback happened in. All 30 runs ended with the same
+result hash.
+
+| logical processors | frames back | rollback 1.2.6 | rollback 1.2.8 | frame after 1.2.6 | frame after 1.2.8 | fps 1.2.6 | fps 1.2.8 |
+|---|---|---|---|---|---|---|---|
+| all 32 | 1 | 3.22 / 4.8 | 1.77 / 2.9 | 19.5 / 23.4 | 18.4 / 21.0 | 59.0 | 59.0 |
+| all 32 | 4 | 11.05 / 17.0 | 5.05 / 8.0 | 27.9 / 34.0 | 21.6 / 26.3 | 59.0 | 59.1 |
+| all 32 | 8 | 20.17 / 27.2 | 8.55 / 14.1 | 36.8 / 44.1 | 24.9 / 31.3 | 57.9 | 58.9 |
+| 8 | 1 | 2.94 / 4.6 | 1.73 / 3.0 | 19.5 / 23.5 | 18.2 / 21.3 | 59.1 | 59.2 |
+| 8 | 4 | 9.10 / 15.3 | 4.26 / 7.0 | 26.1 / 32.2 | 20.8 / 27.4 | 59.1 | 59.1 |
+| 8 | 8 | 17.86 / 26.4 | 7.65 / 11.6 | 34.9 / 42.8 | 24.0 / 28.6 | 58.4 | 59.2 |
+| 8, swapped | 1 | 2.87 / 4.2 | 1.81 / 2.8 | 19.2 / 22.8 | 18.2 / 22.3 | 59.2 | 59.1 |
+| 8, swapped | 4 | 9.61 / 19.2 | 5.05 / 9.2 | 26.3 / 34.6 | 21.2 / 29.6 | 59.0 | 59.0 |
+| 8, swapped | 8 | 17.07 / 26.1 | 7.63 / 12.1 | 33.8 / 42.4 | 24.0 / 29.0 | 58.4 | 59.1 |
+| 4 | 1 | 3.11 / 6.3 | 1.57 / 2.3 | 19.7 / 24.5 | 18.1 / 20.5 | 59.1 | 59.2 |
+| 4 | 4 | 10.06 / 17.5 | 4.20 / 6.0 | 27.4 / 35.1 | 20.7 / 24.4 | 59.0 | 59.2 |
+| 4 | 8 | 25.97 / 41.6 | 8.50 / 16.0 | 42.7 / 57.8 | 24.8 / 32.8 | 56.9 | 59.1 |
+| 4, swapped | 1 | 2.82 / 4.2 | 1.67 / 2.6 | 19.6 / 23.1 | 18.2 / 21.8 | 59.1 | 59.1 |
+| 4, swapped | 4 | 10.70 / 16.4 | 4.80 / 8.7 | 28.0 / 35.9 | 21.3 / 27.7 | 59.1 | 59.2 |
+| 4, swapped | 8 | 20.94 / 32.8 | 8.69 / 14.2 | 37.9 / 48.4 | 25.0 / 30.8 | 57.9 | 59.1 |
+
+In a real pair (RTT 150 +-20 ms, 3 % loss, one match, both sides mashing) a rollback took 3.1 ms instead of 7.2, a
+re-simulated game frame 0.94 ms instead of 2.29.
+
+### Proof of sync
+
+Rollback pairs, both sides mashing, 3 % loss, other fighters and stages in every match, the final program:
+
+| pair | matches | frames compared | mismatching | result hashes |
+|---|---|---|---|---|
+| RTT 60 +-10 ms | 7 | 32,909 | 0 | equal |
+| RTT 150 +-20 ms | 7 | 38,014 | 0 | equal |
+| RTT 250 +-30 ms | 7 | 36,668 | 0 | equal |
+| RTT 150, one side with `T5_RB_CUT=none T5_RB_CUT2=none T5_RB_DCUT=none` | 4 | 19,481 | 0 | equal |
+| RTT 100, US against EU Online | 3 | 14,170 | 0 | equal |
+| RTT 100, 1.2.8 against the released 1.2.6 | 3 | 12,324 | 0 | equal |
+
+Kuma, Panda, Devil Jin, a Kuma mirror and stages 30, 20, 27 and 24 are among them. The same matrix ran before
+`0x1EC6FC` came out of the list (28 matches, 141,869 frames, 0).
+
+Replays, each played back from its start (hashes every 60 frames and the results): 20 files of the two matrices, 56
+matches, 9,916 hashes, and 2 files recorded by the released 1.2.6 (2 matches, 332 hashes): 0 different. A spectator
+who watched a two-match session live ended with the same hashes as the players.
+
+Rollback against lockstep on the same scripts cannot be compared frame by frame: the two start their first
+frame differently, and a script press lands one frame apart. A replay is that comparison: it feeds the confirmed
+inputs of a rollback match to a game that never rolls back, and compares the hashes.
+
+One thing seen once, in the first matrix, on the side with the skips *off*: the FIFO walker hit an unmapped jump and
+resynced (one stalled flip). The match stayed in sync. The likely reason, not proven: without the skips a re-simulated
+frame writes into the command ring; with them nearly nothing does.

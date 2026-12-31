@@ -2565,6 +2565,7 @@ def main():
     enable_dpi_awareness()
     if not a.screenshots:
         log_thread_errors()
+        core.linux_start()
     try:
         app = App(offscreen=bool(a.screenshots))
     except (Exception, SystemExit) as e:     # noqa: BLE001 -- no window to keep: launcher.log at least says why

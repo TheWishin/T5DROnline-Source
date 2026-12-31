@@ -8,8 +8,8 @@ English: [../README.md](../README.md)
 
 <!-- RELEASE LINE: the version and date in the next two lines change with every release, when it is tagged
 (docs/RELEASING.md "Cutting a release", step 2); the same lines are in README.md. -->
-**Release 1.2.8 (2026-12-30).** Windows
-`T5DR-Online-1.2.8.zip`. [Veröffentlichte Versionen](https://github.com/TheWishin/T5DROnline/releases)
+**Release 1.2.9 (2026-12-31).** Windows
+`T5DR-Online-1.2.9.zip`. [Veröffentlichte Versionen](https://github.com/TheWishin/T5DROnline/releases)
 
 **Community-Discord:** https://discord.gg/4DwDHAkk2x -- Fragen, Matches, Feedback.
 
@@ -48,12 +48,17 @@ und einer einfacheren Bauen-Seite. Der T5DR-Launcher funktioniert weiter, und
 beide können dieselbe T5DR-Installation benutzen. Online immer nur in einem
 Launcher zur selben Zeit. Community für beide: der OpenRecomp-FGC-Discord.
 
-## Stand (1.2.8)
+## Stand (1.2.9)
+
+Neu in 1.2.9: eine Startdatei und ein Download für Linux und das Steam Deck
+([docs/LINUX_STEAM_DECK.md](LINUX_STEAM_DECK.md), auf Englisch). Unter Windows ist
+es dasselbe Spiel wie in 1.2.8: kein neues Bauen, und beide Versionen spielen
+miteinander.
 
 Neu in 1.2.8: Springt das Spiel wegen der Verbindung ein paar Frames zurück,
 dauert das nur noch etwa halb so lang oder weniger. Online läuft es dadurch
 flüssiger. Das Bildformat **Arcade 4:3** sieht aus wie am Automaten, offline und
-online. Nach dem Update einmal **BUILD GAME** drücken.
+online. Wer von 1.2.7 oder älter kommt, drückt nach dem Update einmal **BUILD GAME**.
 
 Du kannst [zu zweit an einem PC spielen](#zwei-spieler-an-einem-pc), die
 Xbox-Vibration einstellen und im Arcade-Modus offline die alten Tekken-5-Stages
@@ -697,8 +702,12 @@ dafür mit einem späteren Update). Sonst nein: nur NPUB30009 Version 01.00. All
 **Woher bekomme ich das Spiel?** Aus deinem eigenen PlayStation-Network-Konto. Wir
 liefern weder Paket noch Lizenz und können nicht dabei helfen, sie zu beschaffen.
 
-**Läuft es unter Linux oder macOS?** Nein. Nur Windows führt einen rekompilierten
-Titel heute aus.
+**Läuft es unter Linux oder macOS?** Linux und Steam Deck: ja, ab 1.2.9, mit Proton.
+Lade die Datei, die auf `Linux-x64.tar.gz` endet, entpacke sie und starte
+`play-on-linux.sh`. Online spielst du auch gegen Windows-Spieler. Das ist neu, und
+mit einer echten Grafikkarte haben wir es noch nicht getestet:
+[docs/LINUX_STEAM_DECK.md](LINUX_STEAM_DECK.md). macOS auf Apple-Chips: offline, selbst
+gebaut (README.md, "Building on macOS").
 
 **Warum braucht das Bauen Internet?** Einmalig, um etwa 50 KB öffentliche
 Schlüsseldaten von github.com zu laden (siehe Danksagung).

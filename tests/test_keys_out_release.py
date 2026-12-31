@@ -433,7 +433,8 @@ class FindOnEveryPath(Tmp):
     def test_sign_stage_finish(self):
         out_dir = os.path.join(self.tmp, "out")
         stage = os.path.join(out_dir, "T5DR-Online-1.0.0")
-        n = fake_stage(stage)
+        n = fake_stage(stage) + 1
+        pr.add_linux_start(stage)               # the Linux download is made from the zip and needs it
         with contextlib.ExitStack() as st:
             self.source(st)
             st.enter_context(mock.patch.object(pr, "find_clang", lambda llvm: (None, None)))
@@ -447,6 +448,9 @@ class FindOnEveryPath(Tmp):
         # the folder (check_stage) and the zip (scan_zip): release.json is rewritten, the file count stays
         self.assertTrue(c.calls == 2 * n, "--sign-stage finish did not search the folder and the zip")
         self.assertTrue(os.path.isfile(os.path.join(out_dir, "T5DR-Online-1.0.0.zip")), "no zip written")
+        with open(os.path.join(out_dir, "SHA256SUMS"), encoding="utf-8") as f:
+            self.assertEqual([line.split()[1] for line in f],
+                             ["T5DR-Online-1.0.0.zip", "T5DR-Online-1.0.0-Linux-x64.tar.gz"])
 
 
 # --------------------------------------------------------------------------- the guard

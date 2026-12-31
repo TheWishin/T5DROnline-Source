@@ -1238,39 +1238,19 @@ From 1.1.5:
 
 ## Linux and Steam Deck (Wine, Proton)
 
-Linux is not supported, and we have no Linux PC to test on. Some players run
-the Windows release under Proton (Steam) or Wine anyway. The whole guide (set-up
-in Steam, which Proton, what to try, which log to send, a test checklist) is
-[docs/LINUX_STEAM_DECK.md](LINUX_STEAM_DECK.md). In short, this is what players
-found:
+From 1.2.9 the release has a start file for Linux: `play-on-linux.sh`. It finds Proton and starts the launcher. How to
+set it up, how to try another Proton, known problems and which log to send:
+[docs/LINUX_STEAM_DECK.md](LINUX_STEAM_DECK.md). In short:
 
-- **From 1.1.5 the launcher detects Wine** and starts the game with
-  `RSX_VERTEX_THREADS=0` and `PS3_LWM_FAST=0`. A player on GE-Proton 11-11
-  with an RX 9060 XT found what goes wrong without them: stages flash black,
-  stage geometry jumps for about a second, and the fighters' bodies are
-  drawn wrong. Your own value wins. For example, Settings -> "Advanced: extra
-  settings" -> `RSX_VERTEX_THREADS=2` turns the vertex workers back on to
-  compare. The first line of the game log (`native\logs\game-*.log`) and a
-  line in `launcher.log` show what was detected, for example
-  `[wine] Wine 10.0 Proton: GE-Proton10-11 on Linux 6.17 -- RSX_VERTEX_THREADS=0, PS3_LWM_FAST=0`.
-  Only the name of the Proton folder goes into the logs, not its path.
-- **Dark blue screen, sound plays** (GitHub #26, CachyOS): with the default
-  Proton-GE the game showed only a dark blue screen. With **proton-cachyos-slr**
-  it worked. If you see this, try another Proton build: in Steam, open the
-  game's **Properties -> Compatibility**, tick "Force the use of a specific
-  Steam Play compatibility tool" and pick proton-cachyos-slr (on CachyOS),
-  Proton Experimental or another GE-Proton release. **(untested)**: one
-  player's report. The dark blue is the empty game window: the game's
-  Direct3D 12 renderer did not start. Since 1.2.0 **Check my problem** finds
-  the reason in the game log (`[rsx] live-draw init FAILED`, `[pso-fail]`)
-  and suggests Microsoft's shader compiler:
-  `protontricks <the game's id> d3dcompiler_47` **(untested)**. The `[wine]`
-  line now also says which Direct3D 12 and which shader compiler the prefix
-  has.
-- A problem report (**Report a problem**) works there too; since 1.2.0 it is
-  saved on your Linux Desktop (not inside Proton's prefix), and the launcher
-  finds the package in your Linux Downloads. In an issue, say which Proton or
-  Wine build you used and which ones you tried.
+- **It does not start, or the picture is wrong** (dark blue window, but sound): try another Proton.
+  `bash play-on-linux.sh --list` shows what is there, `bash play-on-linux.sh --use NAME` takes it. One player got the dark
+  blue window with GE-Proton and played with proton-cachyos (GitHub #26). **Check my problem** reads the reason from
+  the game log.
+- **Stages flash black, fighters are drawn wrong**: the launcher starts the game with `RSX_VERTEX_THREADS=0` and
+  `PS3_LWM_FAST=0` under Wine (since 1.1.5), which cured this for the player who found it. Your own value in Settings ->
+  "Advanced: extra settings" wins.
+- **The launcher does not open**: `logs/linux-start.log` in the game's folder says how far it came.
+- **Report a problem** works there too and saves its file on your Linux Desktop.
 
 ## Low frame rate
 

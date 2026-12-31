@@ -1511,6 +1511,9 @@ def discover(ctx, note="", now=None):
         groups.append(Group("note", "What happened (what you wrote)", [Item("report.txt", text=note.strip())],
                             True, False))
     ll = [p for p in (ctx.launcher_log, (ctx.launcher_log or "") + ".1") if p and os.path.isfile(p)]
+    linux = os.path.join(ctx.root or "", "logs", "linux-start.log")     # play-on-linux.sh writes it
+    if ctx.root and os.path.isfile(linux):
+        ll.append(linux)
     if ll:
         groups.append(Group("launcher", "Launcher log", [Item(os.path.basename(p), p, limit=1 << 20) for p in ll]))
     games = _newest(os.path.join(out, "logs", "game-*.log"), ctx.game_logs)

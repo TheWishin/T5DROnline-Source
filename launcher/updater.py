@@ -144,7 +144,7 @@ def managed():
 # the .cmd starter of developer zips). These are swapped; everything else in the folder is kept.
 PROGRAM_ITEMS = ("T5DR Online.exe", "T5DR Online.cmd", "launcher", "lobby", "tools", "patches", "src",
                  "CMakeLists.txt", "docs", "CHANGELOG.md", "deps", "python", "toolchain", "runtime",
-                 "LICENSES", "README.txt", "release.json", "recomplauncher.json")
+                 "LICENSES", "README.txt", "release.json", "recomplauncher.json", "play-on-linux.sh")
 # The player's files: never in a release, never moved. A zip that has one at its top is refused.
 PROTECTED = ("native", "launcher.json", "launcher.log", "launcher.log.1", CACHE_FILE, ".update",
              "playtime.json", "playtime.json.bak", "playtime.json.bad",      # time played (playtime.py)
@@ -705,6 +705,37 @@ def stage_roots(root=ROOT):
     return out
 
 
+def _same_drive(root, folder, wine=None):
+    """Can a file move from the install into `folder` by its name alone, as the swap moves everything? Always so on
+    Windows, where nothing is asked. Under Wine it is tried with an empty file: Steam shows a program its folder as a
+    drive of its own ("Start in"), and then the folder beside it is on another one."""
+    if not (_under_wine() if wine is None else wine):
+        return True
+    name = ".probe-" + os.urandom(4).hex()
+    here, there = os.path.join(root, name), os.path.join(folder, name)
+    try:
+        with open(here, "x"):
+            pass
+        os.rename(here, there)
+        os.remove(there)
+        return True
+    except OSError:
+        for path in (here, there):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        return False
+
+
+def _under_wine():
+    try:
+        import ctypes
+        return hasattr(ctypes.WinDLL("ntdll"), "wine_get_version")
+    except (AttributeError, ImportError, OSError):
+        return False
+
+
 def _new_stage_root(root):
     for d in stage_roots(root):
         try:
@@ -717,6 +748,9 @@ def _new_stage_root(root):
             with open(os.path.join(d, ".probe"), "w") as f:
                 f.write("ok")
             os.remove(os.path.join(d, ".probe"))
+            if not _same_drive(root, d):
+                os.rmdir(d)
+                continue
             return d
         except OSError:
             continue

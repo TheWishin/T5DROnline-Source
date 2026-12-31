@@ -2711,6 +2711,59 @@ def wine_host_dirs():
     return [dirs[k] for k in ("DOWNLOAD", "DESKTOP", "DOCUMENTS") if k in dirs] + [home]
 
 
+LINUX_START = "play-on-linux.sh"      # beside "T5DR Online.exe": finds Proton and starts this launcher (tools/linux)
+
+
+def wine_fonts():
+    """Under Proton "Segoe UI" is drawn as Times New Roman. Arial is as wide; the message boxes and the game's window
+    use it from the next program start on (the launcher's own pages: lobby/t5lobby/theme.py)."""
+    import winreg
+    names = ("Segoe UI", "Segoe UI Semibold", "Segoe UI Light", "Segoe UI Semilight")
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Wine\Fonts\Replacements", 0, winreg.KEY_ALL_ACCESS) as key:
+        for name in names:
+            try:
+                now = winreg.QueryValueEx(key, name)[0]
+            except OSError:
+                now = ""
+            if now in ("", "Times New Roman"):
+                winreg.SetValueEx(key, name, 0, winreg.REG_SZ, "Arial")
+
+
+def linux_path(path, kernel=None):
+    """The Linux name of a file: Wine's own answer, because its drive letters can lead anywhere. None without one."""
+    ask = getattr(kernel or ctypes.WinDLL("kernel32"), "wine_get_unix_file_name", None)
+    if ask is None:
+        return None
+    ask.argtypes, ask.restype = [ctypes.c_wchar_p], ctypes.c_void_p
+    name = ask(os.path.abspath(path))
+    return ctypes.string_at(name).decode("utf-8", "surrogateescape") if name else None
+
+
+def linux_start(root=ROOT, run=subprocess.Popen):
+    """Under Wine / Proton: tell play-on-linux.sh that the launcher came up (a file in its log folder), and give the
+    script its execute bit, which a file written by an update lacks. On Windows: nothing. Nothing in here may keep the
+    launcher from opening."""
+    if not run_game.under_wine():
+        return False
+    script = os.path.join(root, LINUX_START)
+
+    def mark():
+        os.makedirs(os.path.join(root, "logs"), exist_ok=True)
+        with open(os.path.join(root, "logs", "linux-opened"), "w"):
+            pass
+
+    def startable():
+        if os.path.isfile(script):      # its Linux name: a Linux program does not get the folder of its caller
+            run(["start.exe", "/unix", "/bin/chmod", "755", linux_path(script) or LINUX_START], cwd=root,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for step in (wine_fonts, mark, startable):
+        try:
+            step()
+        except OSError:
+            pass                        # only the look of a few texts, or a folder that cannot be written
+    return True
+
+
 def desktop_dir():
     """The Desktop folder (also when OneDrive or the player moved it), else the home folder. Under Wine / Proton
     the Linux Desktop (else the Linux home): the prefix's Desktop is hidden inside steamapps/compatdata."""

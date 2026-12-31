@@ -3,6 +3,23 @@
 All notable changes, newest first. The project is a test release. Short commit hashes are in parentheses. The state of each
 part is in the README's status table.
 
+## v1.2.9 (2026-12-31)
+
+T5DR Online now has a start file for Linux and the Steam Deck.
+
+On Windows nothing changes in the game: you do not have to press BUILD GAME again, and 1.2.9 plays online with 1.2.8.
+
+### Linux and Steam Deck (new)
+- **There is a download for Linux.** Take the file that ends in `Linux-x64.tar.gz`, extract it to your home folder and
+  start `play-on-linux.sh`. It finds Proton on your PC and starts the launcher. If Proton is missing, it says so and offers
+  to install it.
+- **You can play online against Windows players.** It is the same program.
+- The launcher's texts look right under Proton. They were drawn in a wrong font before.
+- Updates come through the launcher.
+- **This is new.** @TESTED@ Graphics cards, sound,
+  controllers and the Steam Deck are not tested by us yet. Please tell us how it goes, also when it works. The guide is
+  [docs/LINUX_STEAM_DECK.md](docs/LINUX_STEAM_DECK.md).
+
 ## v1.2.8 (2026-12-30)
 
 Smoother online matches and a new picture format that looks like the arcade machine.

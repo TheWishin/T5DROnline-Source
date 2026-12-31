@@ -43,12 +43,14 @@ def find_section(text, version):
 
 
 def footer(version, info, sums, repo, run_url):
-    name = f"T5DR-Online-{version}.zip"
+    name, linux = f"T5DR-Online-{version}.zip", f"T5DR-Online-{version}-Linux-x64.tar.gz"
     out = ["", "---", "", "### Download", "",
            f"**`{name}`** below. Unpack it into a folder of its own, start **`T5DR Online.exe`**, pick "
            "your own `.pkg` and `.rap` (Tekken 5: Dark Resurrection Online, PS3 PSN, NPUB30009 "
            "v01.00) and click **BUILD GAME**. Nothing else needs to be installed.",
            "",
+           *([f"**Linux and Steam Deck** (new): **`{linux}`** below, or the same zip. Unpack it and start "
+              "**`play-on-linux.sh`**; it needs Proton, which Steam installs for free.", ""] if linux in (sums or "") else []),
            "The zip contains **no part of the game** -- no game files, no translated game code, no "
            "keys. It was scanned for all three before it was published.",
            ""]
@@ -60,6 +62,8 @@ def footer(version, info, sums, repo, run_url):
             parts = line.split()
             if len(parts) == 2 and parts[1].lstrip("*") == name:
                 rows.append(("SHA-256", f"`{parts[0]}`"))
+            elif len(parts) == 2 and parts[1].lstrip("*") == linux:
+                rows.append(("SHA-256, Linux file", f"`{parts[0]}`"))
     if info:
         if info.get("llvm"):
             rows.append(("Compiler in the zip", f"LLVM {info['llvm']} (clang-cl, lld-link), "

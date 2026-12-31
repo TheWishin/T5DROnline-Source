@@ -6,8 +6,8 @@ launcher's own lobby.
 
 <!-- RELEASE LINE: the version and date in the next two lines change with every release, when it is tagged
 (docs/RELEASING.md "Cutting a release", step 2); the same lines are in docs/README.de.md. -->
-**Release 1.2.8 (2026-12-30).** Windows
-`T5DR-Online-1.2.8.zip`. [Published releases](https://github.com/TheWishin/T5DROnline/releases)
+**Release 1.2.9 (2026-12-31).** Windows
+`T5DR-Online-1.2.9.zip`. [Published releases](https://github.com/TheWishin/T5DROnline/releases)
 
 **Community Discord:** https://discord.gg/4DwDHAkk2x -- questions, matches, feedback.
 
@@ -50,12 +50,16 @@ page. The T5DR launcher keeps working, and both can use the same T5DR install.
 Be online in one launcher at a time. Community for both:
 the OpenRecomp-FGC Discord.
 
-## Status (1.2.8)
+## Status (1.2.9)
+
+New in 1.2.9: a start file and a download for Linux and the Steam Deck
+([docs/LINUX_STEAM_DECK.md](docs/LINUX_STEAM_DECK.md)). On Windows the game is
+the one of 1.2.8: no new build, and both versions play together.
 
 New in 1.2.8: when the connection makes the game jump back, the jump takes about
 half the time or less, so online matches run smoother. The picture format
-**Arcade 4:3** looks like the arcade machine, offline and online. Press BUILD
-GAME once after the update.
+**Arcade 4:3** looks like the arcade machine, offline and online. Coming from
+1.2.7 or older, press BUILD GAME once after the update.
 
 Set up [two players on one PC](#two-players-on-one-pc), choose Xbox vibration
 or turn on classic Tekken 5 stages for offline Arcade. The replay viewer
@@ -177,6 +181,8 @@ precompiled. Your PC only translates and compiles the code from your copy.
 
 1. Download the zip (`T5DR-Online-<version>.zip`, about 90 MB) from the
    Releases page: https://github.com/TheWishin/T5DROnline/releases
+   (Linux and Steam Deck: the file that ends in `Linux-x64.tar.gz`, see
+   [docs/LINUX_STEAM_DECK.md](docs/LINUX_STEAM_DECK.md).)
 2. Extract **everything** into its own folder, for example `C:\T5DR`. Not into
    Program Files. Not from inside the zip viewer.
 3. Start `T5DR Online.exe`. Windows may warn once (SmartScreen: the file is not
@@ -660,11 +666,12 @@ release has different game code and cannot be built. The builder refuses everyth
 **Where can I get the game?** From your own PlayStation Network account. We do
 not provide the package or the license and cannot help to get them.
 
-**Does it run on Linux or macOS?** macOS on Apple silicon: yes, offline, built from source
+**Does it run on Linux or macOS?** Linux and the Steam Deck: yes, from 1.2.9, with Proton. Download the file that
+ends in `Linux-x64.tar.gz`, extract it and start `play-on-linux.sh`. You can play online against Windows
+players. This is new, and we have not tested it with a real graphics card yet:
+[docs/LINUX_STEAM_DECK.md](docs/LINUX_STEAM_DECK.md). macOS on Apple silicon: yes, offline, built from source
 (see "Building on macOS"). No release zip or launcher there yet, and online play is a test build
-(docs/MACOS_ONLINE_TEST.md). Linux: not
-supported, but players run the Windows release under Proton or Wine; what they found is in
-[docs/TROUBLESHOOTING.md "Linux and Steam Deck"](docs/TROUBLESHOOTING.md#linux-and-steam-deck-wine-proton).
+(docs/MACOS_ONLINE_TEST.md).
 
 **Does it run on Windows on ARM (Snapdragon laptops)?** Not tested. Windows 11
 should run it through its x64 emulation, more slowly; Windows 10 on ARM cannot.

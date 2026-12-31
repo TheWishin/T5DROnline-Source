@@ -541,7 +541,9 @@ class Theme:
             fams = set(tkfont.families(self.root))
         except tk.TclError:
             fams = set()
-        ui = pick(fams, TEXT_FONTS) or ("Segoe UI" if not fams else "TkDefaultFont")
+        if i18n.under_wine():             # Proton's "Segoe UI" is Times New Roman
+            fams = {f for f in fams if not f.startswith("Segoe UI")}
+        ui = pick(fams, TEXT_FONTS + ["Arial"]) or ("Segoe UI" if not fams else "TkDefaultFont")
         semi = pick(fams, [f + " Semibold" for f in TEXT_FONTS] + [f + " SemiBold" for f in TEXT_FONTS]) or ui
         # titles, tabs and big buttons: a condensed, sporty face (a shipped one when loaded, else Windows' own)
         disp = pick(fams, DISPLAY_FONTS) or semi

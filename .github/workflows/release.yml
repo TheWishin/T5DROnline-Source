@@ -357,7 +357,7 @@ jobs:
             echo
             echo "| zip | size | SHA-256 |"
             echo "|---|---|---|"
-            echo "| \`T5DR-Online-$VERSION.zip\` | $(( $(stat -c %s "dist/T5DR-Online-$VERSION.zip") / 1000000 )) MB | \`$(cut -d' ' -f1 dist/SHA256SUMS)\` |"
+            echo "| \`T5DR-Online-$VERSION.zip\` | $(( $(stat -c %s "dist/T5DR-Online-$VERSION.zip") / 1000000 )) MB | \`$(grep " T5DR-Online-$VERSION.zip$" dist/SHA256SUMS | cut -d' ' -f1)\` |"
             echo
             echo "<details><summary>Release notes</summary>"
             echo
@@ -374,7 +374,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p handoff
-          cp "dist/T5DR-Online-$VERSION.zip" dist/SHA256SUMS dist/RELEASE_NOTES.md handoff/
+          cp "dist/T5DR-Online-$VERSION.zip" "dist/T5DR-Online-$VERSION-Linux-x64.tar.gz" dist/SHA256SUMS dist/RELEASE_NOTES.md handoff/
 
       - uses: actions/cache/save@v4
         if: steps.ver.outputs.publish == 'true'
@@ -391,6 +391,7 @@ jobs:
           name: T5DR-Online-${{ steps.ver.outputs.version }}
           path: |
             dist/T5DR-Online-${{ steps.ver.outputs.version }}.zip
+            dist/T5DR-Online-${{ steps.ver.outputs.version }}-Linux-x64.tar.gz
             dist/SHA256SUMS
             dist/RELEASE_NOTES.md
           if-no-files-found: error
@@ -478,6 +479,7 @@ jobs:
         run: |
           set -euo pipefail
           zip="T5DR-Online-$VERSION.zip"
+          linux="T5DR-Online-$VERSION-Linux-x64.tar.gz"      # the same files as the zip (tools/linux/linux_archive.py)
           title="T5DR Online $VERSION"
           sig=(); if [ -f SHA256SUMS.sig ]; then sig=(SHA256SUMS.sig); fi
           if ! gh release view "$TAG" >/dev/null 2>&1; then
@@ -487,21 +489,21 @@ jobs:
             # "Source code" archives hold the README only.
             # Always a pre-release at first (docs/RELEASING.md, the release order): published as one, no launcher
             # offers it while the owner runs the update drills; the owner marks a plain version latest after them.
-            gh release create "$TAG" "$zip" SHA256SUMS "${sig[@]}" --draft --target main --title "$title" \
+            gh release create "$TAG" "$zip" "$linux" SHA256SUMS "${sig[@]}" --draft --target main --title "$title" \
               --notes-file RELEASE_NOTES.md --prerelease
           else
             draft=$(gh release view "$TAG" --json isDraft --jq .isDraft)
             has_zip=$(gh release view "$TAG" --json assets --jq "[.assets[] | select(.name == \"$zip\")] | length > 0")
             if [ "$draft" = false ] && [ "$has_zip" = true ]; then
               gh release download "$TAG" --pattern "$zip" --output published.zip
-              if [ "$(sha256sum < published.zip | cut -d' ' -f1)" != "$(cut -d' ' -f1 SHA256SUMS)" ]; then
+              if [ "$(sha256sum < published.zip | cut -d' ' -f1)" != "$(grep " $zip$" SHA256SUMS | cut -d' ' -f1)" ]; then
                 echo "::error::$TAG is already published with a different $zip. Yank it first (docs/RELEASING.md) or release a new version."
                 exit 1
               fi
               echo "$TAG already has this exact zip; refreshing notes, SHA256SUMS and its signature only"
               gh release upload "$TAG" SHA256SUMS "${sig[@]}" --clobber
             else
-              gh release upload "$TAG" "$zip" SHA256SUMS "${sig[@]}" --clobber
+              gh release upload "$TAG" "$zip" "$linux" SHA256SUMS "${sig[@]}" --clobber
             fi
             # (the pre-release mark stays as it is: the owner removes it after the update drills)
             gh release edit "$TAG" --title "$title" --notes-file RELEASE_NOTES.md

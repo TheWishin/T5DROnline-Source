@@ -47,6 +47,7 @@ FONTS = {"ko": ("Malgun Gothic",), "ja": ("Yu Gothic UI", "Meiryo UI", "Meiryo",
 
 _lang = "en"
 _cat = {}              # English text -> text in the current language ({} while English)
+_wine = None           # under_wine() asks once
 _missing = set()       # texts asked for in a language that has no entry for them (tests, development)
 _patterns = None       # [(regex, English template)] for translate_message()
 _exact = frozenset()   # the known messages without placeholders (i18n_known.py)
@@ -130,9 +131,24 @@ def font_of(lang, families=None):
     return _fonts[lang]
 
 
+def under_wine():
+    """Wine and Proton name "Segoe UI" as installed, but Proton draws it as Times New Roman (its font replacements).
+    Arial (Liberation Sans there) is as wide as Segoe UI: 1984 against 1996 for the same long text."""
+    global _wine
+    if _wine is None:
+        try:
+            import ctypes
+            _wine = hasattr(ctypes.WinDLL("ntdll"), "wine_get_version")
+        except (AttributeError, ImportError, OSError):
+            _wine = False
+    return _wine
+
+
 def ui_family(default="Segoe UI", families=None):
     """The font family for texts in the current language: `default` for the languages Segoe UI covers, the
     installed font of FONTS for Korean and Japanese (`default` when none of them is installed)."""
+    if default == "Segoe UI" and under_wine():
+        default = "Arial"
     return font_of(_lang, families) or default
 
 

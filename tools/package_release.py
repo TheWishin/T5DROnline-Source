@@ -90,6 +90,9 @@ import profile_check  # noqa: E402
 import code_signing  # noqa: E402
 import prereqs     # noqa: E402
 import upstream_keys  # noqa: E402 -- the pinned ps3recomp's key constants, derived at run time (never stored)
+sys.path.insert(0, os.path.join(ROOT, "tools", "linux"))
+import linux_archive  # noqa: E402 -- the Linux download: the zip's content as a tar.gz
+import play_on_linux  # noqa: E402 -- the start script in it
 
 OUR_FILES = [
     "CMakeLists.txt",
@@ -1330,6 +1333,12 @@ def sweep_pycache(stage):
         dns[:] = [d for d in dns if d != "__pycache__"]
 
 
+def add_linux_start(stage):
+    """play-on-linux.sh beside T5DR Online.exe: finds Proton and starts the same launcher (docs/LINUX_STEAM_DECK.md)."""
+    with open(os.path.join(stage, play_on_linux.NAME), "wb") as f:
+        f.write(play_on_linux.text("t5dr"))
+
+
 def write_zip(stage, zpath, name):
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for dp, dns, fns in os.walk(stage):
@@ -1337,7 +1346,7 @@ def write_zip(stage, zpath, name):
             for f in sorted(fns):
                 p = os.path.join(dp, f)
                 arc = os.path.join(name, os.path.relpath(p, stage))
-                if f == MACOS_STARTER:            # macOS package: the starter must stay executable after unzip
+                if f == MACOS_STARTER or (f == play_on_linux.NAME and dp == stage):    # must stay executable after unzip
                     zi = zipfile.ZipInfo.from_file(p, arc)
                     zi.create_system = 3          # Unix: Info-ZIP unzip ignores the mode of an MS-DOS entry
                     zi.external_attr = (0o100755 & 0xFFFF) << 16
@@ -1742,6 +1751,7 @@ def main():
             stub = None
         else:
             add_recomplauncher(stage, version)
+            add_linux_start(stage)
             stub = build_stub(stage, clang, version, a.stub_compiler, a.stub_variant)
         if not stub and a.release:
             fail("--release needs the native starter T5DR Online.exe (MSVC or clang-cl)")
@@ -1775,9 +1785,18 @@ def main():
             os.remove(zpath)
             fail("zip removed: see the scan above")
         digest = sha256_file(zpath)
-        # (the macOS package has its own file: SHA256SUMS is the Windows zip's, and the release signs it)
+        sums = f"{digest}  {name}.zip\n"
+        if not a.macos:                  # the same files once more, for Linux players: made from the checked zip
+            linux = os.path.join(out, linux_archive.name_for(name + ".zip"))
+            if os.path.exists(linux):
+                os.remove(linux)
+            linux_archive.make(zpath, linux)
+            linux_archive.check(zpath, linux)
+            sums += f"{sha256_file(linux)}  {os.path.basename(linux)}\n"
+            log(f"Linux: {linux} ({mb(os.path.getsize(linux))})")
+        # (the macOS package has its own file: SHA256SUMS is that of the Windows and Linux files, and the release signs it)
         with open(os.path.join(out, "SHA256SUMS-macOS" if a.macos else "SHA256SUMS"), "w", newline="\n") as f:
-            f.write(f"{digest}  {name}.zip\n")
+            f.write(sums)
         log(f"zip: {zpath} ({mb(os.path.getsize(zpath))})")
         log(f"sha256: {digest}")
 

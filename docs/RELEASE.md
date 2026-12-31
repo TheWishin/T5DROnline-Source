@@ -210,6 +210,9 @@ from the repository. Published releases are built by GitHub Actions from a
 version tag with the same command; the procedure is in
 [RELEASING.md](RELEASING.md).
 
+From 1.2.9 on it also makes `T5DR-Online-<version>-Linux-x64.tar.gz` out of the finished zip: the same files, with
+`play-on-linux.sh` ready to be started (`tools/linux/`, [LINUX_STEAM_DECK.md](LINUX_STEAM_DECK.md)).
+
     python tools/package_release.py --release --version 0.2.0 --llvm "C:\Program Files\LLVM" ^
         --keys keys\ps3.keys --game-dir build\recomp --game-dir build\spu --game-dir game
 

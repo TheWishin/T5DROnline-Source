@@ -185,8 +185,9 @@ before it was public; it closed 2 s after its start on every PC with a .pkg, als
    version, `-rc1`, stays a pre-release: players get it by hand.)
 
 10. **Tell the lobby**: `t5lobby-admin release <new>` on the central server (launchers of older releases are told to
-    update). Only now may players be told it is out. Then check the release page: the zip, `SHA256SUMS` and
-    `SHA256SUMS.sig` are attached, the notes are right.
+    update). Only now may players be told it is out. Then check the release page: the zip, the Linux file
+    `T5DR-Online-<new>-Linux-x64.tar.gz` (from 1.2.9 on), `SHA256SUMS` and `SHA256SUMS.sig` are attached, the notes are
+    right.
 
 **What players' launchers do with it** (`launcher/updater.py`, README "Updating"): at start and from
 **Check for updates**, new launchers first ask the shipped default lobby for release metadata in
@@ -210,6 +211,9 @@ enable the lobby path. That endpoint never returns drafts or pre-releases, so:
   and `SHA256SUMS` (and, from 1.1.5 on, `SHA256SUMS.sig` signed by the project's key: see
   "Release signature"; an unsigned or wrongly signed release is refused), and refuses a zip whose SHA-256 differs from `SHA256SUMS` or from GitHub's own
   digest; never replace a published zip (release a new version);
+- the Linux file (`T5DR-Online-<version>-Linux-x64.tar.gz`, from 1.2.9 on) is the finished, scanned zip packed again by
+  `tools/linux/linux_archive.py`: the same files with the same bytes, and `play-on-linux.sh` may be run. It has its own
+  line in `SHA256SUMS`. No launcher downloads it: under Proton the launcher updates itself from the zip, like on Windows;
 - the release notes' "Code ID" line tells the launcher whether players must build the game once
   after the update (it says so in the offer).
 
@@ -306,7 +310,7 @@ Job **publish** (`ubuntu-latest`, environment `release`, `contents: write`),
 only for tag pushes, after approval: owner check again, restore the files from the cache,
 `sha256sum -c`, the release signature (`tools/release_sign.py ci`: signs `SHA256SUMS` into
 `SHA256SUMS.sig` with the `release` environment's secret, see "Release signature"), then
-`gh release create <tag> <zip> SHA256SUMS [SHA256SUMS.sig] --verify-tag --notes-file RELEASE_NOTES.md
+`gh release create <tag> <zip> <Linux file> SHA256SUMS [SHA256SUMS.sig] --verify-tag --notes-file RELEASE_NOTES.md
 [--prerelease]`. It is safe to run twice: an
 existing draft or half-published release gets its files and notes; a published
 release that already has the *same* zip only gets its notes refreshed; a

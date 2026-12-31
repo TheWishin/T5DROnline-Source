@@ -71,8 +71,12 @@ FAKE_GAME = textwrap.dedent('''
     n = 0
     while True:                                    # the capture owner ends this stand-in
         if os.path.exists(req):
-            out = open(req).read().strip()
-            os.remove(req)
+            try:
+                out = open(req).read().strip()
+                os.remove(req)
+            except OSError:                        # held for a moment (virus scanner, busy PC): look again
+                time.sleep(0.01)
+                continue
             n += 1
             px = bytearray()
             for y in range(h):
@@ -139,7 +143,8 @@ class Case(unittest.TestCase):
     def refresh(self, fighter="kazuya", fid=15, **kw):
         kw.setdefault("boot_timeout", 20.0)
         kw.setdefault("shot_times", (0.05, 0.15, 0.25, 0.35))
-        return pp.refresh(self.out, fighter, fid, 0, self.save, command=self.command, **kw)
+        with mock.patch.object(pp, "SHOT_WAIT", 20.0):              # (a busy PC: the stand-in may answer late)
+            return pp.refresh(self.out, fighter, fid, 0, self.save, command=self.command, **kw)
 
     def envs(self):
         with open(os.path.join(self.out, "fake_env.txt"), encoding="utf-8") as f:

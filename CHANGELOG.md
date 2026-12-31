@@ -16,9 +16,9 @@ On Windows nothing changes in the game: you do not have to press BUILD GAME agai
 - **You can play online against Windows players.** It is the same program.
 - The launcher's texts look right under Proton. They were drawn in a wrong font before.
 - Updates come through the launcher.
-- **This is new.** @TESTED@ Graphics cards, sound,
-  controllers and the Steam Deck are not tested by us yet. Please tell us how it goes, also when it works. The guide is
-  [docs/LINUX_STEAM_DECK.md](docs/LINUX_STEAM_DECK.md).
+- **This is new.** We tested the launcher, BUILD GAME, the picture, an update and an online fight against Windows in a
+  virtual machine. Graphics cards, sound, controllers and the Steam Deck are not tested by us yet. Please tell us how it
+  goes, also when it works. The guide is [docs/LINUX_STEAM_DECK.md](docs/LINUX_STEAM_DECK.md).
 
 ## v1.2.8 (2026-12-30)
 

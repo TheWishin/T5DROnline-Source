@@ -3,10 +3,11 @@
 Since 1.2.9 the release has a start file for Linux, `play-on-linux.sh`. It finds Proton on your PC and starts the same
 launcher and the same game as on Windows. You can play online against Windows players.
 
-This is new. @TESTED@
-Graphics cards, sound, controllers and the Steam Deck are not tested by us yet. Players have run T5DR on Linux before, and
-what they found is below. Please tell us how it goes, also when it works: **Report a problem** in the launcher packs the
-logs for you.
+This is new. We tested it in a virtual machine, with proton-cachyos and GE-Proton: the launcher, **BUILD GAME** (2 minutes
+there), the intro movie, the menus, a fight and an update, and an online fight against the Windows version with the same
+game state on both sides. The virtual machine has no graphics card, no sound and no controller, so these and the Steam Deck
+are not tested by us yet. Players have run T5DR on Linux before, and what they found is below. Please tell us how it goes,
+also when it works: **Report a problem** in the launcher packs the logs for you.
 
 - [Quick start](#quick-start)
 - [Steam Deck and Steam](#steam-deck-and-steam)
@@ -53,7 +54,8 @@ If it does not start, or the picture is wrong, try another Proton:
 | `bash play-on-linux.sh --reset` | sets up Proton's folder again |
 | `bash play-on-linux.sh --stop` | ends the program if it hangs |
 
-One player with CachyOS got a dark blue window with GE-Proton and played with proton-cachyos (GitHub #26).
+One player with CachyOS got a dark blue window with an older GE-Proton and played with proton-cachyos (GitHub #26). With
+GE-Proton 11-20 we got the right picture.
 
 ## Known problems and what to try
 
